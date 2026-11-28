@@ -11,7 +11,7 @@
 //! it. Members that pick their own targets heaviest first keep their own
 //! aim: the weakest enemy would waste their single heavy shot.
 
-use super::attack::fortified;
+use super::attack::guarded;
 use super::{Missions, Objective, Task, hunt, mine, reached};
 use crate::decision::Ledger;
 use crate::frame::{HomeFrame, doubled, footprint_centre};
@@ -295,9 +295,22 @@ impl Missions {
                 .filter(|unit| !ledger.running(unit.id))
                 .collect();
             let defending = matches!(mission.task, Task::Defend { .. });
-            let holds = ledger
-                .pursued(mission.id)
-                .is_some_and(|pursued| pursued.holds);
+            let pursued = ledger.pursued(mission.id);
+            let holds = pursued.is_some_and(|pursued| pursued.holds);
+            // Members of a defense falling back close on nothing until they
+            // reach the post: closing in on the way, they die a few at a
+            // time while the rest go on. Those an enemy already reaches
+            // still fire on it.
+            let falls = pursued.and_then(|pursued| pursued.falls);
+            let closing: Vec<&UnitObs> = members
+                .iter()
+                .copied()
+                .filter(|unit| {
+                    falls.is_none_or(|post| {
+                        unit.tile.chebyshev(post) <= super::defense::RESERVE_TILES
+                    })
+                })
+                .collect();
             let goal = mission.goal;
             let Some(focus) = mission.task.focus() else {
                 continue;
@@ -306,7 +319,7 @@ impl Missions {
                 top(
                     (observation, map, frame),
                     (goal, defending, holds),
-                    &members,
+                    (&members, &closing),
                     focus,
                     ledger,
                 );
@@ -340,8 +353,8 @@ impl Missions {
                     enemy.id,
                 )
             };
-            if let Some(enemy) = outranger(observation, map, &members, key) {
-                if close_on((observation, map), &members, enemy, ledger) {
+            if let Some(enemy) = outranger(observation, map, &closing, key) {
+                if close_on((observation, map), &closing, enemy, ledger) {
                     *focus = Some(Focus::Unit(enemy.id));
                 }
                 continue;
@@ -390,13 +403,14 @@ impl Missions {
 /// ones last. A focus held is kept until a rival is armed where it is not,
 /// or clearly worth more, so small changes in health never flip it. With
 /// none held, members an enemy outranges close on it first, as at every
-/// rung; a structure is never closed on. A defense takes only enemies that
-/// can hit its members, keeps the artillery or intruder it was sent at, and
-/// takes no structure while its pursuit holds a target.
+/// rung, of those `closing` may; a structure is never closed on. A defense
+/// takes only enemies that can hit its members, keeps the artillery or
+/// intruder it was sent at, and takes no structure while its pursuit holds
+/// a target.
 fn top(
     (observation, map, frame): (&ObservationData, &MapModel, HomeFrame),
     (goal, defending, holds): (TilePos, bool, bool),
-    members: &[&UnitObs],
+    (members, closing): (&[&UnitObs], &[&UnitObs]),
     focus: &mut Option<Focus>,
     ledger: &mut Ledger,
 ) {
@@ -459,10 +473,10 @@ fn top(
             return;
         }
     } else {
-        let closing = |enemy: &&UnitObs| {
-            let closers: Vec<&UnitObs> = outranged(observation, map, members, enemy)
+        let rank_closing = |enemy: &&UnitObs| {
+            let closers: Vec<&UnitObs> = outranged(observation, map, closing, enemy)
                 .iter()
-                .filter_map(|id| members.iter().copied().find(|unit| unit.id == *id))
+                .filter_map(|id| closing.iter().copied().find(|unit| unit.id == *id))
                 .collect();
             (
                 Reverse(worth(Sighted::Unit(enemy), members, &closers)),
@@ -470,8 +484,8 @@ fn top(
                 enemy.id,
             )
         };
-        if let Some(enemy) = outranger(observation, map, members, closing) {
-            if close_on((observation, map), members, enemy, ledger) {
+        if let Some(enemy) = outranger(observation, map, closing, rank_closing) {
+            if close_on((observation, map), closing, enemy, ledger) {
                 *focus = Some(Focus::Unit(enemy.id));
             }
             return;
@@ -577,6 +591,7 @@ fn closers(
                     || (ground.is_some() && map.component(unit.tile) == ground)
             })
             .filter(|unit| target.hit_by(unit))
+            .filter(|unit| !guarded(observation, enemy.tile, unit.body_domain()))
             .filter(|unit| {
                 !observation.enemy_units.iter().any(|other| {
                     other.id != enemy.id
@@ -591,8 +606,9 @@ fn closers(
     closers
 }
 
-/// The enemy in sight that outranges members, standing clear of known guns,
-/// first by `key`: the one they close on before any they already reach.
+/// The enemy in sight that outranges members, standing clear of known guns
+/// that hit them, first by `key`: the one they close on before any they
+/// already reach.
 pub(super) fn outranger<'a, K: Ord>(
     observation: &'a ObservationData,
     map: &MapModel,
@@ -602,16 +618,15 @@ pub(super) fn outranger<'a, K: Ord>(
     observation
         .enemy_units
         .iter()
-        .filter(|enemy| !fortified(observation, enemy.tile))
         .filter(|enemy| !outranged(observation, map, members, enemy).is_empty())
         .min_by_key(key)
 }
 
 /// The members `enemy` hits with direct fire from beyond their reach, by
 /// id: in its range with a clear shot, able to hit it themselves only from
-/// closer, reaching no other enemy that threatens them, and on its ground
-/// unless they fly. They close on it; artillery is answered as it is
-/// reached instead.
+/// closer, reaching no other enemy that threatens them, on its ground unless
+/// they fly, and where no known gun that hits them reaches it. They close on
+/// it; artillery is answered as it is reached instead.
 pub(super) fn outranged(
     observation: &ObservationData,
     map: &MapModel,
@@ -622,6 +637,7 @@ pub(super) fn outranged(
     let mut closers: Vec<UnitId> = members
         .iter()
         .filter(|unit| unit.tile.chebyshev(enemy.tile) <= FOCUS_TILES)
+        .filter(|unit| !guarded(observation, enemy.tile, unit.body_domain()))
         .filter(|unit| {
             unit.kind.stats().domain != Domain::Ground
                 || map

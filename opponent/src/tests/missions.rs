@@ -4380,3 +4380,99 @@ fn artillery_firing_from_out_of_sight_draws_no_scuttlers() {
     }
     assert!(shelled, "premise: the guns fire");
 }
+
+#[test]
+fn a_shooter_heard_where_it_is_remembered_is_met_once() {
+    // The Lancer the seat remembers is the one firing from the fog: one
+    // Lancer of its own matches it and goes, as it would not against two.
+    let (scenario, state, lancer) = shot_from_the_fog(&[UnitKind::Lancer]);
+    let commands =
+        remembering_the_shooter(&scenario, &state, lancer).act(&state, &mut OwnEvents::default());
+    let beside = search_goals(&state);
+    assert!(
+        advances(&commands)
+            .iter()
+            .any(|(units, goal)| !units.is_empty() && beside.contains(goal)),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn a_scout_beside_a_known_lancer_is_bait_not_an_intruder() {
+    // A Surveyor parked inside the seat's reach draws a defender, but not
+    // with a Lancer the seat saw moments ago standing just past it, far
+    // enough from the buildings to threaten none.
+    let scenario = raided(
+        &[(UnitKind::Sentinel, 5, 8), (UnitKind::Sentinel, 6, 8)],
+        &[(UnitKind::Surveyor, 11, 5)],
+    );
+    let state = scenario.build().unwrap();
+    let surveyor = at(&state, 11, 5);
+    let lancer = TilePos::new(16, 5);
+    let vision = ObservationData::fog_honest(&state, PlayerId(0));
+    assert!(
+        !vision.visible(lancer) && vision.enemy_units.iter().any(|unit| unit.id == surveyor),
+        "premise: the Surveyor is in sight and the Lancer's tile is not"
+    );
+    let sent_at = |commands: &[PlayerCommand]| {
+        attacks(commands)
+            .iter()
+            .any(|(_, target)| *target == AttackTarget::Unit(surveyor))
+    };
+    let alone = seat(&scenario, 0).act(&state, &mut OwnEvents::default());
+    assert!(sent_at(&alone), "premise: alone, it is attacked: {alone:?}");
+    let seen = state.current_tick();
+    let commands = restored_with(&seat(&scenario, 0), &scenario, &state, |json| {
+        json["memory"]["units"] = remembered([(900, UnitKind::Lancer, lancer, seen)]);
+        json["memory"]["census"] = counted(&json["memory"]["units"]);
+    })
+    .act(&state, &mut OwnEvents::default());
+    assert!(!sent_at(&commands), "{commands:?}");
+}
+
+#[test]
+fn a_defense_turning_to_a_scout_sends_defenders_worth_it_not_all() {
+    // Nine Scuttlers whose last intruder is gone turn to a Surveyor parked
+    // by the Foundry: the nearest worth what it cost go, the rest stay.
+    let spots: Vec<(i32, i32)> = (7..=9).flat_map(|y| (4..=6).map(move |x| (x, y))).collect();
+    let defenders: Vec<(UnitKind, i32, i32)> = spots
+        .iter()
+        .map(|&(x, y)| (UnitKind::Scuttler, x, y))
+        .collect();
+    let scenario = raided(&defenders, &[(UnitKind::Surveyor, 8, 3)]);
+    let state = scenario.build().unwrap();
+    let surveyor = at(&state, 8, 3);
+    let home = state
+        .buildings()
+        .iter()
+        .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::Foundry)
+        .unwrap()
+        .id;
+    let mut members: Vec<UnitId> = spots.iter().map(|&(x, y)| at(&state, x, y)).collect();
+    members.sort_unstable();
+    let commands = restored_with(&seat(&scenario, 0), &scenario, &state, |json| {
+        json["missions"] = serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {"task": "defend", "asset": home.0, "phase": {"engage": {"focus": {"unit": 999}}}},
+                "since": 0,
+                "units": members,
+                "goal": {"x": 6, "y": 8},
+            }],
+        });
+    })
+    .act(&state, &mut OwnEvents::default());
+    let sent: Vec<UnitId> = attacks(&commands)
+        .into_iter()
+        .filter(|(_, target)| *target == AttackTarget::Unit(surveyor))
+        .flat_map(|(units, _)| units)
+        .collect();
+    let price = u64::from(UnitKind::Surveyor.stats().cost);
+    let each = u64::from(UnitKind::Scuttler.stats().cost);
+    assert!(!sent.is_empty(), "{commands:?}");
+    assert!(
+        (sent.len() as u64 - 1) * each < price && sent.len() < members.len(),
+        "{commands:?}"
+    );
+}

@@ -189,3 +189,54 @@ fn a_target_is_worth_the_fire_it_turns_on_the_members_times_theirs_over_its_heal
         half * rate * 1_000 / u128::from(flak.hp)
     );
 }
+
+#[test]
+fn a_defense_falling_back_closes_on_nothing_until_it_reaches_its_post() {
+    // A Lancer outranges a defending Sentinel: engaged, it closes on the
+    // Lancer; falling back to a post far behind it, it keeps going, but
+    // back at the post it closes rather than stand under the Lancer's fire.
+    let scenario = field(
+        false,
+        &[(UnitKind::Sentinel, 4, 4)],
+        (UnitKind::Lancer, 9, 4),
+    );
+    let state = scenario.build().unwrap();
+    let map = MapModel::from_scenario(&scenario).unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let frame = HomeFrame::of(&observation, &map).unwrap();
+    let sentinel = observation.my_units[0].id;
+    let foundry = observation.my_buildings[0].id;
+    let ordered = |falls: Option<TilePos>| {
+        let mut missions: Missions = serde_json::from_value(serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {"task": "defend", "asset": foundry.0, "phase": {"engage": {"focus": null}}},
+                "since": 0,
+                "units": [sentinel],
+                "goal": {"x": 4, "y": 4},
+            }],
+        }))
+        .unwrap();
+        let mut ledger = Ledger::new(PlayerId(0), 0, 10);
+        ledger.pursue(
+            0,
+            crate::decision::Pursued {
+                back: super::super::Back::Hunt(TilePos::new(4, 4)),
+                holds: false,
+                falls,
+            },
+        );
+        missions.focus(
+            &observation,
+            &map,
+            frame,
+            BotDifficulty::Standard,
+            &mut ledger,
+        );
+        ledger.ordered_units()
+    };
+    assert_eq!(ordered(None), [sentinel], "premise: engaged, it closes");
+    assert!(ordered(Some(TilePos::new(0, 8))).is_empty());
+    assert_eq!(ordered(Some(TilePos::new(4, 5))), [sentinel], "at the post");
+}

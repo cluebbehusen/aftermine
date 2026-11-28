@@ -52,12 +52,14 @@ pub(crate) struct Persistent {
 /// The decision's running total and unit-order allowance. It lives only while
 /// one decision runs.
 /// What a defense pursued this decision: how a member stepped aside goes
-/// back to it, and whether its pursuit holds a target of its own, a gun or
-/// an intruder, which focus fire leaves it.
+/// back to it, whether its pursuit holds a target of its own, a gun or an
+/// intruder, which focus fire leaves it, and the post it falls back to, if
+/// it does: members still on their way there close on nothing.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pursued {
     pub(crate) back: crate::missions::Back,
     pub(crate) holds: bool,
+    pub(crate) falls: Option<TilePos>,
 }
 
 pub(crate) struct Ledger {

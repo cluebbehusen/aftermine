@@ -154,7 +154,8 @@ impl Missions {
             // With nothing armed among them, defenders go for the intruder
             // that matters most and hold it, rather than hunt whatever
             // stands nearest, such as a scout, away from a site going up.
-            let quarry = siege.quarry(|tile| frame.rank(centre, doubled(tile)));
+            let bait = |tile| guarded(observation, memory, tile);
+            let quarry = siege.quarry(|tile| frame.rank(centre, doubled(tile)), bait);
             let grounded = quarry
                 .map(|(_, tile)| tile)
                 .or_else(|| siege.nearest_grounded(|tile| frame.rank(centre, doubled(tile))));
@@ -342,12 +343,13 @@ impl Missions {
             });
             let onward =
                 concentrates(difficulty) && gathering && post.is_some_and(|post| goal != post);
+            let intruding = intruding(observation, quarry, pursuit);
             let (mut sent, waiting) = self.reserve(
                 index,
                 (observation, ledger, &mut free),
                 &recruits,
                 (reserve, onward, resend),
-                &front.0,
+                (&front.0, intruding),
             );
             let members = &self.list[index].units;
             let away = recall(
@@ -356,8 +358,9 @@ impl Missions {
                 (members, siege, post, pursuit),
                 goal,
             );
-            let busy =
-                super::focus::engaged(observation, map, members, (focus, gun), lost || recovering);
+            let falls = matches!(pursuit, Pursuit::Fall).then_some(goal);
+            let dropping = lost || recovering;
+            let busy = busy((observation, map), members, (focus, gun, dropping), falls);
             sent.retain(|id| !away.contains(id) && !busy.contains(id));
             if sent.is_empty() {
                 // Releasing may drop emptied missions, so it comes last.
@@ -708,14 +711,15 @@ impl Missions {
     /// reserve, its recruits wait there and only the `front` goes on, when
     /// it `resend`s; going `onward` together, the units waiting at the post
     /// go with the recruits; else as before, the recruits, and on `resend`
-    /// every member.
+    /// every member, or after an `intruding` unarmed enemy at a tile, the
+    /// members nearest it worth what it cost.
     fn reserve(
         &mut self,
         index: usize,
         (observation, ledger, free): (&ObservationData, &mut Ledger, &mut Vec<UnitId>),
         recruits: &[UnitId],
         (reserve, onward, resend): (Option<TilePos>, bool, bool),
-        front: &[UnitId],
+        (front, intruding): (&[UnitId], Option<(TilePos, u64)>),
     ) -> (Vec<UnitId>, Vec<UnitId>) {
         let mut sent = recruits.to_vec();
         let mut waiting = Vec::new();
@@ -746,7 +750,12 @@ impl Missions {
                 sent.extend_from_slice(front);
             }
         } else if resend {
-            sent.extend_from_slice(&self.list[index].units);
+            match intruding {
+                Some((at, price)) => {
+                    sent.extend(enough(observation, &self.list[index].units, at, price));
+                }
+                None => sent.extend_from_slice(&self.list[index].units),
+            }
         } else if onward {
             // Going on together: the reserve at the post goes with them.
             sent.extend(
@@ -781,6 +790,86 @@ pub(crate) struct Shortfall {
 }
 
 /// Removes `taken` from the sorted `free`.
+/// The members of a defense on its `focus` or `gun` that it leaves there
+/// rather than send on, unless `dropping` them. Falling back to a post,
+/// those away from it come too: left on a focus, one closing on an
+/// outranger dies alone.
+fn busy(
+    (observation, map): (&ObservationData, &MapModel),
+    members: &[UnitId],
+    (focus, gun, dropping): (Option<Focus>, Option<UnitId>, bool),
+    falls: Option<TilePos>,
+) -> Vec<UnitId> {
+    let mut busy = super::focus::engaged(observation, map, members, (focus, gun), dropping);
+    if let Some(post) = falls {
+        busy.retain(|id| {
+            mine(observation, *id).is_some_and(|unit| unit.tile.chebyshev(post) <= RESERVE_TILES)
+        });
+    }
+    busy
+}
+
+/// Of `members`, the ones nearest `at`, by id among equals, whose worth
+/// together first reaches `price`, or all of them.
+fn enough(
+    observation: &ObservationData,
+    members: &[UnitId],
+    at: TilePos,
+    price: u64,
+) -> Vec<UnitId> {
+    let mut nearest: Vec<&UnitObs> = members
+        .iter()
+        .filter_map(|id| mine(observation, *id))
+        .collect();
+    nearest.sort_unstable_by_key(|unit| (unit.tile.chebyshev(at), unit.id));
+    let mut worth = 0;
+    nearest
+        .into_iter()
+        .take_while(|unit| {
+            let short = worth < price;
+            worth += super::worth(unit.kind, unit.hp);
+            short
+        })
+        .map(|unit| unit.id)
+        .collect()
+}
+
+/// Whether a known armed enemy could join a fight at `tile`: an intruder
+/// there is bait, and defenders sent at it meet what stands with it.
+fn guarded(observation: &ObservationData, memory: &Memory, tile: TilePos) -> bool {
+    meeting::opposed(observation, memory, tile)
+        .iter()
+        .any(|(_, worth)| *worth > 0)
+}
+
+/// Where the unarmed enemy a defense going after its `quarry` pursues
+/// stands, and what it cost, when the seat knows both.
+fn intruding(
+    observation: &ObservationData,
+    quarry: Option<(AttackTarget, TilePos)>,
+    pursuit: Pursuit,
+) -> Option<(TilePos, u64)> {
+    let (target, tile) = quarry.filter(|_| matches!(pursuit, Pursuit::Quarry(_)))?;
+    Some((tile, price(observation, target)?))
+}
+
+/// What an unarmed enemy `target` cost, if the seat knows it.
+fn price(observation: &ObservationData, target: AttackTarget) -> Option<u64> {
+    match target {
+        AttackTarget::Unit(id) => observation
+            .enemy_units
+            .iter()
+            .find(|enemy| enemy.id == id)
+            .map(|enemy| u64::from(enemy.kind.stats().cost)),
+        AttackTarget::Building(id) => observation
+            .enemy_buildings
+            .iter()
+            .find(|building| building.id == id)
+            .map(|building| u64::from(building.kind.invested_cost(building.tier))),
+        _ => None,
+    }
+}
+
 fn take(free: &mut Vec<UnitId>, taken: &[UnitId]) {
     free.retain(|id| !taken.contains(id));
 }
@@ -1016,6 +1105,7 @@ impl Pursuit {
         crate::decision::Pursued {
             back,
             holds: matches!(self, Self::Gun(_) | Self::Quarry(_)),
+            falls: matches!(self, Self::Fall).then_some(goal),
         }
     }
 
@@ -1316,7 +1406,7 @@ fn waiting_post(
 
 /// How near the waiting post a defender stands to count as its reserve: a
 /// computation bound on "at the post", not a count of units.
-const RESERVE_TILES: i32 = 3;
+pub(super) const RESERVE_TILES: i32 = 3;
 
 /// How near the waiting post or the fight a defender stands to count as
 /// there: a model of "together", since one farther off arrives after the
@@ -1602,29 +1692,24 @@ impl Siege<'_> {
                     .filter(|(kind, _)| short(*kind)),
             )
             .collect();
-        // A shooter heard firing out of sight is most often one remembered
-        // there: of each kind, the larger of what is heard and what is
-        // remembered counts, not both.
         if self.searching()
             && let Some(search) = &self.search
         {
-            for (piece, heard) in &search.shooters {
-                let crate::counters::Piece::Unit(kind) = *piece else {
-                    continue;
-                };
-                if !short(kind) {
-                    continue;
-                }
-                let remembered: u64 = self
+            let remembered = |piece: Piece| match piece {
+                Piece::Unit(kind) => self
                     .recalled_kinds
                     .iter()
                     .filter(|(other, _)| *other == kind)
                     .map(|(_, worth)| *worth)
-                    .sum();
-                if *heard > remembered {
-                    attackers.push((kind, heard - remembered));
-                }
-            }
+                    .sum(),
+                Piece::Gun(..) => 0,
+            };
+            attackers.extend(
+                beyond(&search.shooters, remembered).filter_map(|(piece, worth)| match piece {
+                    Piece::Unit(kind) if short(kind) => Some((kind, worth)),
+                    _ => None,
+                }),
+            );
         }
         attackers
     }
@@ -1706,23 +1791,29 @@ impl Siege<'_> {
     }
 
     /// What defenders going to `place` meet there, as the attackers trade:
-    /// the enemies remembered there, and where the search goes, the
-    /// shooters the seat heard fire out of sight.
+    /// the enemies known there, and where the search goes, the shooters the
+    /// seat heard fire out of sight [`beyond`] them.
     fn meets(&self, observation: &ObservationData, memory: &Memory, place: TilePos) -> u64 {
-        let heard = self
+        let opposed = meeting::opposed(observation, memory, place);
+        let known = |piece: Piece| {
+            opposed
+                .iter()
+                .filter(|(other, _)| *other == piece)
+                .map(|(_, worth)| *worth)
+                .sum()
+        };
+        let heard: u64 = self
             .search
             .as_ref()
             .filter(|search| search.goal == place)
             .map_or(0, |search| {
-                search
-                    .shooters
-                    .iter()
-                    .map(|(piece, worth)| self.trades.enemy(*piece, *worth))
+                beyond(&search.shooters, known)
+                    .map(|(piece, worth)| self.trades.enemy(piece, worth))
                     .sum()
             });
-        meeting::opposed(observation, memory, place)
-            .into_iter()
-            .map(|(piece, worth)| self.trades.enemy(piece, worth))
+        opposed
+            .iter()
+            .map(|(piece, worth)| self.trades.enemy(*piece, *worth))
             .sum::<u64>()
             + heard
     }
@@ -1761,8 +1852,13 @@ impl Siege<'_> {
     /// `rank` within each kind: a builder raising an enemy site among the
     /// seat's buildings, since killing it stops the site soonest; then that
     /// site or another building among them; then any other builder; a scout
-    /// last. Each with where it stands, or the tile beside it.
-    fn quarry<K: Ord>(&self, rank: impl Fn(TilePos) -> K) -> Option<(AttackTarget, TilePos)> {
+    /// last. Each with where it stands, or the tile beside it, and none
+    /// standing where a known armed enemy is `guarded` to join a fight.
+    fn quarry<K: Ord>(
+        &self,
+        rank: impl Fn(TilePos) -> K,
+        guarded: impl Fn(TilePos) -> bool,
+    ) -> Option<(AttackTarget, TilePos)> {
         // An escort remembered just out of sight makes it a fight to gather
         // for, not an intruder to pick off.
         if !self.unarmed_only() || self.remembered != [0, 0] {
@@ -1780,7 +1876,7 @@ impl Siege<'_> {
         let stray = |pick: &dyn Fn(&UnitObs) -> bool| {
             self.strays
                 .iter()
-                .filter(|stray| pick(stray))
+                .filter(|stray| pick(stray) && !guarded(stray.tile))
                 .min_by_key(|stray| (rank(stray.tile), stray.id))
                 .map(|stray| (AttackTarget::Unit(stray.id), stray.tile))
         };
@@ -1788,6 +1884,7 @@ impl Siege<'_> {
             .or_else(|| {
                 self.batteries
                     .iter()
+                    .filter(|(_, beside)| !guarded(*beside))
                     .min_by_key(|(building, beside)| (rank(*beside), building.id))
                     .map(|(building, beside)| (super::raid::aim(building), *beside))
             })
@@ -2047,9 +2144,23 @@ fn searches<'a>(
         .collect()
 }
 
+/// Of the shooters `heard`, each piece's worth past what the seat already
+/// `known`s of it there. A shooter heard firing out of sight is most often
+/// one remembered there, so of each piece the larger of the two counts, not
+/// both.
+fn beyond<'a>(
+    heard: &'a [(Piece, u64)],
+    known: impl Fn(Piece) -> u64 + 'a,
+) -> impl Iterator<Item = (Piece, u64)> + 'a {
+    heard.iter().filter_map(move |(piece, worth)| {
+        let known = known(*piece);
+        (*worth > known).then(|| (*piece, worth - known))
+    })
+}
+
 /// The shooters `rounds` name, each kind with its worth: as many of it as
-/// fired distinct rounds within one of its reloads of the latest, at least
-/// one.
+/// fired distinct rounds less than one of its reloads before the latest, at
+/// least one. One firing at every reload is one shooter.
 fn shooters(now: u64, rounds: &[&ShotMark]) -> Vec<(Piece, u64)> {
     let mut kinds: Vec<Shooter> = rounds.iter().map(|shot| shot.shooter).collect();
     kinds.sort_unstable();
@@ -2084,7 +2195,7 @@ fn shooters(now: u64, rounds: &[&ShotMark]) -> Vec<(Piece, u64)> {
             let count = rounds
                 .iter()
                 .filter(|shot| shot.shooter == shooter)
-                .filter(|shot| shot.at + u64::from(reload) >= latest)
+                .filter(|shot| shot.at + u64::from(reload) > latest)
                 .count()
                 .max(1);
             (piece, price * count as u64)
