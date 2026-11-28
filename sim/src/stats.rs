@@ -3416,7 +3416,8 @@ pub const LEASH_REACQUIRE_COOLDOWN: u16 = 60;
 /// stationed machine's self-acquired fights tether. A unit cycling
 /// through idle mid-battle (its target fell, the next is a tick away)
 /// re-acquires unleashed; otherwise unit-id ordering can decide which
-/// side's advancing army is tethered first.
+/// side's advancing army is tethered first. A unit trained with no rally
+/// starts stationed.
 pub const LEASH_STATION_TICKS: u16 = 40;
 
 /// Ticks between the looks a unit fighting a victim it chose itself takes

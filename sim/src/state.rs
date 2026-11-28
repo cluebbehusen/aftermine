@@ -612,9 +612,9 @@ pub struct Unit {
     pub leash: Option<Leash>,
     /// Ticks spent standing idle with nothing to fight. A unit is a
     /// stationed guard (its acquisitions tether) only past
-    /// [`crate::stats::LEASH_STATION_TICKS`]. A unit cycling through idle
-    /// mid-battle re-acquires unleashed, which keeps the tether from
-    /// deciding army fights.
+    /// [`crate::stats::LEASH_STATION_TICKS`], where one trained with no
+    /// rally starts. A unit cycling through idle mid-battle re-acquires
+    /// unleashed, which keeps the tether from deciding army fights.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub settled: u16,
     /// Compass step (of 256, see [`chassis::compass`]) this body faces,
