@@ -681,13 +681,11 @@ pub(crate) fn emergency(
                                 map,
                                 kind,
                                 anchor,
-                            ) && placement::stands(
-                                observation,
-                                map,
-                                memory,
+                            ) && placement::rises(
+                                (observation, map, memory),
                                 placement::Raising::fresh(kind, anchor),
-                                &[],
                                 builder(kind, anchor).as_slice(),
+                                ledger.look_ahead(),
                             )
                         },
                     )?;

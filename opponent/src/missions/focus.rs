@@ -5,7 +5,8 @@
 //! focusing never pulls a member out of position or sends it after an enemy
 //! it cannot walk to. Members a direct-fire shooter outranges, with nothing
 //! else in reach, close on it while it outranges them and stands clear of
-//! known guns: left alone, they stand and die to it, or keep on at a
+//! known guns, joined by every member that can hit it there, so they do not
+//! close one by one: left alone, they stand and die to it, or keep on at a
 //! building while it shoots them. A defense sent at artillery keeps after
 //! it. Members that pick their own targets heaviest first keep their own
 //! aim: the weakest enemy would waste their single heavy shot.
@@ -339,19 +340,21 @@ impl Missions {
                     enemy.id,
                 )
             };
-            let next = outranger(observation, map, &members, key).or_else(|| {
-                observation
-                    .enemy_units
-                    .iter()
-                    .filter(|enemy| threatens(enemy, &members) && legal(enemy))
-                    .min_by_key(key)
-            });
+            if let Some(enemy) = outranger(observation, map, &members, key) {
+                if close_on((observation, map), &members, enemy, ledger) {
+                    *focus = Some(Focus::Unit(enemy.id));
+                }
+                continue;
+            }
+            let next = observation
+                .enemy_units
+                .iter()
+                .filter(|enemy| threatens(enemy, &members) && legal(enemy))
+                .min_by_key(key);
             match next {
                 Some(enemy) => {
-                    let mut units = outranged(observation, map, &members, enemy);
-                    units.extend(shooters(map, &members, enemy));
+                    let mut units = shooters(map, &members, enemy);
                     units.sort_unstable();
-                    units.dedup();
                     let attack = Command::Attack {
                         units,
                         target: AttackTarget::Unit(enemy.id),
@@ -468,16 +471,7 @@ fn top(
             )
         };
         if let Some(enemy) = outranger(observation, map, members, closing) {
-            let mut units = outranged(observation, map, members, enemy);
-            units.extend(shooters(map, members, enemy));
-            units.sort_unstable();
-            units.dedup();
-            let attack = Command::Attack {
-                units,
-                target: AttackTarget::Unit(enemy.id),
-                queue: false,
-            };
-            if ledger.order(attack) {
+            if close_on((observation, map), members, enemy, ledger) {
                 *focus = Some(Focus::Unit(enemy.id));
             }
             return;
@@ -536,6 +530,65 @@ fn health(difficulty: BotDifficulty, enemy: &UnitObs) -> u32 {
         BotDifficulty::Standard => (4 * enemy.hp).div_ceil(enemy.kind.stats().max_hp.max(1)),
         BotDifficulty::Veteran | BotDifficulty::Prime => enemy.hp,
     }
+}
+
+/// Closes on `enemy`, which outranges some of `members`, with the members
+/// that reach it and its [`closers`]. True when the order goes out.
+fn close_on(
+    (observation, map): (&ObservationData, &MapModel),
+    members: &[&UnitObs],
+    enemy: &UnitObs,
+    ledger: &mut Ledger,
+) -> bool {
+    let mut units = closers(observation, map, members, enemy);
+    units.extend(shooters(map, members, enemy));
+    units.sort_unstable();
+    units.dedup();
+    ledger.order(Command::Attack {
+        units,
+        target: AttackTarget::Unit(enemy.id),
+        queue: false,
+    })
+}
+
+/// The members that close on `enemy` while it outranges some of them, by
+/// id: those it [`outranged`], and with them every other member near it, on
+/// its ground unless they fly, that can hit it and reaches no other enemy
+/// that threatens it. The outranged alone would close one by one and die
+/// on the way in while the rest stood by. None while it outranges none.
+fn closers(
+    observation: &ObservationData,
+    map: &MapModel,
+    members: &[&UnitObs],
+    enemy: &UnitObs,
+) -> Vec<UnitId> {
+    let mut closers = outranged(observation, map, members, enemy);
+    if closers.is_empty() {
+        return closers;
+    }
+    let target = Sighted::Unit(enemy);
+    let ground = map.component(enemy.tile);
+    closers.extend(
+        members
+            .iter()
+            .filter(|unit| unit.tile.chebyshev(enemy.tile) <= FOCUS_TILES)
+            .filter(|unit| {
+                unit.kind.stats().domain != Domain::Ground
+                    || (ground.is_some() && map.component(unit.tile) == ground)
+            })
+            .filter(|unit| target.hit_by(unit))
+            .filter(|unit| {
+                !observation.enemy_units.iter().any(|other| {
+                    other.id != enemy.id
+                        && threatens(other, &[*unit])
+                        && !shooters(map, &[*unit], other).is_empty()
+                })
+            })
+            .map(|unit| unit.id),
+    );
+    closers.sort_unstable();
+    closers.dedup();
+    closers
 }
 
 /// The enemy in sight that outranges members, standing clear of known guns,
@@ -617,7 +670,7 @@ pub(super) fn outranged(
 }
 
 /// The members of `units` on an armed `focus` in sight: those that reach it
-/// and those it outranges, as the focus orders them; for a structure, only
+/// and its [`closers`], as the focus orders them; for a structure, only
 /// those that reach it. Its mission leaves them
 /// on it rather than sending them on again, unless it is `dropping` them or
 /// turns to a `gun` other than the focus.
@@ -646,7 +699,7 @@ pub(super) fn engaged(
         }
         _ => return Vec::new(),
     };
-    let mut engaged = outranged(observation, map, &members, enemy);
+    let mut engaged = closers(observation, map, &members, enemy);
     engaged.extend(shooters(map, &members, enemy));
     engaged.sort_unstable();
     engaged.dedup();

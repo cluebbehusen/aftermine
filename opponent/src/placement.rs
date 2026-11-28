@@ -97,12 +97,15 @@ struct Fire {
 }
 
 impl Fire {
+    /// The fire that reaches a footprint of `kind` at `anchor`, with the
+    /// reach of each enemy machine in sight among `moving` grown by as far
+    /// as it goes in `ahead` ticks.
     fn on(
         observation: &ObservationData,
         map: &MapModel,
         memory: &Memory,
-        kind: BuildingKind,
-        anchor: TilePos,
+        (kind, anchor): (BuildingKind, TilePos),
+        (ahead, moving): (u64, &[UnitId]),
     ) -> Self {
         let footprint = Footprint::of(kind, anchor);
         let ring = footprint.grown();
@@ -111,6 +114,13 @@ impl Fire {
             worker: Barrage::default(),
         };
         let world = |(x, y): (i64, i64)| Vec2Fx::new(Fx::from_num(x) / 2, Fx::from_num(y) / 2);
+        let step = |enemy: &UnitObs| {
+            if moving.binary_search(&enemy.id).is_ok() {
+                enemy.kind.stats().speed * Fx::from_num(ahead)
+            } else {
+                Fx::ZERO
+            }
+        };
         // A weapon's range runs from its shooter's doubled `centre` to the
         // target's nearest point, and the shot there must clear rock and
         // levels. A worker stands somewhere on the ring, so a gun reaches it
@@ -122,11 +132,11 @@ impl Fire {
         let mut add = |weapons: &[WeaponStats],
                        centre: (i64, i64),
                        footing: TilePos,
-                       (from, machines): (Domain, bool),
+                       (from, machines, step): (Domain, bool, Fx),
                        sure: u64| {
             for weapon in weapons.iter().filter(|weapon| weapon.targets.ground) {
                 let (reach, minimum) = (
-                    weapon.range + weapon.range,
+                    (weapon.range + step) * 2,
                     weapon.minimum_range + weapon.minimum_range,
                 );
                 let (reach, minimum) = (reach * reach, minimum * minimum);
@@ -172,7 +182,11 @@ impl Fire {
                 enemy.kind.stats().weapons,
                 centre,
                 enemy.tile,
-                (enemy.body_domain(), turns_on_machines(enemy.kind)),
+                (
+                    enemy.body_domain(),
+                    turns_on_machines(enemy.kind),
+                    step(enemy),
+                ),
                 1_000,
             );
         }
@@ -199,7 +213,11 @@ impl Fire {
                 seen.kind.stats().weapons,
                 centre,
                 seen.tile,
-                (seen.kind.stats().domain, turns_on_machines(seen.kind)),
+                (
+                    seen.kind.stats().domain,
+                    turns_on_machines(seen.kind),
+                    Fx::ZERO,
+                ),
                 // One that cannot leave its ground stays where it was seen.
                 if crate::missions::stranded(seen, map, home) {
                     1_000
@@ -223,7 +241,7 @@ impl Fire {
                 enemy.kind.tier_stats(enemy.tier).weapons,
                 centre,
                 enemy.anchor,
-                (Domain::Ground, true),
+                (Domain::Ground, true, Fx::ZERO),
                 1_000,
             );
         }
@@ -292,6 +310,47 @@ pub(crate) fn stands(
     crew: &[&UnitObs],
     sent: &[&UnitObs],
 ) -> bool {
+    holds((observation, map, memory), site, (crew, sent), (0, &[]))
+}
+
+/// Whether a fresh `site` raised by the `sent` workers would [`stand`] where
+/// it goes up, judged against the fire that could reach it once the enemy
+/// machines seen moving, `ahead.1`, go as far again in `ahead.0` ticks, the
+/// time until the seat looks again and could pull its builders, and with no
+/// fire nobody sees landing on or beside it. Placed only where it stands
+/// that much, a site is never given up by the next look for a moving
+/// attacker's ordinary step.
+///
+/// [`stand`]: stands
+pub(crate) fn rises(
+    (observation, map, memory): (&ObservationData, &MapModel, &Memory),
+    site: Raising,
+    sent: &[&UnitObs],
+    ahead: (u64, &[UnitId]),
+) -> bool {
+    !under_unseen_fire(observation, site.kind, site.anchor)
+        && holds((observation, map, memory), site, (&[], sent), ahead)
+}
+
+/// Whether a direct round out of the fog has lately landed on or beside a
+/// footprint of `kind` at `anchor`. Shells are left out: a gun shelling from
+/// out of sight is answered by a structure raised near what it shells.
+fn under_unseen_fire(observation: &ObservationData, kind: BuildingKind, anchor: TilePos) -> bool {
+    let size = kind.size();
+    observation
+        .fog_shots
+        .iter()
+        .any(|shot| gap(anchor, size, shot.impact, (1, 1)) <= 0)
+}
+
+/// [`stands`] against the fire `ahead` ticks of the moving enemies' going
+/// could bring.
+fn holds(
+    (observation, map, memory): (&ObservationData, &MapModel, &Memory),
+    site: Raising,
+    (crew, sent): (&[&UnitObs], &[&UnitObs]),
+    ahead: (u64, &[UnitId]),
+) -> bool {
     let stats = site.kind.base_stats();
     let (build, max) = (stats.construction.build_ticks, stats.max_hp);
     let rate: u32 = crew
@@ -309,7 +368,7 @@ pub(crate) fn stands(
         .min()
         .unwrap_or(0);
     let worth = u64::from(stats.construction.cost) * u64::from(left) / u64::from(build.max(1));
-    let fire = Fire::on(observation, map, memory, site.kind, site.anchor);
+    let fire = Fire::on(observation, map, memory, (site.kind, site.anchor), ahead);
     !crate::crush::in_way(
         observation,
         site.kind,
@@ -356,7 +415,7 @@ pub(crate) fn mends(
     let missing = u64::from(stats.max_hp.saturating_sub(building.hp));
     let worth = u64::from(kind.invested_cost(tier)) * missing / u64::from(stats.max_hp.max(1));
     let ticks = u32::try_from((missing * 1_000).div_ceil(ramp.max(1))).unwrap_or(u32::MAX);
-    let fire = Fire::on(observation, map, memory, kind, building.anchor);
+    let fire = Fire::on(observation, map, memory, (kind, building.anchor), (0, &[]));
     ramp > fire.building.rate && fire.worker.pays(welder, worth, ticks)
 }
 
@@ -869,8 +928,8 @@ pub(crate) fn unexplained<'a>(
                 observation,
                 map,
                 &Memory::default(),
-                building.kind,
-                building.anchor,
+                (building.kind, building.anchor),
+                (0, &[]),
             );
             fire.building.volley == 0 && fire.building.rate == 0
         })

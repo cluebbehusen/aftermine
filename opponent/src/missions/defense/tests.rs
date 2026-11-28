@@ -608,3 +608,47 @@ fn an_attacker_the_seat_cannot_fire_on_is_worth_more_than_its_price() {
     );
     assert!(flak.enemy(UnitKind::Buzzard, 300) < lancers.enemy(UnitKind::Buzzard, 300));
 }
+
+#[test]
+fn a_shortfall_names_the_attackers_remembered_and_heard_once_each() {
+    let lancer = UnitKind::Lancer;
+    let price = u64::from(lancer.stats().cost);
+    let mut siege = Siege {
+        recalled_kinds: vec![(lancer, price)],
+        remembered: [price, 0],
+        ..Siege::default()
+    };
+    assert_eq!(siege.attackers([1, 0]), [(lancer, price)], "remembered");
+    assert!(
+        siege.attackers([0, 1]).is_empty(),
+        "only where it falls short"
+    );
+    assert!(
+        siege.shortfall(None, [1, 0], true).read,
+        "a remembered attacker is read like one in sight"
+    );
+    // Heard firing out of sight, the remembered Lancer counts once; a
+    // second heard beside it counts too.
+    siege.search = Some(Search {
+        goal: chassis::grid::TilePos::new(3, 3),
+        price: 0,
+        shooters: vec![(crate::counters::Piece::Unit(lancer), price)],
+    });
+    assert_eq!(siege.attackers([1, 0]), [(lancer, price)]);
+    siege.search = Some(Search {
+        goal: chassis::grid::TilePos::new(3, 3),
+        price: 0,
+        shooters: vec![(crate::counters::Piece::Unit(lancer), 2 * price)],
+    });
+    assert_eq!(siege.attackers([1, 0]), [(lancer, price), (lancer, price)]);
+    // A heard gun is met where the search goes, not answered by training.
+    let heard_gun = Siege {
+        search: Some(Search {
+            goal: chassis::grid::TilePos::new(3, 3),
+            price: 0,
+            shooters: vec![(crate::counters::Piece::Gun(BuildingKind::Bastion, 0), 500)],
+        }),
+        ..Siege::default()
+    };
+    assert!(heard_gun.attackers([1, 0]).is_empty());
+}
