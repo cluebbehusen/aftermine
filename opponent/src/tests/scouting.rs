@@ -1030,3 +1030,140 @@ fn an_army_that_knows_no_enemy_building_sends_a_scout_searching() {
     assert!(goal.chebyshev(TilePos::new(43, 11)) > 4, "{goal:?}");
     assert!(searches(false).is_empty(), "no army, no search");
 }
+
+#[test]
+fn the_top_rung_focuses_the_raider_whose_fire_it_stops_soonest() {
+    // At three tenths of its health the Warden still hits far harder than
+    // the Sentinel at 40 of 60: killing it first stops more fire for the
+    // shooting it takes. Veteran takes the Sentinel, nearer dying.
+    let three_tenths = UnitKind::Warden.stats().max_hp * 3 / 10;
+    let (scenario, state, [warden, sentinel]) = wounded_raiders(three_tenths, 40);
+    assert_eq!(
+        focused(&scenario, &state, rung(BotDifficulty::Prime)),
+        AttackTarget::Unit(warden)
+    );
+    assert_eq!(
+        focused(&scenario, &state, veteran()),
+        AttackTarget::Unit(sentinel)
+    );
+}
+
+/// West's attack in its fight, four Sentinels at `west`, beside East's
+/// `kind` at (30, 11), restored at `difficulty`: the scenario, the state,
+/// the Sentinels and the opponent.
+fn beside_a_structure(
+    kind: BuildingKind,
+    west: [(i32, i32); 4],
+    difficulty: BotDifficulty,
+) -> (Scenario, State, Vec<UnitId>, Opponent) {
+    let mut scenario = field();
+    for (x, y) in west {
+        scenario.units.push(unit(0, UnitKind::Sentinel, x, y));
+    }
+    scenario.buildings.push(building(1, kind, 30, 11));
+    scenario.players[0].bot_config = Some(rung(difficulty));
+    let state = scenario.build().unwrap();
+    let mut members: Vec<UnitId> = west.iter().map(|(x, y)| at(&state, *x, *y)).collect();
+    members.sort_unstable();
+    let missions = serde_json::json!({
+        "next": 1,
+        "list": [{
+            "id": 0,
+            "task": {
+                "task": "attack",
+                "target": {"owner": 1, "building": "foundry", "anchor": {"x": 43, "y": 11}},
+                "phase": {"engage": {"focus": null, "progressed": 0}},
+            },
+            "since": 0,
+            "units": members,
+            "goal": {"x": 42, "y": 11},
+        }],
+    });
+    // Busy in the fight, as an attack in contact is.
+    let mut state = state;
+    let opponent = super::attack::restaged(&scenario, &state, missions);
+    state.tick(&[PlayerCommand {
+        player: PlayerId(0),
+        command: Command::Hunt {
+            units: members.clone(),
+            goal: TilePos::new(30, 11),
+            queue: false,
+        },
+    }]);
+    while !opponent.decision_due(&state) {
+        state.tick(&[]);
+    }
+    (scenario, state, members, opponent)
+}
+
+#[test]
+fn the_top_rung_focuses_an_armed_structure_its_members_reach() {
+    let beside = [(28, 11), (28, 12), (29, 10), (29, 13)];
+    let structure_attacks = |kind, west, difficulty| {
+        let (_, state, members, mut opponent) = beside_a_structure(kind, west, difficulty);
+        let gun = state
+            .buildings()
+            .iter()
+            .find(|b| b.kind == kind)
+            .unwrap()
+            .id;
+        attacks(&opponent.act(&state, &mut OwnEvents::default()))
+            .into_iter()
+            .filter(|(_, target)| *target == AttackTarget::Building(gun))
+            .map(|(units, _)| units == members)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        structure_attacks(BuildingKind::Turret, beside, BotDifficulty::Prime),
+        [true],
+        "both Sentinels on the Turret"
+    );
+    assert!(
+        structure_attacks(BuildingKind::Turret, beside, BotDifficulty::Veteran).is_empty(),
+        "below the top rung, focus fire takes units only"
+    );
+    assert!(
+        structure_attacks(BuildingKind::Fabricator, beside, BotDifficulty::Prime).is_empty(),
+        "an unarmed structure is no focus"
+    );
+    assert!(
+        structure_attacks(
+            BuildingKind::Turret,
+            [(20, 11), (20, 12), (21, 10), (21, 13)],
+            BotDifficulty::Prime
+        )
+        .is_empty(),
+        "nor one out of reach"
+    );
+}
+
+#[test]
+fn a_structure_focus_is_saved_resumed_and_checked() {
+    let (scenario, mut state, _, mut opponent) = beside_a_structure(
+        BuildingKind::Turret,
+        [(28, 11), (28, 12), (29, 10), (29, 13)],
+        BotDifficulty::Prime,
+    );
+    let commands = opponent.act(&state, &mut OwnEvents::default());
+    let json = serde_json::to_value(opponent.checkpoint()).unwrap();
+    let focus = &json["missions"]["list"][0]["task"]["phase"]["engage"]["focus"];
+    assert_eq!(
+        *focus,
+        serde_json::json!({"structure": {"owner": 1, "building": "turret", "anchor": {"x": 30, "y": 11}}}),
+        "{json}"
+    );
+    let mut forged = json.clone();
+    forged["missions"]["list"][0]["task"]["phase"]["engage"]["focus"]["structure"]["anchor"]["x"] =
+        serde_json::json!(i32::MIN);
+    let checkpoint: Checkpoint = serde_json::from_value(forged).unwrap();
+    assert!(
+        Opponent::restore(&checkpoint, &scenario, &state, map(&scenario)).is_err(),
+        "a structure off the map is refused"
+    );
+    let mut forged = json;
+    forged["missions"]["list"][0]["task"]["phase"]["engage"]["focus"] =
+        serde_json::json!({"building": 3});
+    assert!(serde_json::from_value::<Checkpoint>(forged).is_err());
+    state.tick(&commands);
+    resumes_identically(&mut opponent, &scenario, &mut state, 60);
+}

@@ -849,7 +849,7 @@ fn engage_on(
         .collect();
     let outflown = plan.outflown(members);
     if plan.outweighs(members, &outflown) {
-        if ledger.order(run(leaving, rally)) {
+        if super::withdraw(observation, &leaving, rally, ledger) {
             mission.attack_phase(target, AttackPhase::Withdraw, now, Some(rally));
             return Some(target.objective());
         }
@@ -1003,7 +1003,7 @@ fn stage_on(
         .collect();
     let outflown = plan.outflown(members);
     if plan.outweighs(members, &outflown) {
-        if ledger.order(run(mission.units.clone(), rally)) {
+        if super::withdraw(observation, &mission.units, rally, ledger) {
             mission.attack_phase(target, AttackPhase::Withdraw, now, Some(rally));
             return Some(target.objective());
         }

@@ -280,7 +280,7 @@ impl Missions {
         let outweighed = weigh(&enemy, &own) * 1_000 > weigh(&own, &enemy) * foray.retreat;
         let lost = target;
         let withdraw = |missions: &mut Self, ledger: &mut Ledger| {
-            let turned = ledger.order(run(units.clone(), home));
+            let turned = super::withdraw(observation, &units, home, ledger);
             if turned {
                 let mission = &mut missions.list[index];
                 mission.task = Task::Raid {

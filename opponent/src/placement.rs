@@ -475,14 +475,14 @@ fn building_footprint(building: &BuildingObs) -> Footprint {
 
 /// A rectangle of tiles.
 #[derive(Clone, Copy)]
-struct Footprint {
+pub(crate) struct Footprint {
     anchor: TilePos,
     width: i32,
     height: i32,
 }
 
 impl Footprint {
-    fn of(kind: BuildingKind, anchor: TilePos) -> Self {
+    pub(crate) fn of(kind: BuildingKind, anchor: TilePos) -> Self {
         let (width, height) = kind.size();
         Self {
             anchor,
@@ -517,7 +517,7 @@ impl Footprint {
     }
 
     /// The footprint's point nearest a doubled `point`, doubled.
-    fn nearest(self, point: (i64, i64)) -> (i64, i64) {
+    pub(crate) fn nearest(self, point: (i64, i64)) -> (i64, i64) {
         let low = (i64::from(2 * self.anchor.x), i64::from(2 * self.anchor.y));
         let high = (
             i64::from(2 * (self.anchor.x + self.width)),
@@ -546,7 +546,7 @@ impl Footprint {
     }
 
     /// The footprint's tile holding the doubled `point` on or in it.
-    fn tile_at(self, point: (i64, i64)) -> TilePos {
+    pub(crate) fn tile_at(self, point: (i64, i64)) -> TilePos {
         let tile = |doubled: i64, low: i32, span: i32| {
             i32::try_from(doubled / 2)
                 .unwrap_or(low)

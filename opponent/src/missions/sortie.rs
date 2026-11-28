@@ -192,7 +192,7 @@ impl Missions {
         // Gives a strike's target up only once the sortie has turned back, so
         // a decision out of orders does not keep refreshing the give-up.
         let withdraw = |missions: &mut Self, ledger: &mut Ledger| {
-            let turned = ledger.order(run(units.clone(), rally));
+            let turned = super::withdraw(sortie.observation(), &units, rally, ledger);
             if turned {
                 missions.list[index].set_sortie(aim, StrikePhase::Withdraw, now, rally);
             }

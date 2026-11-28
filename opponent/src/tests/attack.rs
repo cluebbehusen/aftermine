@@ -2380,3 +2380,96 @@ fn an_attack_keeps_its_earned_margin_through_its_fight_until_it_withdraws() {
     assert_eq!(clock("recover"), serde_json::json!(0));
     assert_eq!(clock("withdraw"), serde_json::Value::Null);
 }
+
+#[test]
+fn the_top_rung_withdraws_with_the_guns_that_fire_on_the_move_firing() {
+    // Two Sentinels and a Bombard in contact with eight East Sentinels are
+    // outweighed and turn home. At the top rung the Sentinels, whose
+    // turrets fire as they go, advance home, and the braced Bombard runs;
+    // a lower rung runs them all. No focus order turns one round first.
+    let withdrawal = |difficulty: BotDifficulty| {
+        let mut scenario = field();
+        for (kind, x, y) in [
+            (UnitKind::Sentinel, 30, 11),
+            (UnitKind::Sentinel, 30, 12),
+            (UnitKind::Bombard, 29, 11),
+        ] {
+            scenario.units.push(unit(0, kind, x, y));
+        }
+        for (x, y) in [
+            (33, 10),
+            (33, 11),
+            (33, 12),
+            (34, 10),
+            (34, 11),
+            (34, 12),
+            (35, 11),
+            (35, 12),
+        ] {
+            scenario.units.push(unit(1, UnitKind::Sentinel, x, y));
+        }
+        scenario.players[0].bot_config = Some(rung(difficulty));
+        let state = scenario.build().unwrap();
+        let sentinels = {
+            let mut ids = vec![at(&state, 30, 11), at(&state, 30, 12)];
+            ids.sort_unstable();
+            ids
+        };
+        let bombard = at(&state, 29, 11);
+        let mut members = sentinels.clone();
+        members.push(bombard);
+        members.sort_unstable();
+        let missions = serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {
+                    "task": "attack",
+                    "target": {"owner": 1, "building": "foundry", "anchor": {"x": 43, "y": 11}},
+                    "phase": {"engage": {"focus": null, "progressed": 0}},
+                },
+                "since": 0,
+                "units": members,
+                "goal": {"x": 42, "y": 11},
+            }],
+        });
+        let mut opponent = restaged(&scenario, &state, missions);
+        let (commands, trace) = opponent.act_traced(&state, &mut OwnEvents::default());
+        let withdrew = trace
+            .unwrap()
+            .missions
+            .iter()
+            .any(|mission| mission.phase == Phase::Withdraw);
+        (commands, withdrew, sentinels, bombard)
+    };
+    let (commands, withdrew, sentinels, bombard) = withdrawal(BotDifficulty::Prime);
+    assert!(withdrew, "premise: outweighed, it turns home");
+    let home = |goal: &TilePos| goal.x < 20;
+    assert!(
+        advances(&commands)
+            .iter()
+            .any(|(units, goal)| *units == sentinels && home(goal)),
+        "{commands:?}"
+    );
+    assert!(
+        runs(&commands)
+            .iter()
+            .any(|(units, goal)| *units == [bombard] && home(goal)),
+        "{commands:?}"
+    );
+    assert!(
+        attacks(&commands).iter().all(|(units, _)| units
+            .iter()
+            .all(|id| !sentinels.contains(id) && *id != bombard)),
+        "{commands:?}"
+    );
+    let (commands, withdrew, ..) = withdrawal(BotDifficulty::Veteran);
+    assert!(withdrew, "premise: Veteran turns home too");
+    assert!(advances(&commands).is_empty(), "{commands:?}");
+    assert!(
+        runs(&commands)
+            .iter()
+            .any(|(units, goal)| units.len() == 3 && home(goal)),
+        "{commands:?}"
+    );
+}

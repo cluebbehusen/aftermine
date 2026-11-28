@@ -13,6 +13,7 @@
 use super::attack::{
     Force, building_value, concentrates, defense_mix, force_of, join_body, marches, priced,
 };
+use super::focus::Focus;
 use super::reserve::LOCAL_REACH;
 use super::{
     AttackPhase, DefendPhase, MISSION_CAP, Mission, Missions, Task, UNIT_CAP, fill, force, hits,
@@ -295,6 +296,9 @@ impl Missions {
                 Some(None) => continue,
                 None => (goal, pursuit, gun),
             };
+            if let Some(index) = index {
+                ledger.pursue(self.list[index].id, pursuit.pursued(goal));
+            }
 
             let Some(index) = index else {
                 self.open(
@@ -323,7 +327,7 @@ impl Missions {
             let resend = recovering
                 || lost
                 || ((gun.is_some() || quarry.is_some() || intruder(observation, focus))
-                    && focus != gun)
+                    && focus != gun.map(Focus::Unit))
                 || moved(map, (mission.goal, goal), post, component);
             // A defense out at its attackers short of their value holds its
             // recruits and whoever is back at the post as a reserve there,
@@ -418,6 +422,7 @@ impl Missions {
         if ordered.is_empty() {
             return;
         }
+        ledger.pursue(self.next, pursuit.pursued(goal));
         take(free, &ordered);
         self.release(&ordered);
         self.list.push(Mission {
@@ -427,7 +432,9 @@ impl Missions {
             goal,
             task: Task::Defend {
                 asset,
-                phase: DefendPhase::Engage { focus: gun },
+                phase: DefendPhase::Engage {
+                    focus: gun.map(Focus::Unit),
+                },
             },
         });
         self.next += 1;
@@ -440,7 +447,7 @@ impl Missions {
     /// stand down again at a later look.
     fn send_home(
         &mut self,
-        returning: Vec<(u64, TilePos, Option<UnitId>, u64)>,
+        returning: Vec<(u64, TilePos, Option<Focus>, u64)>,
         ledger: &mut Ledger,
     ) {
         for (id, post, focus, since) in returning {
@@ -476,7 +483,7 @@ impl Missions {
         (map, frame): (&MapModel, HomeFrame),
         groups: &[(&BuildingObs, Siege<'_>, bool)],
         ledger: &mut Ledger,
-    ) -> Vec<(u64, TilePos, Option<UnitId>, u64)> {
+    ) -> Vec<(u64, TilePos, Option<Focus>, u64)> {
         let now = observation.tick;
         let mut returning = Vec::new();
         for mission in &mut self.list {
@@ -648,7 +655,9 @@ impl Missions {
             mission.goal = goal;
         }
         if engage && let Task::Defend { phase, .. } = &mut mission.task {
-            *phase = DefendPhase::Engage { focus };
+            *phase = DefendPhase::Engage {
+                focus: focus.map(Focus::Unit),
+            };
         }
         if recovering {
             mission.since = now;
@@ -776,17 +785,15 @@ fn take(free: &mut Vec<UnitId>, taken: &[UnitId]) {
 /// on a site is over too once a member stands idle.
 fn lost(
     observation: &ObservationData,
-    (gun, focus): (Option<UnitId>, Option<UnitId>),
+    (gun, focus): (Option<UnitId>, Option<Focus>),
     (members, pursuit): (&[UnitId], Pursuit),
 ) -> bool {
     idle_at_site(observation, members, pursuit)
         || gun.is_none()
-            && focus.is_some_and(|id| {
-                observation
-                    .enemy_units
-                    .iter()
-                    .find(|enemy| enemy.id == id)
-                    .is_none_or(|enemy| reached(enemy.kind))
+            && focus.is_some_and(|focus| match focus.sighted(observation) {
+                Some(super::focus::Sighted::Unit(enemy)) => reached(enemy.kind),
+                Some(super::focus::Sighted::Structure(_)) => false,
+                None => true,
             })
 }
 
@@ -960,8 +967,8 @@ fn defended(observation: &ObservationData, tile: TilePos, reach: i32) -> bool {
 
 /// Whether `focus` is an unarmed enemy in sight: an intruder a defense
 /// chose, such as a builder. A Sapper's charge arms it.
-fn intruder(observation: &ObservationData, focus: Option<UnitId>) -> bool {
-    focus.is_some_and(|id| {
+fn intruder(observation: &ObservationData, focus: Option<Focus>) -> bool {
+    focus.and_then(Focus::unit).is_some_and(|id| {
         observation
             .enemy_units
             .iter()
@@ -988,6 +995,24 @@ enum Pursuit {
 }
 
 impl Pursuit {
+    /// What a defense pursuing so toward `goal` records for the decision:
+    /// how a member stepped aside goes back, as it goes now, and whether it
+    /// holds a target of its own.
+    fn pursued(self, goal: TilePos) -> crate::decision::Pursued {
+        // One falling back to the post steps aside there, and hunts back to
+        // it so it fights on at the post.
+        let back = match self {
+            Self::Hunt | Self::Gun(_) | Self::Quarry(_) | Self::Fall => {
+                crate::missions::Back::Hunt(goal)
+            }
+            Self::Advance | Self::Guard => crate::missions::Back::Advance(goal),
+        };
+        crate::decision::Pursued {
+            back,
+            holds: matches!(self, Self::Gun(_) | Self::Quarry(_)),
+        }
+    }
+
     /// The unit a defense pursuing so holds as its focus: a gun it goes at,
     /// or the intruder it chose.
     fn held(self) -> Option<UnitId> {
@@ -1121,10 +1146,11 @@ fn fall_back(
         mine(observation, *id).is_some_and(|unit| unit.tile.chebyshev(post) > RESERVE_TILES)
     });
     let mut ordered = Vec::new();
-    for (units, order) in [(far, run as fn(_, _) -> _), (near, hunt)] {
-        if !units.is_empty() && ledger.order(order(units.clone(), post)) {
-            ordered.extend(units);
-        }
+    if !far.is_empty() && super::withdraw(observation, &far, post, ledger) {
+        ordered.extend(far);
+    }
+    if !near.is_empty() && ledger.order(hunt(near.clone(), post)) {
+        ordered.extend(near);
     }
     ordered.sort_unstable();
     ordered
@@ -1289,7 +1315,7 @@ const RESERVE_TILES: i32 = 3;
 /// How near the waiting post or the fight a defender stands to count as
 /// there: a model of "together", since one farther off arrives after the
 /// fight began. Not a count of units.
-pub(super) const GATHER_TILES: i32 = 6;
+pub(crate) const GATHER_TILES: i32 = 6;
 
 /// Whether a defense that holds or could take `held` against the `met` it
 /// would meet at `goal`, grouped to `foundry`, gives the place up: never at
@@ -2271,6 +2297,27 @@ pub(super) fn battery(building: &BuildingObs, impact: TilePos) -> bool {
             .weapons
             .iter()
             .any(|weapon| shells(weapon, centre, impact))
+}
+
+/// The widest blast of the shells the guns the seat knows of could have
+/// landed on `impact`: enemy units in sight that lob shells there, and known
+/// enemy batteries in range of it. `None` when nothing known could have.
+pub(crate) fn blast_at(observation: &ObservationData, impact: TilePos) -> Option<chassis::fx::Fx> {
+    let from_units = observation
+        .enemy_units
+        .iter()
+        .filter(|enemy| lobs(enemy, impact))
+        .flat_map(|enemy| enemy.kind.stats().weapons);
+    let from_batteries = observation
+        .enemy_buildings
+        .iter()
+        .filter(|building| battery(building, impact))
+        .flat_map(|building| building.kind.tier_stats(building.tier).weapons);
+    from_units
+        .chain(from_batteries)
+        .filter(|weapon| weapon.targets.ground && (weapon.indirect || weapon.projectile.is_some()))
+        .filter_map(|weapon| weapon.splash)
+        .max()
 }
 
 /// Whether `weapon`, fired from the doubled position `from`, sends shells

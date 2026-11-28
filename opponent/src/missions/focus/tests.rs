@@ -147,3 +147,45 @@ fn a_member_in_reach_focuses_without_waiting_for_one_out_of_it() {
         1
     );
 }
+
+#[test]
+fn a_target_is_worth_the_fire_it_turns_on_the_members_times_theirs_over_its_health() {
+    let scenario = field(
+        false,
+        &[(UnitKind::Sentinel, 4, 4), (UnitKind::Sentinel, 4, 5)],
+        (UnitKind::Sentinel, 6, 4),
+    );
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let enemy = &observation.enemy_units[0];
+    let target = Sighted::Unit(enemy);
+    // A Sentinel's gun: 10 a hit every 20 ticks, 500 a thousand ticks.
+    let rate = 10 * 1_000 / 20;
+    let hp = u128::from(enemy.hp);
+    assert_eq!(
+        worth(target, &members, &members[..1]),
+        rate * rate * 1_000 / hp
+    );
+    assert_eq!(
+        worth(target, &members, &members),
+        2 * rate * rate * 1_000 / hp,
+        "two shooters stop it twice as fast"
+    );
+    // A Flakhound cannot hit them: it counts at half its rate and one more.
+    let scenario = field(
+        false,
+        &[(UnitKind::Sentinel, 4, 4)],
+        (UnitKind::Flakhound, 6, 4),
+    );
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let flak = &observation.enemy_units[0];
+    let weapon = &UnitKind::Flakhound.stats().weapons[0];
+    let half = u128::from(weapon.damage) * 1_000 / u128::from(weapon.cooldown_ticks) / 2 + 1;
+    assert_eq!(
+        worth(Sighted::Unit(flak), &members, &members),
+        half * rate * 1_000 / u128::from(flak.hp)
+    );
+}

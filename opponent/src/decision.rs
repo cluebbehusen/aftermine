@@ -51,6 +51,15 @@ pub(crate) struct Persistent {
 
 /// The decision's running total and unit-order allowance. It lives only while
 /// one decision runs.
+/// What a defense pursued this decision: how a member stepped aside goes
+/// back to it, and whether its pursuit holds a target of its own, a gun or
+/// an intruder, which focus fire leaves it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pursued {
+    pub(crate) back: crate::missions::Back,
+    pub(crate) holds: bool,
+}
+
 pub(crate) struct Ledger {
     me: PlayerId,
     bank: u32,
@@ -70,6 +79,12 @@ pub(crate) struct Ledger {
     /// Wounded own units not yet fit to join an attack, which no fight away
     /// from home takes this decision, by id.
     convalescing: Vec<UnitId>,
+    /// What each defense pursued this decision, by mission id.
+    pursued: Vec<(u64, Pursued)>,
+    /// Own units sent away from a fight this decision, by id.
+    withdrawing: Vec<UnitId>,
+    /// Whether the seat handles its fighting units one at a time.
+    handles: bool,
     decision: Decision,
 }
 
@@ -86,6 +101,9 @@ impl Ledger {
             reserved: Vec::new(),
             aside: Vec::new(),
             convalescing: Vec::new(),
+            pursued: Vec::new(),
+            withdrawing: Vec::new(),
+            handles: false,
             decision: Decision {
                 allowance,
                 ..Decision::default()
@@ -252,6 +270,22 @@ impl Ledger {
         self.convalescing.binary_search(&unit).is_ok()
     }
 
+    /// Records what the defense `mission` pursued this decision.
+    pub(crate) fn pursue(&mut self, mission: u64, pursued: Pursued) {
+        match self.pursued.binary_search_by_key(&mission, |(id, _)| *id) {
+            Ok(index) => self.pursued[index].1 = pursued,
+            Err(index) => self.pursued.insert(index, (mission, pursued)),
+        }
+    }
+
+    /// What the defense `mission` pursued this decision, if it looked.
+    pub(crate) fn pursued(&self, mission: u64) -> Option<Pursued> {
+        self.pursued
+            .binary_search_by_key(&mission, |(id, _)| *id)
+            .ok()
+            .map(|index| self.pursued[index].1)
+    }
+
     /// Every unit given an order this decision, sorted.
     pub(crate) fn ordered_units(&self) -> Vec<UnitId> {
         let mut units: Vec<UnitId> = self
@@ -272,9 +306,35 @@ impl Ledger {
 
     /// Whether `unit` was sent running this decision.
     pub(crate) fn running(&self, unit: UnitId) -> bool {
-        self.decision.commands.iter().any(|command| {
-            matches!(&command.command, Command::Run { units, queue: false, .. } if units.contains(&unit))
-        })
+        self.withdrawing.binary_search(&unit).is_ok()
+            || self.decision.commands.iter().any(|command| {
+                matches!(&command.command, Command::Run { units, queue: false, .. } if units.contains(&unit))
+            })
+    }
+
+    /// Counts `units`, sent away from a fight, as running this decision,
+    /// however they go.
+    pub(crate) fn withdraw(&mut self, units: &[UnitId]) {
+        for unit in units {
+            if let Err(index) = self.withdrawing.binary_search(unit) {
+                self.withdrawing.insert(index, *unit);
+            }
+        }
+    }
+
+    /// Unit orders this decision may give in all.
+    pub(crate) fn allowance(&self) -> u32 {
+        self.decision.allowance
+    }
+
+    /// Lets the seat handle its fighting units one at a time this decision.
+    pub(crate) fn handle_units(&mut self) {
+        self.handles = true;
+    }
+
+    /// Whether the seat handles its fighting units one at a time.
+    pub(crate) fn handles_units(&self) -> bool {
+        self.handles
     }
 
     /// Keeps `unit` at a Repair Bay for the rest of this decision: no
@@ -443,6 +503,9 @@ pub(crate) fn decide(
         observation.scrap,
         allowance(profile.difficulty),
     );
+    if crate::micro::handles(profile.difficulty) {
+        ledger.handle_units();
+    }
     ledger.decision.army = traced.then(ArmyReasons::default);
     ledger.stuck = persistent.memory.stuck();
     let tick = observation.tick;
@@ -839,7 +902,9 @@ pub(crate) fn decide(
     if crate::micro::handles(profile.difficulty) {
         crate::micro::act(
             (observation, map, frame),
-            &persistent.missions.fighting(),
+            &persistent
+                .missions
+                .duties(observation, profile.difficulty, &ledger),
             crate::decision_interval(profile.difficulty),
             &mut ledger,
         );

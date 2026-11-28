@@ -158,3 +158,20 @@ fn fire_from_out_of_sight_is_no_builder_for_a_scuttler_to_meet() {
         best(true)
     );
 }
+
+#[test]
+fn units_sent_away_from_a_fight_count_as_running_however_they_go() {
+    let mut ledger = Ledger::new(PlayerId(0), 0, 10);
+    let (advancing, withdrawing) = (UnitId(1), UnitId(2));
+    ledger.order(Command::Advance {
+        units: vec![advancing, withdrawing],
+        goal: TilePos::new(3, 3),
+        queue: false,
+    });
+    ledger.withdraw(&[withdrawing]);
+    assert!(
+        !ledger.running(advancing),
+        "a plain advance is no withdrawal"
+    );
+    assert!(ledger.running(withdrawing));
+}
