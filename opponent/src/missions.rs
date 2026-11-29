@@ -660,7 +660,6 @@ impl Mission {
 }
 
 impl Missions {
-    /// Every mission's members, by mission id.
     /// What each member of a mission fighting or on the move does this
     /// decision, by unit id: in its fight, with the focus it shoots and how
     /// it goes back to the fight once stepped aside, or marching, with how
@@ -705,7 +704,42 @@ impl Missions {
                     | Task::Lift {
                         phase: LiftPhase::Fly,
                         ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Travel,
+                        ..
                     } => Duty::March(Back::Hunt(goal)),
+                    Task::Strike {
+                        phase: StrikePhase::Travel,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Travel,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Attack {
+                        phase: AttackPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Strike {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Raid {
+                        phase: RaidPhase::Strike,
+                        ..
+                    } => Duty::Fight {
+                        focus: None,
+                        back: Back::Hunt(goal),
+                    },
                     task => {
                         let fight = task.fight()?;
                         Duty::Fight {

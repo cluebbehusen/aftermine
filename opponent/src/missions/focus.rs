@@ -255,15 +255,12 @@ fn worth(target: Sighted, members: &[&UnitObs], shooters: &[&UnitObs]) -> u128 {
             + 1
     };
     let domain = target.domain();
+    // Every gun of a shooter that covers the target fires on it, both of a
+    // Roc's included.
     let shot: u64 = shooters
         .iter()
-        .filter_map(|unit| {
-            unit.kind
-                .stats()
-                .weapons
-                .iter()
-                .find(|weapon| weapon.targets.covers(domain))
-        })
+        .flat_map(|unit| unit.kind.stats().weapons.iter())
+        .filter(|weapon| weapon.targets.covers(domain))
         .map(|weapon| rate(weapon, weapon.damage))
         .sum();
     (u128::from(danger) * u128::from(shot) * 1_000 / u128::from(target.hp().max(1))).max(1)

@@ -109,7 +109,7 @@ pub(crate) fn act(
         .collect();
     dodge((observation, map, frame), &fighters, ledger);
     kite((observation, map, frame), &fighters, interval, ledger);
-    spread((observation, map, frame), (&fighters, members), ledger);
+    spread((observation, map, frame), &fighters, ledger);
 }
 
 fn centre(tile: TilePos) -> Vec2Fx {
@@ -513,7 +513,7 @@ fn ring_holding(count: usize) -> i32 {
 /// decision are left as they are, so a bunch spread once stands spread.
 fn spread(
     (observation, map, frame): (&ObservationData, &MapModel, HomeFrame),
-    (fighters, members): (&[Fighter], &[Member]),
+    fighters: &[Fighter],
     ledger: &mut Ledger,
 ) {
     let splashes = splashes(observation);
@@ -584,20 +584,9 @@ fn spread(
             .max()
             .unwrap_or(Fx::ZERO);
         let caught_within = threat.blast + hull + TILE_SLACK;
-        // How many of the mission's members on this ground share the
-        // groups, and how many groups fit.
-        let total = members
-            .iter()
-            .filter(|member| member.mission == mission)
-            .filter_map(|member| {
-                observation
-                    .my_units
-                    .iter()
-                    .find(|unit| unit.id == member.unit)
-            })
-            .filter(|unit| map.component(unit.tile) == ground)
-            .count()
-            .max(bunch.len());
+        // The bunch the blast would catch shares the groups: members
+        // elsewhere are not in it.
+        let total = bunch.len();
         let room = usize::try_from(ledger.room()).unwrap_or(0);
         let cap = total.min(usize::try_from(ledger.allowance() / 2).unwrap_or(0));
         let gather = Fx::from_num(crate::missions::GATHER_TILES);
