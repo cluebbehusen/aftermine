@@ -135,7 +135,7 @@ fn known_defenses_hold_an_attack_until_waiting_lowers_the_margin() {
                 (1_000 + index, UnitKind::Sentinel, tile, now)
             }));
             json["memory"]["census"] = counted(&json["memory"]["units"]);
-            json["missions"]["waiting"] = serde_json::json!(waiting);
+            json["missions"]["waiting"] = wait(waiting);
         })
     };
     let launches = |mut opponent: Opponent| {
@@ -168,7 +168,7 @@ fn an_army_out_of_sight_holds_an_attack_until_waiting_lowers_the_margin() {
                 (1_000 + index, UnitKind::Sentinel, tile, seen)
             }));
             json["memory"]["census"] = counted(&json["memory"]["units"]);
-            json["missions"]["waiting"] = serde_json::json!(waiting);
+            json["missions"]["waiting"] = wait(waiting);
         })
     };
     let launches = |mut opponent: Opponent| {
@@ -258,7 +258,7 @@ fn a_launched_attack_keeps_the_margin_its_wait_earned_as_it_sets_out() {
                     "units": members,
                     "goal": {"x": 11, "y": 11},
                 }],
-                "waiting": waiting,
+                "waiting": wait(waiting),
             });
         })
     };
@@ -266,7 +266,8 @@ fn a_launched_attack_keeps_the_margin_its_wait_earned_as_it_sets_out() {
         let (commands, trace) = opponent.act_traced(&state, &mut OwnEvents::default());
         let phase = attack(&trace.unwrap().missions).unwrap().phase;
         let waiting =
-            serde_json::to_value(opponent.checkpoint()).unwrap()["missions"]["waiting"].as_u64();
+            serde_json::to_value(opponent.checkpoint()).unwrap()["missions"]["waiting"]["since"]
+                .as_u64();
         (phase, hunts(&commands), waiting)
     };
     let (phase, sent, _) = decide(staged(None));
@@ -494,8 +495,15 @@ fn checkpoints_reject_impossible_attacks() {
             .unwrap()
     };
     assert_eq!(
-        rejected(&|missions| missions["waiting"] = 5.into()),
+        rejected(&|missions| missions["waiting"] = wait(Some(5))),
         "checkpoint mission could not have been recorded"
+    );
+    assert_eq!(
+        rejected(&|missions| {
+            missions["waiting"] = serde_json::json!({"since": 0, "margin": 2_501});
+        }),
+        "checkpoint mission could not have been recorded",
+        "a margin no rung asks"
     );
     assert_eq!(
         rejected(&|missions| {
@@ -2275,7 +2283,7 @@ fn waits_against(
                 (1_000 + index, UnitKind::Sentinel, tile, now)
             }));
             json["memory"]["census"] = counted(&json["memory"]["units"]);
-            json["missions"]["waiting"] = serde_json::json!(waiting);
+            json["missions"]["waiting"] = wait(waiting);
         },
     )
 }
@@ -2371,11 +2379,11 @@ fn an_attack_keeps_its_earned_margin_through_its_fight_until_it_withdraws() {
                     "units": members,
                     "goal": {"x": 11, "y": 11},
                 }],
-                "waiting": 0,
+                "waiting": wait(Some(0)),
             });
         });
         opponent.act(&state, &mut OwnEvents::default());
-        serde_json::to_value(opponent.checkpoint()).unwrap()["missions"]["waiting"].clone()
+        serde_json::to_value(opponent.checkpoint()).unwrap()["missions"]["waiting"]["since"].clone()
     };
     assert_eq!(clock("recover"), serde_json::json!(0));
     assert_eq!(clock("withdraw"), serde_json::Value::Null);
@@ -2472,4 +2480,13 @@ fn the_top_rung_withdraws_with_the_guns_that_fire_on_the_move_firing() {
             .any(|(units, goal)| units.len() == 3 && home(goal)),
         "{commands:?}"
     );
+}
+
+/// A saved wait since `since`, at the largest margin a rung asks, so the
+/// wait alone sets what it has earned.
+pub(super) fn wait(since: Option<u64>) -> serde_json::Value {
+    since.map_or(
+        serde_json::Value::Null,
+        |since| serde_json::json!({"since": since, "margin": 2_500}),
+    )
 }

@@ -229,3 +229,14 @@ fn a_shooter_s_every_gun_on_a_target_counts_toward_its_worth() {
         u128::from(danger) * u128::from(2 * one) * 1_000 / u128::from(enemy.hp)
     );
 }
+
+#[test]
+fn a_shooter_outranging_the_focus_radius_is_closed_on() {
+    // A Piledriver's direct gun hits a Sentinel seven tiles off, past the
+    // radius members otherwise look for outranging shooters within.
+    let piledriver = (UnitKind::Piledriver, 11, 4);
+    assert_eq!(
+        closers(&field(false, &[(UnitKind::Sentinel, 4, 4)], piledriver)).0,
+        1
+    );
+}
