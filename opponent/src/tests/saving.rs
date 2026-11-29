@@ -2105,3 +2105,56 @@ fn a_shooter_that_cannot_leave_its_ground_counts_in_full_while_remembered() {
         "the stranded Lancer still kills the builder first"
     );
 }
+
+#[test]
+fn a_site_goes_up_only_where_it_outlasts_a_moving_raider_s_next_step() {
+    // A Flak Turret's builder just past a Buzzard's reach stands while the
+    // Buzzard stays put, so keeping the site judges it there. One seen
+    // moving could cover that tile before the seat looks again and pull the
+    // builder, so a site goes up only where it outlasts that step; and none
+    // goes where fire nobody sees has lately landed.
+    let anchor = TilePos::new(10, 7);
+    let mut scenario = arena(400);
+    scenario.units.extend([
+        unit(0, UnitKind::Harvester, 11, 8),
+        unit(1, UnitKind::Buzzard, 10, 2),
+    ]);
+    let state = scenario.build().unwrap();
+    let mut observation =
+        aftermine_sim::observation::ObservationData::fog_honest(&state, PlayerId(0));
+    let buzzard = observation
+        .enemy_units
+        .iter()
+        .find(|enemy| enemy.kind == UnitKind::Buzzard)
+        .expect("premise: the Buzzard is in sight")
+        .id;
+    let map = map(&scenario);
+    let memory = crate::memory::Memory::default();
+    let site = crate::placement::Raising::fresh(BuildingKind::FlakTurret, anchor);
+    let rises = |observation: &aftermine_sim::observation::ObservationData, moving: &[UnitId]| {
+        let builder = observation
+            .my_units
+            .iter()
+            .find(|unit| unit.kind == UnitKind::Harvester)
+            .unwrap();
+        crate::placement::rises((observation, &map, &memory), site, &[builder], (12, moving))
+    };
+    assert!(
+        rises(&observation, &[]),
+        "premise: past its reach as it stands"
+    );
+    assert!(
+        !rises(&observation, &[buzzard]),
+        "not past a moving one's step"
+    );
+    observation
+        .fog_shots
+        .push(aftermine_sim::observation::ShotMark {
+            entry: TilePos::new(12, 7),
+            impact: TilePos::new(11, 7),
+            from: chassis::compass::CompassPoint::try_from(0).unwrap(),
+            shooter: aftermine_sim::vision::Shooter::Unit(UnitKind::Lancer),
+            at: 0,
+        });
+    assert!(!rises(&observation, &[]), "nor beside fire nobody sees");
+}

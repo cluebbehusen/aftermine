@@ -85,6 +85,10 @@ pub(crate) struct Ledger {
     withdrawing: Vec<UnitId>,
     /// Whether the seat handles its fighting units one at a time.
     handles: bool,
+    /// Ticks until the seat looks again.
+    look: u64,
+    /// Enemy machines in sight seen moving since the last look, by id.
+    moving: Vec<UnitId>,
     decision: Decision,
 }
 
@@ -104,6 +108,8 @@ impl Ledger {
             pursued: Vec::new(),
             withdrawing: Vec::new(),
             handles: false,
+            look: 0,
+            moving: Vec::new(),
             decision: Decision {
                 allowance,
                 ..Decision::default()
@@ -327,6 +333,13 @@ impl Ledger {
         self.decision.allowance
     }
 
+    /// How far ahead a site the seat places must stand: the ticks until it
+    /// looks again, against the enemy machines seen moving since the last
+    /// look, by id, which can go as far again before the next.
+    pub(crate) fn look_ahead(&self) -> (u64, &[UnitId]) {
+        (self.look, &self.moving)
+    }
+
     /// Lets the seat handle its fighting units one at a time this decision.
     pub(crate) fn handle_units(&mut self) {
         self.handles = true;
@@ -506,8 +519,20 @@ pub(crate) fn decide(
     if crate::micro::handles(profile.difficulty) {
         ledger.handle_units();
     }
+    ledger.look = crate::decision_interval(profile.difficulty);
     ledger.decision.army = traced.then(ArmyReasons::default);
     ledger.stuck = persistent.memory.stuck();
+    let seen = persistent.memory.units();
+    ledger.moving = observation
+        .enemy_units
+        .iter()
+        .filter(|enemy| {
+            seen.binary_search_by_key(&enemy.id, |seen| seen.id)
+                .is_ok_and(|index| seen[index].tile != enemy.tile)
+        })
+        .map(|enemy| enemy.id)
+        .collect();
+    ledger.moving.sort_unstable();
     let tick = observation.tick;
     let producers = producers(
         observation,
@@ -1276,13 +1301,11 @@ pub(crate) fn site(
                 let centre = footprint_centre(kind, *anchor);
                 workers::builder(observation, map, frame, *anchor, centre, ledger)
             });
-            placement::stands(
-                observation,
-                map,
-                memory,
+            placement::rises(
+                (observation, map, memory),
                 placement::Raising::fresh(kind, *anchor),
-                &[],
                 builder.as_slice(),
+                ledger.map_or((0, &[][..]), |(_, ledger)| ledger.look_ahead()),
             )
         })
         .find_map(|anchor| {
@@ -1768,9 +1791,9 @@ pub(crate) fn answer(fighter: Fighter, short: &Shortfall) -> u64 {
         .iter()
         .filter(|(attacker, _)| short_in(*attacker))
         .collect();
-    // A seat that judges the threat by its size alone answers with what is
-    // cheapest to throw at it, as does one short only of builders and
-    // producers: the first unit there soonest stops what they raise.
+    // A shortfall that names no armed attacker, such as one short only of
+    // builders and producers, answers with what is cheapest to throw at it:
+    // the first unit there soonest stops what they raise.
     let total: u64 = pressing.iter().map(|(_, value)| *value).sum();
     if !short.read || total == 0 {
         return 1_000_000 / fighter.cost().max(1);

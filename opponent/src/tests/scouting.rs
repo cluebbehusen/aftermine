@@ -1167,3 +1167,65 @@ fn a_structure_focus_is_saved_resumed_and_checked() {
     state.tick(&commands);
     resumes_identically(&mut opponent, &scenario, &mut state, 60);
 }
+
+/// West's defense of nine Scuttlers before its Foundry, engaged, and East's
+/// Lancers at `lancers`, with the state, the Lancers and the commands of its
+/// look.
+fn scuttlers_against(lancers: &[(i32, i32)]) -> (State, Vec<UnitId>, Vec<PlayerCommand>) {
+    let mut scenario = field();
+    let spots: Vec<(i32, i32)> = (10..=12)
+        .flat_map(|y| (8..=10).map(move |x| (x, y)))
+        .collect();
+    for (x, y) in &spots {
+        scenario.units.push(unit(0, UnitKind::Scuttler, *x, *y));
+    }
+    for (x, y) in lancers {
+        scenario.units.push(unit(1, UnitKind::Lancer, *x, *y));
+    }
+    let state = scenario.build().unwrap();
+    let home = state
+        .buildings()
+        .iter()
+        .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::Foundry)
+        .unwrap()
+        .id;
+    let mut members: Vec<UnitId> = spots.iter().map(|(x, y)| at(&state, *x, *y)).collect();
+    members.sort_unstable();
+    let enemies: Vec<UnitId> = lancers.iter().map(|(x, y)| at(&state, *x, *y)).collect();
+    let mut opponent = restored_with(&seat(&scenario, 0), &scenario, &state, |json| {
+        json["missions"] = serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {"task": "defend", "asset": home.0, "phase": {"engage": {"focus": null}}},
+                "since": 0,
+                "units": members,
+                "goal": {"x": 9, "y": 11},
+            }],
+        });
+    });
+    let commands = opponent.act(&state, &mut OwnEvents::default());
+    (state, enemies, commands)
+}
+
+#[test]
+fn members_close_together_on_a_shooter_that_outranges_the_nearest() {
+    // Three Lancers at the edge of a Scuttler bunch's reach outrange the
+    // nearest Scuttlers; closing alone, each would die on the way in while
+    // the rest stood by, so every Scuttler near enough closes with them:
+    // two columns of three, the third standing too far off.
+    let (state, lancers, commands) = scuttlers_against(&[(15, 10), (15, 11), (15, 12)]);
+    let closing: Vec<(Vec<UnitId>, AttackTarget)> = attacks(&commands)
+        .into_iter()
+        .filter(|(_, target)| lancers.iter().any(|id| *target == AttackTarget::Unit(*id)))
+        .collect();
+    let [(units, _)] = &closing[..] else {
+        panic!("{commands:?}");
+    };
+    let mut near: Vec<UnitId> = (10..=12)
+        .flat_map(|y| (9..=10).map(move |x| (x, y)))
+        .map(|(x, y)| at(&state, x, y))
+        .collect();
+    near.sort_unstable();
+    assert_eq!(units, &near, "{commands:?}");
+}

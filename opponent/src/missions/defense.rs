@@ -577,6 +577,11 @@ impl Missions {
                 .iter()
                 .filter(|seen| siege.recalled.contains(&seen.id))
                 .collect();
+            siege.recalled_kinds = recalled
+                .iter()
+                .map(|seen| (seen.kind, super::located(seen, now)))
+                .filter(|(_, worth)| *worth > 0)
+                .collect();
             let attackers: Vec<(Piece, u64)> = siege
                 .units
                 .iter()
@@ -763,9 +768,10 @@ pub(crate) struct Shortfall {
     /// The shortfall against ground and air attackers, each side weighed by
     /// what it trades against the other.
     pub(crate) gap: [u64; 2],
-    /// The attackers in sight the shortfall counts, by kind with their
-    /// value, so what is trained can be what beats them; empty when the
-    /// shortfall answers no particular force.
+    /// The attackers the shortfall counts, by kind with their value: in
+    /// sight, remembered near the buildings, or heard firing out of sight,
+    /// so what is trained can be what beats them; empty when the shortfall
+    /// answers no particular force.
     pub(crate) attackers: Vec<(UnitKind, u64)>,
     /// Whether armed attackers, in sight or not, leave the defense short on
     /// their own, to be answered with what beats them. A shortfall left by
@@ -1498,6 +1504,9 @@ struct Siege<'a> {
     remembered: [u64; 2],
     /// Those remembered enemies, by id.
     recalled: Vec<UnitId>,
+    /// Those remembered enemies still worth anything, each kind with its
+    /// worth where it was last seen.
+    recalled_kinds: Vec<(UnitKind, u64)>,
     /// What the units the Foundry's defense holds or could take on its
     /// ground are worth against the ground attackers by `trades`: the most
     /// it could bring.
@@ -1543,6 +1552,7 @@ impl Siege<'_> {
             && self.unseen.is_none()
             && self.search.is_none()
             && !self.armed
+            && self.remembered == [0, 0]
             && !self.batteries.iter().any(|(building, _)| armed(building))
     }
 
@@ -1579,11 +1589,44 @@ impl Siege<'_> {
     /// their value, so an answer is weighed against the attackers it must
     /// still beat, not those already covered.
     fn attackers(&self, gap: [u64; 2]) -> Vec<(UnitKind, u64)> {
-        self.units
+        let short = |kind: UnitKind| gap[usize::from(kind.stats().domain == Domain::Air)] > 0;
+        let mut attackers: Vec<(UnitKind, u64)> = self
+            .units
             .iter()
             .filter(|threat| gap[usize::from(threat.body_domain() == Domain::Air)] > 0)
             .map(|threat| (threat.kind, value(threat)))
-            .collect()
+            .chain(
+                self.recalled_kinds
+                    .iter()
+                    .copied()
+                    .filter(|(kind, _)| short(*kind)),
+            )
+            .collect();
+        // A shooter heard firing out of sight is most often one remembered
+        // there: of each kind, the larger of what is heard and what is
+        // remembered counts, not both.
+        if self.searching()
+            && let Some(search) = &self.search
+        {
+            for (piece, heard) in &search.shooters {
+                let crate::counters::Piece::Unit(kind) = *piece else {
+                    continue;
+                };
+                if !short(kind) {
+                    continue;
+                }
+                let remembered: u64 = self
+                    .recalled_kinds
+                    .iter()
+                    .filter(|(other, _)| *other == kind)
+                    .map(|(_, worth)| *worth)
+                    .sum();
+                if *heard > remembered {
+                    attackers.push((kind, heard - remembered));
+                }
+            }
+        }
+        attackers
     }
 
     /// Where its threats on the ground stand: enemies in sight and the tiles

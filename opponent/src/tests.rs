@@ -125,8 +125,8 @@ fn thrifty() -> BotConfig {
     BotConfig::new(BotDifficulty::Veteran, BotStance::Aggressive, 38)
 }
 
-/// [`thrifty`] at a rung that reads only how much of the attackers there
-/// is, for stagings of which answer a short defense picks.
+/// [`thrifty`] at Standard, for stagings of which answer a short defense
+/// picks.
 fn sizing_thrifty() -> BotConfig {
     BotConfig::new(BotDifficulty::Standard, BotStance::Aggressive, 38)
 }
