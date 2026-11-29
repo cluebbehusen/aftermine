@@ -2159,8 +2159,8 @@ fn beyond<'a>(
 }
 
 /// The shooters `rounds` name, each kind with its worth: as many of it as
-/// fired distinct rounds less than one of its reloads before the latest, at
-/// least one. One firing at every reload is one shooter.
+/// fired distinct rounds less than one of its reloads before the latest, for
+/// each of its guns, at least one. One firing at every reload is one shooter.
 fn shooters(now: u64, rounds: &[&ShotMark]) -> Vec<(Piece, u64)> {
     let mut kinds: Vec<Shooter> = rounds.iter().map(|shot| shot.shooter).collect();
     kinds.sort_unstable();
@@ -2168,24 +2168,22 @@ fn shooters(now: u64, rounds: &[&ShotMark]) -> Vec<(Piece, u64)> {
     kinds
         .into_iter()
         .map(|shooter| {
-            let (piece, price, reload) = match shooter {
+            let (piece, price, weapons) = match shooter {
                 Shooter::Unit(kind) => (
                     Piece::Unit(kind),
                     u64::from(kind.stats().cost),
-                    kind.stats()
-                        .weapons
-                        .first()
-                        .map_or(0, |weapon| weapon.cooldown_ticks),
+                    kind.stats().weapons,
                 ),
                 Shooter::Structure(kind) => (
                     Piece::Gun(kind, 0),
                     u64::from(kind.invested_cost(0)),
-                    kind.tier_stats(0)
-                        .weapons
-                        .first()
-                        .map_or(0, |weapon| weapon.cooldown_ticks),
+                    kind.tier_stats(0).weapons,
                 ),
             };
+            let reload = weapons.first().map_or(0, |weapon| weapon.cooldown_ticks);
+            // A shooter with several guns, such as a Roc, fires a round
+            // from each in one reload.
+            let guns = weapons.len().max(1);
             let latest = rounds
                 .iter()
                 .filter(|shot| shot.shooter == shooter)
@@ -2197,6 +2195,7 @@ fn shooters(now: u64, rounds: &[&ShotMark]) -> Vec<(Piece, u64)> {
                 .filter(|shot| shot.shooter == shooter)
                 .filter(|shot| shot.at + u64::from(reload) > latest)
                 .count()
+                .div_ceil(guns)
                 .max(1);
             (piece, price * count as u64)
         })

@@ -70,8 +70,19 @@ pub(crate) struct Missions {
     next: u64,
     list: Vec<Mission>,
     /// Since when a free army that could attack has not set out, an attack
-    /// has been under way short of withdrawing, or production has sat idle.
-    waiting: Option<u64>,
+    /// has been under way short of withdrawing, or production has sat idle,
+    /// and the margin that wait has brought an attack's need down to.
+    waiting: Option<Wait>,
+}
+
+/// A wait for an attack: since when, and the lowest margin it has earned.
+/// An attack under way is held to that margin through its fight, however
+/// the waiting step has changed since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wait {
+    since: u64,
+    margin: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -660,7 +671,6 @@ impl Mission {
 }
 
 impl Missions {
-    /// Every mission's members, by mission id.
     /// What each member of a mission fighting or on the move does this
     /// decision, by unit id: in its fight, with the focus it shoots and how
     /// it goes back to the fight once stepped aside, or marching, with how
@@ -705,7 +715,42 @@ impl Missions {
                     | Task::Lift {
                         phase: LiftPhase::Fly,
                         ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Travel,
+                        ..
                     } => Duty::March(Back::Hunt(goal)),
+                    Task::Strike {
+                        phase: StrikePhase::Travel,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Travel,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Attack {
+                        phase: AttackPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Strike {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Raid {
+                        phase: RaidPhase::Strike,
+                        ..
+                    } => Duty::Fight {
+                        focus: None,
+                        back: Back::Hunt(goal),
+                    },
                     task => {
                         let fight = task.fight()?;
                         Duty::Fight {
@@ -942,7 +987,10 @@ impl Missions {
         if !ordered || exhausted || self.list.last().is_some_and(|last| last.id >= self.next) {
             return Err("checkpoint mission ids are out of order".into());
         }
-        if self.waiting.is_some_and(|since| since > now) {
+        if self
+            .waiting
+            .is_some_and(|wait| wait.since > now || wait.margin > attack::largest_margin())
+        {
             return Err("checkpoint mission could not have been recorded".into());
         }
         let on_map = |tile: TilePos| (0..width).contains(&tile.x) && (0..height).contains(&tile.y);

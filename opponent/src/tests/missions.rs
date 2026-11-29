@@ -4476,3 +4476,83 @@ fn a_defense_turning_to_a_scout_sends_defenders_worth_it_not_all() {
         "{commands:?}"
     );
 }
+
+/// What West trains with a Lancer heard firing from the fog on its
+/// Extractor, eight Harvesters at work so its Foundry is free, and a
+/// Fabricator, busy when `busy` holds.
+fn answering_a_heard_lancer(busy: bool) -> Vec<UnitKind> {
+    let mut scenario = field();
+    scenario.map[4].replace_range(12..13, "E");
+    scenario.units.push(unit(1, UnitKind::Lancer, 19, 5));
+    for x in 5..13 {
+        scenario.units.push(unit(0, UnitKind::Harvester, x, 18));
+    }
+    scenario
+        .buildings
+        .push(building(0, BuildingKind::Extractor, 12, 4));
+    scenario
+        .buildings
+        .push(building(0, BuildingKind::Fabricator, 7, 14));
+    let mut state = scenario.build().unwrap();
+    let extractor = state
+        .buildings()
+        .iter()
+        .find(|b| b.kind == BuildingKind::Extractor)
+        .unwrap()
+        .id;
+    let lancer = at(&state, 19, 5);
+    state.tick(&[PlayerCommand {
+        player: PlayerId(1),
+        command: Command::Attack {
+            units: vec![lancer],
+            target: AttackTarget::Building(extractor),
+            queue: false,
+        },
+    }]);
+    let hurt = |state: &State| {
+        state
+            .building(extractor)
+            .is_some_and(|building| building.hp < BuildingKind::Extractor.base_stats().max_hp)
+    };
+    while !hurt(&state) || state.current_tick() < 312 || !state.current_tick().is_multiple_of(12) {
+        assert!(state.current_tick() < 1_200, "premise: the Lancer hits it");
+        state.tick(&[]);
+    }
+    assert!(
+        ObservationData::fog_honest(&state, PlayerId(0))
+            .enemy_units
+            .is_empty(),
+        "premise: the Lancer is out of sight"
+    );
+    let mut value = serde_json::to_value(&state).unwrap();
+    value["players"][0]["scrap"] = 600.into();
+    if busy {
+        for building in value["buildings"].as_array_mut().unwrap() {
+            if building["kind"] == "fabricator" {
+                building["queue"] = serde_json::json!(["warden"]);
+            }
+        }
+    }
+    let state: State = serde_json::from_value(value).unwrap();
+    seat(&scenario, 0)
+        .act(&state, &mut OwnEvents::default())
+        .iter()
+        .filter_map(|command| match command.command {
+            Command::Train { kind, .. } => Some(kind),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_defense_short_of_a_lancer_it_only_heard_trains_what_pays_back_against_it() {
+    // The rounds name a Lancer: a Sentinel, which does not pay back against
+    // one, is not fed to it while the Fabricator is busy, and the free
+    // Fabricator trains a Warden.
+    assert!(
+        !answering_a_heard_lancer(true).contains(&UnitKind::Sentinel),
+        "{:?}",
+        answering_a_heard_lancer(true)
+    );
+    assert!(answering_a_heard_lancer(false).contains(&UnitKind::Warden));
+}

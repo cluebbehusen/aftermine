@@ -256,15 +256,12 @@ fn worth(target: Sighted, members: &[&UnitObs], shooters: &[&UnitObs]) -> u128 {
             + 1
     };
     let domain = target.domain();
+    // Every gun of a shooter that covers the target fires on it, both of a
+    // Roc's included.
     let shot: u64 = shooters
         .iter()
-        .filter_map(|unit| {
-            unit.kind
-                .stats()
-                .weapons
-                .iter()
-                .find(|weapon| weapon.targets.covers(domain))
-        })
+        .flat_map(|unit| unit.kind.stats().weapons.iter())
+        .filter(|weapon| weapon.targets.covers(domain))
         .map(|weapon| rate(weapon, weapon.damage))
         .sum();
     (u128::from(danger) * u128::from(shot) * 1_000 / u128::from(target.hp().max(1))).max(1)
@@ -634,9 +631,19 @@ pub(super) fn outranged(
     enemy: &UnitObs,
 ) -> Vec<UnitId> {
     let stats = enemy.kind.stats();
+    // A gun that outreaches the focus radius, such as a Piledriver's, hits
+    // members from past it.
+    let reach = stats
+        .weapons
+        .iter()
+        .filter(|weapon| !weapon.indirect)
+        .map(|weapon| weapon.range.ceil().to_num::<i32>())
+        .max()
+        .unwrap_or(0)
+        .max(FOCUS_TILES);
     let mut closers: Vec<UnitId> = members
         .iter()
-        .filter(|unit| unit.tile.chebyshev(enemy.tile) <= FOCUS_TILES)
+        .filter(|unit| unit.tile.chebyshev(enemy.tile) <= reach)
         .filter(|unit| !guarded(observation, enemy.tile, unit.body_domain()))
         .filter(|unit| {
             unit.kind.stats().domain != Domain::Ground

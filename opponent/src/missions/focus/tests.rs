@@ -240,3 +240,54 @@ fn a_defense_falling_back_closes_on_nothing_until_it_reaches_its_post() {
     assert!(ordered(Some(TilePos::new(0, 8))).is_empty());
     assert_eq!(ordered(Some(TilePos::new(4, 5))), [sentinel], "at the post");
 }
+
+#[test]
+fn a_shooter_s_every_gun_on_a_target_counts_toward_its_worth() {
+    // A Roc's two guns both fire on a Sentinel: they stop it twice as fast
+    // as one would.
+    let scenario = field(false, &[(UnitKind::Roc, 4, 4)], (UnitKind::Sentinel, 6, 4));
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let enemy = &observation.enemy_units[0];
+    let guns = UnitKind::Roc.stats().weapons;
+    assert_eq!(guns.len(), 2, "premise: two guns");
+    let target = Sighted::Unit(enemy);
+    let one: u64 = rate(&guns[0], guns[0].damage);
+    let danger: u64 = enemy
+        .kind
+        .stats()
+        .weapons
+        .iter()
+        .filter(|weapon| weapon.targets.covers(members[0].body_domain()))
+        .map(|weapon| rate(weapon, weapon.damage))
+        .sum();
+    let danger = if danger > 0 {
+        danger
+    } else {
+        enemy
+            .kind
+            .stats()
+            .weapons
+            .iter()
+            .map(|weapon| rate(weapon, weapon.damage))
+            .sum::<u64>()
+            / 2
+            + 1
+    };
+    assert_eq!(
+        worth(target, &members, &members),
+        u128::from(danger) * u128::from(2 * one) * 1_000 / u128::from(enemy.hp)
+    );
+}
+
+#[test]
+fn a_shooter_outranging_the_focus_radius_is_closed_on() {
+    // A Piledriver's direct gun hits a Sentinel seven tiles off, past the
+    // radius members otherwise look for outranging shooters within.
+    let piledriver = (UnitKind::Piledriver, 11, 4);
+    assert_eq!(
+        closers(&field(false, &[(UnitKind::Sentinel, 4, 4)], piledriver)).0,
+        1
+    );
+}
