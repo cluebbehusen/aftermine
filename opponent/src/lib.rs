@@ -190,7 +190,7 @@ pub(crate) fn decision_interval(difficulty: BotDifficulty) -> u64 {
 /// Per mille of its full economy a seat builds: Scrapheap half of it,
 /// Standard seven tenths, Veteran most and Prime all of it. It thins the crew
 /// on every scrap node, refits that share of the Extractors its Foundries
-/// support into Deep Bores, rounded up, and lowers how much each kind of
+/// support into Deep Bores, rounded down, and lowers how much each kind of
 /// growth is wanted, never whether it is. A difficulty limit on macro
 /// competence.
 pub(crate) fn economy(difficulty: BotDifficulty) -> u64 {
