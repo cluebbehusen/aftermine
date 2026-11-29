@@ -275,6 +275,12 @@ pub(super) fn run(state: &mut State, events: &mut Vec<Event>) {
                 },
             };
             state.unit_mut(unit).expect("just spawned").order = order;
+        } else {
+            // One left standing at its producer's door is a stationed
+            // guard from the start: a fight it picks on its own is
+            // tethered there, rather than unleashed as for one cycling
+            // through idle mid-battle.
+            state.unit_mut(unit).expect("just spawned").settled = crate::stats::LEASH_STATION_TICKS;
         }
         let b = state.building_mut(id).expect("still standing");
         b.queue.pop_front();

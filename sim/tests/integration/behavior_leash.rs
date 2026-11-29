@@ -467,3 +467,34 @@ fn stop_drops_the_tether() {
     assert!(u.leash.is_none(), "Stop is a command like any other");
     assert_eq!(u.order, Order::Idle);
 }
+
+#[test]
+fn a_unit_trained_with_no_rally_fights_on_a_leash_from_the_start() {
+    // An enemy Harvester stands in reach of the Foundry's door as a
+    // Sentinel comes out: the fight it picks at once is tethered, so it
+    // cannot chase the Harvester across the map.
+    let mut scenario = open_arena(40, 30, vec![unit(1, UnitKind::Harvester, 4, 4)]);
+    scenario.players[0].scrap = UnitKind::Sentinel.stats().cost;
+    let mut state = scenario.build().unwrap();
+    let foundry = building_id(&state, |building| {
+        building.player == aftermine_sim::PlayerId(0)
+    });
+    state.tick(&[cmd(0, orders::train(foundry, UnitKind::Sentinel))]);
+    let trained = (0..2_000)
+        .find_map(|_| {
+            state.tick(&[]).events.iter().find_map(|event| match event {
+                aftermine_sim::Event::UnitTrained { unit, .. } => Some(*unit),
+                _ => None,
+            })
+        })
+        .expect("the Sentinel is trained");
+    for _ in 0..30 {
+        let sentinel = state.unit(trained).expect("standing");
+        if matches!(sentinel.order, Order::Attack { .. }) {
+            assert!(sentinel.leash.is_some(), "its own fight is tethered");
+            return;
+        }
+        state.tick(&[]);
+    }
+    panic!("the fixture's Sentinel never took on the Harvester");
+}

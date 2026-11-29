@@ -297,7 +297,7 @@ fn only_the_site_owner_s_builder_beside_it_comes_first() {
             batteries: vec![(&site, beside)],
             ..Siege::default()
         }
-        .quarry(|tile| tile.x + tile.y)
+        .quarry(|tile| tile.x + tile.y, |_| false)
         .map(|(target, _)| target)
     };
     assert_eq!(quarry(&builder), Some(AttackTarget::Unit(builder.id)));
@@ -651,6 +651,50 @@ fn a_shortfall_names_the_attackers_remembered_and_heard_once_each() {
         ..Siege::default()
     };
     assert!(heard_gun.attackers([1, 0]).is_empty());
+}
+
+#[test]
+fn a_defense_meets_a_shooter_heard_and_known_there_once() {
+    // A Lancer the seat sees, heard firing at the same place, is one Lancer
+    // to meet; a second heard beside it is met too.
+    let lancer = UnitKind::Lancer;
+    let price = u64::from(lancer.stats().cost);
+    let (observation, _) = viewed(&[(0, UnitKind::Sentinel, 4, 4), (1, lancer, 6, 4)]);
+    let place = TilePos::new(6, 4);
+    let memory = Memory::default();
+    let heard = |count: u64| Siege {
+        search: Some(Search {
+            goal: place,
+            price: 0,
+            shooters: vec![(Piece::Unit(lancer), count * price)],
+        }),
+        ..Siege::default()
+    };
+    let one = Siege::default().meets(&observation, &memory, place);
+    assert!(one > 0, "the Lancer in sight is met");
+    assert_eq!(heard(1).meets(&observation, &memory, place), one);
+    assert_eq!(heard(2).meets(&observation, &memory, place), 2 * one);
+}
+
+#[test]
+fn rounds_one_reload_apart_name_one_shooter() {
+    let lancer = UnitKind::Lancer;
+    let reload = u64::from(lancer.stats().weapons[0].cooldown_ticks);
+    let mark = |at: u64| ShotMark {
+        entry: TilePos::new(3, 3),
+        impact: TilePos::new(4, 4),
+        from: CompassPoint::of(chassis::fx::Vec2Fx::new(Fx::ONE, Fx::ZERO)),
+        shooter: Shooter::Unit(lancer),
+        at,
+    };
+    let (every, closer) = (
+        [mark(100), mark(100 + reload)],
+        [mark(100), mark(99 + reload)],
+    );
+    let price = u64::from(lancer.stats().cost);
+    let named = |rounds: &[ShotMark]| shooters(200, &rounds.iter().collect::<Vec<_>>());
+    assert_eq!(named(&every), [(Piece::Unit(lancer), price)]);
+    assert_eq!(named(&closer), [(Piece::Unit(lancer), 2 * price)]);
 }
 
 #[test]

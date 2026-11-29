@@ -2174,9 +2174,14 @@ pub(super) fn defense_mix(
 
 /// Whether a known, built enemy building's ground fire reaches `tile`.
 pub(super) fn fortified(observation: &ObservationData, tile: TilePos) -> bool {
+    guarded(observation, tile, Domain::Ground)
+}
+
+/// Whether a known, built enemy building's fire at `domain` reaches `tile`.
+pub(super) fn guarded(observation: &ObservationData, tile: TilePos, domain: Domain) -> bool {
     observation.enemy_buildings.iter().any(|building| {
         building.built
-            && ground_reach(building).is_some_and(|reach| {
+            && reach(building, domain).is_some_and(|reach| {
                 gap(building.anchor, building.kind.size(), tile, (1, 1)) < reach
             })
     })
@@ -2185,12 +2190,18 @@ pub(super) fn fortified(observation: &ObservationData, tile: TilePos) -> bool {
 /// Tiles a known building's ground fire reaches at its current tier, rounded
 /// up, or `None` when it cannot fire on ground.
 fn ground_reach(building: &BuildingObs) -> Option<i32> {
+    reach(building, Domain::Ground)
+}
+
+/// Tiles a known building's fire at `domain` reaches at its current tier,
+/// rounded up, or `None` when it cannot fire there.
+fn reach(building: &BuildingObs, domain: Domain) -> Option<i32> {
     building
         .kind
         .tier_stats(building.tier)
         .weapons
         .iter()
-        .filter(|weapon| weapon.targets.ground)
+        .filter(|weapon| weapon.targets.covers(domain))
         .map(|weapon| weapon.range.ceil().to_num::<i32>())
         .max()
 }

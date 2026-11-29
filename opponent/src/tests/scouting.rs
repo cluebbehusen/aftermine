@@ -1229,3 +1229,60 @@ fn members_close_together_on_a_shooter_that_outranges_the_nearest() {
     near.sort_unstable();
     assert_eq!(units, &near, "{commands:?}");
 }
+
+/// West's Buzzard and the commands of its look with the Buzzard and three
+/// Sentinels defending its Foundry, engaged, against East's Flakhound four
+/// tiles off the Buzzard, which outranges it, and with `flak`, an East Flak
+/// Turret beside the Flakhound.
+fn buzzard_against_flakhound(flak: bool) -> (UnitId, UnitId, Vec<PlayerCommand>) {
+    let mut scenario = field();
+    scenario.units.push(unit(0, UnitKind::Buzzard, 10, 11));
+    for (x, y) in [(8, 10), (8, 11), (8, 12)] {
+        scenario.units.push(unit(0, UnitKind::Sentinel, x, y));
+    }
+    scenario.units.push(unit(1, UnitKind::Flakhound, 14, 11));
+    if flak {
+        scenario
+            .buildings
+            .push(building(1, BuildingKind::FlakTurret, 16, 11));
+    }
+    let state = scenario.build().unwrap();
+    let home = state
+        .buildings()
+        .iter()
+        .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::Foundry)
+        .unwrap()
+        .id;
+    let buzzard = at(&state, 10, 11);
+    let mut members = vec![buzzard];
+    members.extend([(8, 10), (8, 11), (8, 12)].map(|(x, y)| at(&state, x, y)));
+    members.sort_unstable();
+    let flakhound = at(&state, 14, 11);
+    let mut opponent = restored_with(&seat(&scenario, 0), &scenario, &state, |json| {
+        json["missions"] = serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {"task": "defend", "asset": home.0, "phase": {"engage": {"focus": null}}},
+                "since": 0,
+                "units": members,
+                "goal": {"x": 10, "y": 11},
+            }],
+        });
+    });
+    let commands = opponent.act(&state, &mut OwnEvents::default());
+    (buzzard, flakhound, commands)
+}
+
+#[test]
+fn an_aircraft_does_not_close_on_a_shooter_under_known_flak() {
+    // A Flakhound outranges a Buzzard: in the open the Buzzard closes on
+    // it, but not under a Flak Turret that would shoot it down on the way.
+    let closes = |(buzzard, flakhound, commands): (UnitId, UnitId, Vec<PlayerCommand>)| {
+        attacks(&commands).iter().any(|(units, aimed)| {
+            *aimed == AttackTarget::Unit(flakhound) && units.contains(&buzzard)
+        })
+    };
+    assert!(closes(buzzard_against_flakhound(false)), "premise");
+    assert!(!closes(buzzard_against_flakhound(true)));
+}
