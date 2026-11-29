@@ -588,7 +588,7 @@ fn closers(
                     || (ground.is_some() && map.component(unit.tile) == ground)
             })
             .filter(|unit| target.hit_by(unit))
-            .filter(|unit| !guarded(observation, enemy.tile, unit.body_domain()))
+            .filter(|unit| !guarded(observation, enemy.tile, unit.kind.stats().domain))
             .filter(|unit| {
                 !observation.enemy_units.iter().any(|other| {
                     other.id != enemy.id
@@ -644,7 +644,7 @@ pub(super) fn outranged(
     let mut closers: Vec<UnitId> = members
         .iter()
         .filter(|unit| unit.tile.chebyshev(enemy.tile) <= reach)
-        .filter(|unit| !guarded(observation, enemy.tile, unit.body_domain()))
+        .filter(|unit| !guarded(observation, enemy.tile, unit.kind.stats().domain))
         .filter(|unit| {
             unit.kind.stats().domain != Domain::Ground
                 || map

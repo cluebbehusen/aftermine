@@ -343,7 +343,7 @@ impl Missions {
             });
             let onward =
                 concentrates(difficulty) && gathering && post.is_some_and(|post| goal != post);
-            let intruding = intruding(observation, quarry, pursuit);
+            let intruding = intruding((observation, frame), (quarry, pursuit), &mission.units);
             let (mut sent, waiting) = self.reserve(
                 index,
                 (observation, ledger, &mut free),
@@ -711,15 +711,14 @@ impl Missions {
     /// reserve, its recruits wait there and only the `front` goes on, when
     /// it `resend`s; going `onward` together, the units waiting at the post
     /// go with the recruits; else as before, the recruits, and on `resend`
-    /// every member, or after an `intruding` unarmed enemy at a tile, the
-    /// members nearest it worth what it cost.
+    /// every member, or after an unarmed enemy, the members `intruding` names.
     fn reserve(
         &mut self,
         index: usize,
         (observation, ledger, free): (&ObservationData, &mut Ledger, &mut Vec<UnitId>),
         recruits: &[UnitId],
         (reserve, onward, resend): (Option<TilePos>, bool, bool),
-        (front, intruding): (&[UnitId], Option<(TilePos, u64)>),
+        (front, intruding): (&[UnitId], Option<Vec<UnitId>>),
     ) -> (Vec<UnitId>, Vec<UnitId>) {
         let mut sent = recruits.to_vec();
         let mut waiting = Vec::new();
@@ -751,9 +750,7 @@ impl Missions {
             }
         } else if resend {
             match intruding {
-                Some((at, price)) => {
-                    sent.extend(enough(observation, &self.list[index].units, at, price));
-                }
+                Some(enough) => sent.extend(enough),
                 None => sent.extend_from_slice(&self.list[index].units),
             }
         } else if onward {
@@ -809,29 +806,40 @@ fn busy(
     busy
 }
 
-/// Of `members`, the ones nearest `at`, by id among equals, whose worth
-/// together first reaches `price`, or all of them.
-fn enough(
-    observation: &ObservationData,
+/// The members of a defense going after its `quarry` that are sent: those
+/// that can hit it, nearest first, whose worth together first reaches what
+/// it cost, or all of them; none when the seat cannot price it.
+fn intruding(
+    (observation, frame): (&ObservationData, HomeFrame),
+    (quarry, pursuit): (Option<(AttackTarget, TilePos)>, Pursuit),
     members: &[UnitId],
-    at: TilePos,
-    price: u64,
-) -> Vec<UnitId> {
+) -> Option<Vec<UnitId>> {
+    let (target, at) = quarry.filter(|_| matches!(pursuit, Pursuit::Quarry(_)))?;
+    let (price, domain) = price(observation, target)?;
     let mut nearest: Vec<&UnitObs> = members
         .iter()
         .filter_map(|id| mine(observation, *id))
+        .filter(|unit| super::hits(unit, domain))
         .collect();
-    nearest.sort_unstable_by_key(|unit| (unit.tile.chebyshev(at), unit.id));
+    nearest.sort_unstable_by_key(|unit| {
+        (
+            unit.tile.chebyshev(at),
+            frame.rank(doubled(at), doubled(unit.tile)),
+            unit.id,
+        )
+    });
     let mut worth = 0;
-    nearest
-        .into_iter()
-        .take_while(|unit| {
-            let short = worth < price;
-            worth += super::worth(unit.kind, unit.hp);
-            short
-        })
-        .map(|unit| unit.id)
-        .collect()
+    Some(
+        nearest
+            .into_iter()
+            .take_while(|unit| {
+                let short = worth < price;
+                worth += super::worth(unit.kind, unit.hp);
+                short
+            })
+            .map(|unit| unit.id)
+            .collect(),
+    )
 }
 
 /// Whether a known armed enemy could join a fight at `tile`: an intruder
@@ -842,31 +850,36 @@ fn guarded(observation: &ObservationData, memory: &Memory, tile: TilePos) -> boo
         .any(|(_, worth)| *worth > 0)
 }
 
-/// Where the unarmed enemy a defense going after its `quarry` pursues
-/// stands, and what it cost, when the seat knows both.
-fn intruding(
-    observation: &ObservationData,
-    quarry: Option<(AttackTarget, TilePos)>,
-    pursuit: Pursuit,
-) -> Option<(TilePos, u64)> {
-    let (target, tile) = quarry.filter(|_| matches!(pursuit, Pursuit::Quarry(_)))?;
-    Some((tile, price(observation, target)?))
-}
-
-/// What an unarmed enemy `target` cost, if the seat knows it.
-fn price(observation: &ObservationData, target: AttackTarget) -> Option<u64> {
+/// What an unarmed enemy `target` cost and where it can be hit, if the seat
+/// knows it, a building remembered out of sight included.
+fn price(observation: &ObservationData, target: AttackTarget) -> Option<(u64, Domain)> {
+    let building = |building: &BuildingObs| {
+        (
+            u64::from(building.kind.invested_cost(building.tier)),
+            Domain::Ground,
+        )
+    };
     match target {
         AttackTarget::Unit(id) => observation
             .enemy_units
             .iter()
             .find(|enemy| enemy.id == id)
-            .map(|enemy| u64::from(enemy.kind.stats().cost)),
+            .map(|enemy| (u64::from(enemy.kind.stats().cost), enemy.body_domain())),
         AttackTarget::Building(id) => observation
             .enemy_buildings
             .iter()
-            .find(|building| building.id == id)
-            .map(|building| u64::from(building.kind.invested_cost(building.tier))),
-        _ => None,
+            .find(|known| known.id == id)
+            .map(building),
+        AttackTarget::RememberedBuilding(remembered) => observation
+            .enemy_buildings
+            .iter()
+            .find(|known| {
+                known.player == remembered.owner
+                    && known.kind == remembered.building_kind
+                    && known.anchor == remembered.anchor
+            })
+            .map(building),
+        AttackTarget::Contact(_) => None,
     }
 }
 

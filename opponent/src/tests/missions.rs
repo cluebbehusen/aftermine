@@ -4556,3 +4556,48 @@ fn a_defense_short_of_a_lancer_it_only_heard_trains_what_pays_back_against_it() 
     );
     assert!(answering_a_heard_lancer(false).contains(&UnitKind::Warden));
 }
+
+#[test]
+fn a_scout_chase_is_sized_from_defenders_that_can_hit_it() {
+    // A Flakhound nearest a parked Surveyor cannot shoot it: the chase is
+    // made up of the Scuttlers behind it, not stopped at the Flakhound.
+    let mut defenders = vec![(UnitKind::Flakhound, 7, 5)];
+    defenders.extend((7..=8).flat_map(|y| (4..=6).map(move |x| (UnitKind::Scuttler, x, y))));
+    let scenario = raided(&defenders, &[(UnitKind::Surveyor, 8, 3)]);
+    let state = scenario.build().unwrap();
+    let surveyor = at(&state, 8, 3);
+    let flakhound = at(&state, 7, 5);
+    let home = state
+        .buildings()
+        .iter()
+        .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::Foundry)
+        .unwrap()
+        .id;
+    let mut members: Vec<UnitId> = defenders
+        .iter()
+        .map(|&(_, x, y)| at(&state, x, y))
+        .collect();
+    members.sort_unstable();
+    let commands = restored_with(&seat(&scenario, 0), &scenario, &state, |json| {
+        json["missions"] = serde_json::json!({
+            "next": 1,
+            "list": [{
+                "id": 0,
+                "task": {"task": "defend", "asset": home.0, "phase": {"engage": {"focus": {"unit": 999}}}},
+                "since": 0,
+                "units": members,
+                "goal": {"x": 6, "y": 8},
+            }],
+        });
+    })
+    .act(&state, &mut OwnEvents::default());
+    let sent: Vec<UnitId> = attacks(&commands)
+        .into_iter()
+        .filter(|(_, target)| *target == AttackTarget::Unit(surveyor))
+        .flat_map(|(units, _)| units)
+        .collect();
+    assert!(
+        !sent.is_empty() && !sent.contains(&flakhound),
+        "{commands:?}"
+    );
+}
