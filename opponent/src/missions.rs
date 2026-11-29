@@ -69,8 +69,19 @@ pub(crate) struct Missions {
     next: u64,
     list: Vec<Mission>,
     /// Since when a free army that could attack has not set out, an attack
-    /// has been under way short of withdrawing, or production has sat idle.
-    waiting: Option<u64>,
+    /// has been under way short of withdrawing, or production has sat idle,
+    /// and the margin that wait has brought an attack's need down to.
+    waiting: Option<Wait>,
+}
+
+/// A wait for an attack: since when, and the lowest margin it has earned.
+/// An attack under way is held to that margin through its fight, however
+/// the waiting step has changed since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wait {
+    since: u64,
+    margin: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -813,7 +824,10 @@ impl Missions {
         if !ordered || exhausted || self.list.last().is_some_and(|last| last.id >= self.next) {
             return Err("checkpoint mission ids are out of order".into());
         }
-        if self.waiting.is_some_and(|since| since > now) {
+        if self
+            .waiting
+            .is_some_and(|wait| wait.since > now || wait.margin > attack::largest_margin())
+        {
             return Err("checkpoint mission could not have been recorded".into());
         }
         let on_map = |tile: TilePos| (0..width).contains(&tile.x) && (0..height).contains(&tile.y);

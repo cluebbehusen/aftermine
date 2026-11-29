@@ -1,4 +1,4 @@
-use super::attack::{WEST, armed_as, attack, phases, restaged};
+use super::attack::{WEST, armed_as, attack, phases, restaged, wait};
 use super::*;
 
 /// East Turrets across the field's middle, on the way from West's home to
@@ -175,7 +175,7 @@ fn an_attack_launched_on_a_long_wait_goes_in_at_the_margin_it_launched_on() {
                     "units": members,
                     "goal": {"x": 11, "y": 11},
                 }],
-                "waiting": waiting,
+                "waiting": wait(waiting),
             });
         })
     };
