@@ -522,15 +522,13 @@ pub(crate) fn decide(
     ledger.look = crate::decision_interval(profile.difficulty);
     ledger.decision.army = traced.then(ArmyReasons::default);
     ledger.stuck = persistent.memory.stuck();
+    let seen = persistent.memory.units();
     ledger.moving = observation
         .enemy_units
         .iter()
         .filter(|enemy| {
-            persistent
-                .memory
-                .units()
-                .iter()
-                .any(|seen| seen.id == enemy.id && seen.tile != enemy.tile)
+            seen.binary_search_by_key(&enemy.id, |seen| seen.id)
+                .is_ok_and(|index| seen[index].tile != enemy.tile)
         })
         .map(|enemy| enemy.id)
         .collect();
