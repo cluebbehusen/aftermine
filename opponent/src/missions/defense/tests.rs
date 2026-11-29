@@ -652,3 +652,28 @@ fn a_shortfall_names_the_attackers_remembered_and_heard_once_each() {
     };
     assert!(heard_gun.attackers([1, 0]).is_empty());
 }
+
+#[test]
+fn a_shooter_with_two_guns_names_itself_once() {
+    // A Roc fires a round from each of its two guns in one reload: two
+    // rounds name one Roc, and four name two.
+    let roc = UnitKind::Roc;
+    assert_eq!(roc.stats().weapons.len(), 2, "premise: two guns");
+    let mark = |at: u64, x: i32| ShotMark {
+        entry: TilePos::new(x, 3),
+        impact: TilePos::new(4, 4),
+        from: chassis::compass::CompassPoint::of(chassis::fx::Vec2Fx::new(Fx::ONE, Fx::ZERO)),
+        shooter: Shooter::Unit(roc),
+        at,
+    };
+    let price = u64::from(roc.stats().cost);
+    let named = |rounds: &[ShotMark]| shooters(200, &rounds.iter().collect::<Vec<_>>());
+    assert_eq!(
+        named(&[mark(100, 3), mark(100, 5)]),
+        [(Piece::Unit(roc), price)]
+    );
+    assert_eq!(
+        named(&[mark(100, 3), mark(100, 5), mark(101, 7), mark(101, 9)]),
+        [(Piece::Unit(roc), 2 * price)]
+    );
+}

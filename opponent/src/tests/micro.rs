@@ -354,6 +354,15 @@ fn bunched(
     east: &[(UnitKind, i32, i32)],
     difficulty: BotDifficulty,
 ) -> (Vec<PlayerCommand>, Vec<UnitId>) {
+    bunched_with(east, difficulty, 10..=12)
+}
+
+/// [`bunched`] with its stragglers two columns over `rows`.
+fn bunched_with(
+    east: &[(UnitKind, i32, i32)],
+    difficulty: BotDifficulty,
+    rows: std::ops::RangeInclusive<i32>,
+) -> (Vec<PlayerCommand>, Vec<UnitId>) {
     let spots: Vec<(i32, i32)> = (10..=12)
         .flat_map(|y| (20..=22).map(move |x| (x, y)))
         .filter(|spot| *spot != (22, 12))
@@ -362,9 +371,7 @@ fn bunched(
         .iter()
         .map(|(x, y)| (UnitKind::Sentinel, *x, *y))
         .collect();
-    let behind: Vec<(i32, i32)> = (10..=12)
-        .flat_map(|y| (6..=7).map(move |x| (x, y)))
-        .collect();
+    let behind: Vec<(i32, i32)> = rows.flat_map(|y| (6..=7).map(move |x| (x, y))).collect();
     for (x, y) in &behind {
         west.push((UnitKind::Sentinel, *x, *y));
     }
@@ -447,5 +454,20 @@ fn the_top_rung_spreads_a_bunch_one_splash_gun_could_catch_and_nothing_else_does
         )
         .is_empty(),
         "a Lancer has no blast"
+    );
+}
+
+#[test]
+fn a_bunch_is_spread_by_its_own_size_however_many_members_stand_elsewhere() {
+    // Eight bunched under a Bombard's reach, with as many members again
+    // walking up behind: the eight still split, not counted with those
+    // behind into groups as big as the bunch itself.
+    let gun = [(UnitKind::Bombard, 28, 11)];
+    let (commands, members) = bunched_with(&gun, BotDifficulty::Prime, 9..=12);
+    let groups = spread_groups(&commands, &members);
+    assert!(groups.len() >= 2, "{commands:?}");
+    assert!(
+        groups.iter().all(|(_, size)| *size < members.len()),
+        "{groups:?}"
     );
 }
