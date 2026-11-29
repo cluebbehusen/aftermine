@@ -209,9 +209,10 @@ other non-derivable state persists between decisions:
 - missions and their phases; what a fighting attack, lift, strike or clearance
   last knew of the enemy's health and when it last made progress, which tell
   whether the fight goes on; and since when a free army that could attack has
-  waited, which lowers the margin an attack must bring, faster while an enemy is
-  known to hold more economy buildings than the seat, and holds through the
-  attack's fight until it withdraws;
+  waited, with the margin that wait has lowered an attack's need to, which falls
+  faster while an enemy is known to hold more economy buildings than the seat,
+  never rises while the wait lasts, and holds through the attack's fight until
+  it withdraws;
 - the saving target; the investment list is rebuilt each decision;
 - the previous bank and spending used to estimate income, and the smoothed
   estimate;

@@ -208,7 +208,7 @@ impl Missions {
                 }
             )
         });
-        plan.margin = relieved(full, self.waiting, (now, step));
+        plan.margin = self.earned(full, (now, step));
         let mut given_up: Vec<Objective> = Vec::new();
         for id in self.ids(attacking) {
             let Some(index) = self.index_of(id) else {
@@ -248,11 +248,17 @@ impl Missions {
         if withdrawing {
             self.waiting = None;
         } else if free >= plan.minimum || idle || underway {
-            self.waiting.get_or_insert(now);
+            self.waiting.get_or_insert(super::Wait {
+                since: now,
+                margin: full,
+            });
         } else {
             self.waiting = None;
         }
-        plan.margin = relieved(full, self.waiting, (now, step));
+        plan.margin = self.earned(full, (now, step));
+        if let Some(wait) = &mut self.waiting {
+            wait.margin = plan.margin;
+        }
         loop {
             plan.held = self.held(attacking, None, &given_up);
             if !self.launch(&plan, &fit, ledger) {
@@ -2531,13 +2537,33 @@ fn misjudge(profile: &ResolvedProfile, tick: u64) -> u64 {
     u64::from(1_000 - MISJUDGE + rng.next_below(2 * MISJUDGE + 1))
 }
 
-/// `margin` less one relief for each waiting step since `waiting`, never
-/// under the floor.
-fn relieved(margin: u64, waiting: Option<u64>, (now, step): (u64, u64)) -> u64 {
-    let waited = waiting.map_or(0, |since| (now - since) / step.max(1));
-    margin
-        .saturating_sub(waited * WAIT_RELIEF)
-        .max(MARGIN_FLOOR)
+impl Missions {
+    /// The margin an attack must bring now: `full` less one relief for each
+    /// waiting step of `step` ticks since the wait began, never under the
+    /// floor, and never above what the wait has already earned.
+    fn earned(&self, full: u64, (now, step): (u64, u64)) -> u64 {
+        self.waiting.map_or(full, |wait| {
+            let waited = (now - wait.since) / step.max(1);
+            full.saturating_sub(waited.saturating_mul(WAIT_RELIEF))
+                .max(MARGIN_FLOOR)
+                .min(wait.margin)
+        })
+    }
+}
+
+/// The largest margin any rung asks: a restored wait's margin above it was
+/// not recorded by this seat.
+pub(super) fn largest_margin() -> u64 {
+    [
+        BotDifficulty::Scrapheap,
+        BotDifficulty::Standard,
+        BotDifficulty::Veteran,
+        BotDifficulty::Prime,
+    ]
+    .map(margin)
+    .into_iter()
+    .max()
+    .unwrap_or(0)
 }
 
 /// Ticks one waiting step lasts: [`WAIT_STEP`], shortened while any one

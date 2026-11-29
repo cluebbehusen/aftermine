@@ -269,3 +269,27 @@ fn a_staged_attack_with_one_order_left_spends_it_on_neither_half() {
         }
     ));
 }
+
+#[test]
+fn a_wait_never_gives_back_the_margin_it_earned() {
+    // Waited down to 1,250, the margin stays there when the waiting step
+    // lengthens, as when the attack wipes out the economy lead that sped
+    // it up; with longer waits it falls on to the floor, and a wait read at
+    // a step of one tick over the whole tick range does not overflow.
+    let waiting = |since: u64, margin: u64| Missions {
+        next: 0,
+        list: Vec::new(),
+        waiting: Some(super::super::Wait { since, margin }),
+    };
+    let earned = waiting(0, 1_250);
+    assert_eq!(earned.earned(2_000, (100, WAIT_STEP)), 1_250);
+    assert_eq!(earned.earned(2_000, (3 * WAIT_STEP, WAIT_STEP)), 1_250);
+    assert_eq!(
+        earned.earned(2_000, (8 * WAIT_STEP, WAIT_STEP)),
+        MARGIN_FLOOR
+    );
+    assert_eq!(
+        waiting(0, 2_000).earned(2_000, (u64::MAX - 1, 1)),
+        MARGIN_FLOOR
+    );
+}
