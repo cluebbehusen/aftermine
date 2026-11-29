@@ -149,6 +149,88 @@ fn a_member_in_reach_focuses_without_waiting_for_one_out_of_it() {
 }
 
 #[test]
+fn a_target_is_worth_the_fire_it_turns_on_the_members_times_theirs_over_its_health() {
+    let scenario = field(
+        false,
+        &[(UnitKind::Sentinel, 4, 4), (UnitKind::Sentinel, 4, 5)],
+        (UnitKind::Sentinel, 6, 4),
+    );
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let enemy = &observation.enemy_units[0];
+    let target = Sighted::Unit(enemy);
+    // A Sentinel's gun: 10 a hit every 20 ticks, 500 a thousand ticks.
+    let rate = 10 * 1_000 / 20;
+    let hp = u128::from(enemy.hp);
+    assert_eq!(
+        worth(target, &members, &members[..1]),
+        rate * rate * 1_000 / hp
+    );
+    assert_eq!(
+        worth(target, &members, &members),
+        2 * rate * rate * 1_000 / hp,
+        "two shooters stop it twice as fast"
+    );
+    // A Flakhound cannot hit them: it counts at half its rate and one more.
+    let scenario = field(
+        false,
+        &[(UnitKind::Sentinel, 4, 4)],
+        (UnitKind::Flakhound, 6, 4),
+    );
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let flak = &observation.enemy_units[0];
+    let weapon = &UnitKind::Flakhound.stats().weapons[0];
+    let half = u128::from(weapon.damage) * 1_000 / u128::from(weapon.cooldown_ticks) / 2 + 1;
+    assert_eq!(
+        worth(Sighted::Unit(flak), &members, &members),
+        half * rate * 1_000 / u128::from(flak.hp)
+    );
+}
+
+#[test]
+fn a_shooter_s_every_gun_on_a_target_counts_toward_its_worth() {
+    // A Roc's two guns both fire on a Sentinel: they stop it twice as fast
+    // as one would.
+    let scenario = field(false, &[(UnitKind::Roc, 4, 4)], (UnitKind::Sentinel, 6, 4));
+    let state = scenario.build().unwrap();
+    let observation = ObservationData::fog_honest(&state, PlayerId(0));
+    let members: Vec<&UnitObs> = observation.my_units.iter().collect();
+    let enemy = &observation.enemy_units[0];
+    let guns = UnitKind::Roc.stats().weapons;
+    assert_eq!(guns.len(), 2, "premise: two guns");
+    let target = Sighted::Unit(enemy);
+    let one: u64 = rate(&guns[0], guns[0].damage);
+    let danger: u64 = enemy
+        .kind
+        .stats()
+        .weapons
+        .iter()
+        .filter(|weapon| weapon.targets.covers(members[0].body_domain()))
+        .map(|weapon| rate(weapon, weapon.damage))
+        .sum();
+    let danger = if danger > 0 {
+        danger
+    } else {
+        enemy
+            .kind
+            .stats()
+            .weapons
+            .iter()
+            .map(|weapon| rate(weapon, weapon.damage))
+            .sum::<u64>()
+            / 2
+            + 1
+    };
+    assert_eq!(
+        worth(target, &members, &members),
+        u128::from(danger) * u128::from(2 * one) * 1_000 / u128::from(enemy.hp)
+    );
+}
+
+#[test]
 fn a_shooter_outranging_the_focus_radius_is_closed_on() {
     // A Piledriver's direct gun hits a Sentinel seven tiles off, past the
     // radius members otherwise look for outranging shooters within.

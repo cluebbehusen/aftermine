@@ -539,7 +539,7 @@ fn a_fighting_attack_s_sappers_keep_their_orders_when_it_regroups() {
 #[test]
 fn an_attack_ending_its_focus_leaves_its_sappers_to_their_work() {
     let (state, mut opponent, sapper, _) = sapping(
-        &serde_json::json!({"engage": {"focus": 999, "progressed": 0}}),
+        &serde_json::json!({"engage": {"focus": {"unit": 999}, "progressed": 0}}),
         true,
         0,
     );

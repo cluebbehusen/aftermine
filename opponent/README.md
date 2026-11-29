@@ -42,7 +42,7 @@ ordinary `PlayerCommand`s. It uses no floating point.
 - `crush` moves the seat's small machines, and keeps its sites, out of a Maw's
   path.
 - `micro` handles the top rung's fighting units one at a time: out of incoming
-  shells, and out of reach while a gun reloads.
+  shells, out of reach while a gun reloads, and spread against splash.
 - `profile` resolves difficulty, stance and the seeded personality.
 - `events` buffers the seat's own stalls and rejections, other seats' machines
   standing up and the enemy deaths it sees between decisions.

@@ -267,3 +267,207 @@ fn a_badly_wounded_unit_stays_in_a_fight_it_cannot_outrun_or_below_the_top_rung(
         "below the top rung"
     );
 }
+
+#[test]
+fn the_top_rung_steps_a_marching_unit_out_of_a_shell_and_back_on_its_way() {
+    // West's Sentinel marches south on an attack's way when a Bombard out of
+    // its sight shells it: it steps out and goes on its way by the attack's
+    // own march, an advance.
+    let scenario = staged(
+        &[(UnitKind::Sentinel, 20, 4)],
+        &[(UnitKind::Bombard, 28, 4), (UnitKind::Kestrel, 20, 10)],
+    );
+    let mut scenario = scenario;
+    scenario.players[0].bot_config = Some(rung(BotDifficulty::Prime));
+    let mut state = scenario.build().unwrap();
+    let (sentinel, bombard) = (at(&state, 20, 4), at(&state, 28, 4));
+    let way = TilePos::new(20, 20);
+    state.tick(&[PlayerCommand {
+        player: PlayerId(1),
+        command: Command::Attack {
+            units: vec![bombard],
+            target: AttackTarget::Unit(sentinel),
+            queue: false,
+        },
+    }]);
+    let coming = |state: &State| {
+        !ObservationData::fog_honest(state, PlayerId(0))
+            .incoming_shells
+            .is_empty()
+    };
+    while !coming(&state) {
+        assert!(state.current_tick() < 600, "premise: the Bombard fires");
+        state.tick(&[]);
+    }
+    // It sets out on its way as the shell flies.
+    state.tick(&[PlayerCommand {
+        player: PlayerId(0),
+        command: Command::Advance {
+            units: vec![sentinel],
+            goal: way,
+            queue: false,
+        },
+    }]);
+    let prime = seat_with(&scenario, 0, rung(BotDifficulty::Prime));
+    while !prime.decision_due(&state) {
+        state.tick(&[]);
+    }
+    assert!(coming(&state), "premise: the shell is still in flight");
+    let missions = serde_json::json!({
+        "next": 1,
+        "list": [{
+            "id": 0,
+            "task": {
+                "task": "attack",
+                "target": {"owner": 1, "building": "foundry", "anchor": {"x": 43, "y": 11}},
+                "phase": "travel",
+            },
+            "since": state.current_tick(),
+            "units": [sentinel],
+            "goal": way,
+        }],
+    });
+    let mut opponent = super::attack::restaged(&scenario, &state, missions);
+    let commands = opponent.act(&state, &mut OwnEvents::default());
+    let steps: Vec<&PlayerCommand> = commands
+        .iter()
+        .filter(|command| matches!(&command.command, Command::Advance { units, .. } if units == &[sentinel]))
+        .collect();
+    let [step, back] = steps[..] else {
+        panic!("{commands:?}");
+    };
+    assert!(
+        matches!(step.command, Command::Advance { goal, queue: false, .. } if goal != way),
+        "{commands:?}"
+    );
+    assert!(
+        matches!(back.command, Command::Advance { goal, queue: true, .. } if goal == way),
+        "{commands:?}"
+    );
+}
+
+/// West's eight Sentinels at an attack's staging spot about (21, 11),
+/// waiting there for six more still on their way, and East's `east` near them,
+/// as a seat of `difficulty` orders them on its first look after: the
+/// commands and the eight.
+fn bunched(
+    east: &[(UnitKind, i32, i32)],
+    difficulty: BotDifficulty,
+) -> (Vec<PlayerCommand>, Vec<UnitId>) {
+    bunched_with(east, difficulty, 10..=12)
+}
+
+/// [`bunched`] with its stragglers two columns over `rows`.
+fn bunched_with(
+    east: &[(UnitKind, i32, i32)],
+    difficulty: BotDifficulty,
+    rows: std::ops::RangeInclusive<i32>,
+) -> (Vec<PlayerCommand>, Vec<UnitId>) {
+    let spots: Vec<(i32, i32)> = (10..=12)
+        .flat_map(|y| (20..=22).map(move |x| (x, y)))
+        .filter(|spot| *spot != (22, 12))
+        .collect();
+    let mut west: Vec<(UnitKind, i32, i32)> = spots
+        .iter()
+        .map(|(x, y)| (UnitKind::Sentinel, *x, *y))
+        .collect();
+    let behind: Vec<(i32, i32)> = rows.flat_map(|y| (6..=7).map(move |x| (x, y))).collect();
+    for (x, y) in &behind {
+        west.push((UnitKind::Sentinel, *x, *y));
+    }
+    let mut scenario = staged(&west, east);
+    scenario.players[0].bot_config = Some(rung(difficulty));
+    let mut state = scenario.build().unwrap();
+    let mut bunch: Vec<UnitId> = spots.iter().map(|(x, y)| at(&state, *x, *y)).collect();
+    bunch.sort_unstable();
+    let stragglers: Vec<UnitId> = behind.iter().map(|(x, y)| at(&state, *x, *y)).collect();
+    let mut members = bunch.clone();
+    members.extend(&stragglers);
+    members.sort_unstable();
+    let missions = serde_json::json!({
+        "next": 1,
+        "list": [{
+            "id": 0,
+            "task": {
+                "task": "attack",
+                "target": {"owner": 1, "building": "foundry", "anchor": {"x": 43, "y": 11}},
+                "phase": "stage",
+            },
+            "since": 0,
+            "units": members,
+            "goal": {"x": 21, "y": 11},
+        }],
+    });
+    let mut opponent = super::attack::restaged(&scenario, &state, missions);
+    state.tick(&[PlayerCommand {
+        player: PlayerId(0),
+        command: Command::Hunt {
+            units: stragglers,
+            goal: TilePos::new(21, 11),
+            queue: false,
+        },
+    }]);
+    while !opponent.decision_due(&state) {
+        state.tick(&[]);
+    }
+    (opponent.act(&state, &mut OwnEvents::default()), bunch)
+}
+
+/// The groups `commands` spread `members` into: each group's goal and size.
+fn spread_groups(commands: &[PlayerCommand], members: &[UnitId]) -> Vec<(TilePos, usize)> {
+    hunts(commands)
+        .into_iter()
+        .filter(|(units, _)| {
+            units.iter().all(|id| members.contains(id)) && units.len() < members.len()
+        })
+        .map(|(units, goal)| (goal, units.len()))
+        .collect()
+}
+
+#[test]
+fn the_top_rung_spreads_a_bunch_one_splash_gun_could_catch_and_nothing_else_does() {
+    // A Bombard in sight east of a bunch of eight, out of their aggro: one
+    // shell on its middle would catch them all. The bunch splits in two
+    // across the gun's line, set apart farther than the blast.
+    let gun = [(UnitKind::Bombard, 28, 11)];
+    let (commands, members) = bunched(&gun, BotDifficulty::Prime);
+    let groups = spread_groups(&commands, &members);
+    let [(a, na), (b, nb)] = groups[..] else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(na + nb, members.len());
+    assert!(na <= 4 && nb <= 4, "{groups:?}");
+    assert!(
+        a.x == b.x || (a.x - b.x).abs() < (a.y - b.y).abs(),
+        "across the gun's line: {groups:?}"
+    );
+    let blast = UnitKind::Bombard.stats().weapons[0].splash.unwrap();
+    assert!(apart(a, b) > blast * 2, "{groups:?}");
+    assert!(
+        spread_groups(&bunched(&gun, BotDifficulty::Veteran).0, &members).is_empty(),
+        "below the top rung"
+    );
+    assert!(
+        spread_groups(
+            &bunched(&[(UnitKind::Lancer, 28, 11)], BotDifficulty::Prime).0,
+            &members
+        )
+        .is_empty(),
+        "a Lancer has no blast"
+    );
+}
+
+#[test]
+fn a_bunch_is_spread_by_its_own_size_however_many_members_stand_elsewhere() {
+    // Eight bunched under a Bombard's reach, with as many members again
+    // walking up behind: the eight still split, not counted with those
+    // behind into groups as big as the bunch itself.
+    let gun = [(UnitKind::Bombard, 28, 11)];
+    let (commands, members) = bunched_with(&gun, BotDifficulty::Prime, 9..=12);
+    let groups = spread_groups(&commands, &members);
+    assert!(groups.len() >= 2, "{commands:?}");
+    assert!(
+        groups.iter().all(|(_, size)| *size < members.len()),
+        "{groups:?}"
+    );
+}

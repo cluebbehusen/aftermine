@@ -44,7 +44,8 @@ mod strike;
 
 pub(crate) use air::{Hazard, hazards};
 pub(crate) use attack::{building_value, margin, minimum};
-pub(crate) use defense::Shortfall;
+pub(crate) use defense::{GATHER_TILES, Shortfall, blast_at};
+pub(crate) use focus::{Sighted, guns};
 pub(crate) use lift::{carrier, payload};
 pub(crate) use repair::{Meal, feeds, treating};
 use scouting::seen_lately;
@@ -182,7 +183,7 @@ enum DefendPhase {
     /// it to Engage with its guards aboard.
     Guard,
     /// Answering enemies at the building, owned by the defense pass.
-    Engage { focus: Option<UnitId> },
+    Engage { focus: Option<focus::Focus> },
     /// Holding briefly after the threat left, owned by the defense pass until
     /// it ends and the guard pass may form a guard again.
     Recover,
@@ -200,6 +201,57 @@ enum AttackPhase {
     Engage(fight::Fight),
     Withdraw,
     Recover,
+}
+
+/// How a unit stepped out of its mission's way goes back to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Back {
+    Hunt(TilePos),
+    Advance(TilePos),
+    Run(TilePos),
+}
+
+impl Back {
+    /// The queued order that takes `units` back.
+    pub(crate) fn order(self, units: Vec<UnitId>) -> Command {
+        match self {
+            Self::Hunt(goal) => Command::Hunt {
+                units,
+                goal,
+                queue: true,
+            },
+            Self::Advance(goal) => Command::Advance {
+                units,
+                goal,
+                queue: true,
+            },
+            Self::Run(goal) => Command::Run {
+                units,
+                goal,
+                queue: true,
+            },
+        }
+    }
+}
+
+/// What a member of a mission does this decision.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Duty<'a> {
+    /// In its mission's fight: the focus it shoots, and its way back.
+    Fight {
+        focus: Option<Sighted<'a>>,
+        back: Back,
+    },
+    /// On its mission's way somewhere, and its way back on it.
+    March(Back),
+}
+
+/// A unit a mission holds, with what it does this decision.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Member<'a> {
+    pub(crate) unit: UnitId,
+    pub(crate) mission: u64,
+    pub(crate) duty: Duty<'a>,
 }
 
 /// An enemy building a mission goes after.
@@ -474,7 +526,7 @@ impl Task {
     }
 
     /// The enemy an engaged mission focuses, if it is engaged.
-    fn focus(&mut self) -> Option<&mut Option<UnitId>> {
+    fn focus(&mut self) -> Option<&mut Option<focus::Focus>> {
         match self {
             Self::Defend {
                 phase: DefendPhase::Engage { focus },
@@ -619,30 +671,110 @@ impl Mission {
 }
 
 impl Missions {
-    /// Every mission's members, by mission id.
-    /// The members of every mission in its fight, by unit id, each with its
-    /// mission's goal and the enemy the mission focuses.
-    pub(crate) fn fighting(&self) -> Vec<(UnitId, TilePos, Option<UnitId>)> {
-        let mut fighting: Vec<(UnitId, TilePos, Option<UnitId>)> = self
+    /// What each member of a mission fighting or on the move does this
+    /// decision, by unit id: in its fight, with the focus it shoots and how
+    /// it goes back to the fight once stepped aside, or marching, with how
+    /// it goes back on its way.
+    pub(crate) fn duties<'a>(
+        &self,
+        observation: &'a ObservationData,
+        difficulty: BotDifficulty,
+        ledger: &Ledger,
+    ) -> Vec<Member<'a>> {
+        let mut members: Vec<Member<'a>> = self
             .list
             .iter()
             .filter_map(|mission| {
-                let mut task = mission.task;
-                let focus = *task.focus()?;
-                Some((mission, focus))
+                let goal = mission.goal;
+                let duty = match mission.task {
+                    Task::Defend {
+                        phase: DefendPhase::Engage { focus },
+                        ..
+                    } => Duty::Fight {
+                        focus: focus.and_then(|focus| focus.sighted(observation)),
+                        back: ledger
+                            .pursued(mission.id)
+                            .map_or(Back::Hunt(goal), |pursued| pursued.back),
+                    },
+                    Task::Defend {
+                        phase: DefendPhase::Recover,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Attack {
+                        phase: AttackPhase::Travel,
+                        ..
+                    } if attack::marches(difficulty) => Duty::March(Back::Advance(goal)),
+                    Task::Attack {
+                        phase:
+                            AttackPhase::Travel
+                            | AttackPhase::Gather
+                            | AttackPhase::Advance
+                            | AttackPhase::Stage,
+                        ..
+                    }
+                    | Task::Lift {
+                        phase: LiftPhase::Fly,
+                        ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Travel,
+                        ..
+                    } => Duty::March(Back::Hunt(goal)),
+                    Task::Strike {
+                        phase: StrikePhase::Travel,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Travel,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Attack {
+                        phase: AttackPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Raid {
+                        phase: RaidPhase::Withdraw,
+                        ..
+                    }
+                    | Task::Strike {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    }
+                    | Task::Clear {
+                        phase: StrikePhase::Withdraw,
+                        ..
+                    } => Duty::March(Back::Run(goal)),
+                    Task::Raid {
+                        phase: RaidPhase::Strike,
+                        ..
+                    } => Duty::Fight {
+                        focus: None,
+                        back: Back::Hunt(goal),
+                    },
+                    task => {
+                        let fight = task.fight()?;
+                        Duty::Fight {
+                            focus: fight.focus.and_then(|focus| focus.sighted(observation)),
+                            back: Back::Hunt(goal),
+                        }
+                    }
+                };
+                Some((mission, duty))
             })
-            .flat_map(|(mission, focus)| {
-                mission
-                    .units
-                    .iter()
-                    .map(move |unit| (*unit, mission.goal, focus))
+            .flat_map(|(mission, duty)| {
+                mission.units.iter().map(move |unit| Member {
+                    unit: *unit,
+                    mission: mission.id,
+                    duty,
+                })
             })
             .collect();
-        fighting.sort_unstable_by_key(|(unit, ..)| *unit);
-        fighting.dedup_by_key(|(unit, ..)| *unit);
-        fighting
+        members.sort_unstable_by_key(|member| member.unit);
+        members.dedup_by_key(|member| member.unit);
+        members
     }
 
+    /// Every mission's members, by mission id.
     pub(crate) fn rosters(&self) -> Vec<(u64, Vec<UnitId>)> {
         self.list
             .iter()
@@ -874,7 +1006,17 @@ impl Missions {
                 ref task => task.target().is_none_or(|target| on_map(target.anchor)),
             };
             let progressed = mission.task.fight().map_or(0, fight::Fight::progressed);
-            if mission.since > now || progressed > now || !on_map(mission.goal) || !target_on_map {
+            // A structure focus names a footprint on the map, as a target does.
+            let focus_on_map = match mission.task.clone().focus().copied().flatten() {
+                Some(focus::Focus::Structure(target)) => on_map(target.anchor),
+                _ => true,
+            };
+            if mission.since > now
+                || progressed > now
+                || !on_map(mission.goal)
+                || !target_on_map
+                || !focus_on_map
+            {
                 return Err("checkpoint mission could not have been recorded".into());
             }
         }
@@ -1302,6 +1444,52 @@ fn run(units: Vec<UnitId>, goal: TilePos) -> Command {
         goal,
         queue: false,
     }
+}
+
+/// Sends `units` away from a fight to `goal`. A seat that handles its units
+/// one at a time sends those that fire on the move by Advance, one order for
+/// each speed among them so none waits for a slower one, firing as they go,
+/// and the rest running; with no room for all those orders, or at a lower
+/// rung, all run. Every unit counts as running this decision. False when
+/// nothing was ordered.
+fn withdraw(
+    observation: &ObservationData,
+    units: &[UnitId],
+    goal: TilePos,
+    ledger: &mut Ledger,
+) -> bool {
+    let mut speeds: Vec<(chassis::fx::Fx, Vec<UnitId>)> = Vec::new();
+    let mut rest = Vec::new();
+    for id in units {
+        match mine(observation, *id).filter(|unit| crate::micro::fires_moving(unit.kind)) {
+            Some(unit) if ledger.handles_units() => {
+                let speed = unit.kind.stats().speed;
+                match speeds.iter_mut().find(|(at, _)| *at == speed) {
+                    Some((_, group)) => group.push(*id),
+                    None => speeds.push((speed, vec![*id])),
+                }
+            }
+            _ => rest.push(*id),
+        }
+    }
+    let orders = speeds.len() + usize::from(!rest.is_empty());
+    let sent = if speeds.is_empty() || usize::try_from(ledger.room()).unwrap_or(0) < orders {
+        ledger.order(run(units.to_vec(), goal))
+    } else {
+        speeds.sort_by_key(|(speed, _)| *speed);
+        for (_, group) in speeds {
+            ledger.order(Command::Advance {
+                units: group,
+                goal,
+                queue: false,
+            });
+        }
+        rest.is_empty() || ledger.order(run(rest, goal))
+    };
+    if sent {
+        ledger.withdraw(units);
+    }
+    sent
 }
 
 fn hunt(units: Vec<UnitId>, goal: TilePos) -> Command {

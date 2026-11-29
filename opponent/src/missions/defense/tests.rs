@@ -29,20 +29,24 @@ fn a_gun_the_foundry_no_longer_faces_is_lost_but_focus_fire_is_kept() {
     ]);
     let (gun, raider) = (ids[1], ids[2]);
     assert!(observation.enemy_units.len() == 2, "premise: both in sight");
-    assert!(lost(&observation, (None, Some(gun)), (&[], Pursuit::Hunt)));
+    assert!(lost(
+        &observation,
+        (None, Some(Focus::Unit(gun))),
+        (&[], Pursuit::Hunt)
+    ));
     assert!(!lost(
         &observation,
-        (None, Some(raider)),
+        (None, Some(Focus::Unit(raider))),
         (&[], Pursuit::Hunt)
     ));
     assert!(lost(
         &observation,
-        (None, Some(UnitId(999))),
+        (None, Some(Focus::Unit(UnitId(999)))),
         (&[], Pursuit::Hunt)
     ));
     assert!(!lost(
         &observation,
-        (Some(gun), Some(gun)),
+        (Some(gun), Some(Focus::Unit(gun))),
         (&[], Pursuit::Hunt)
     ));
 }
@@ -483,8 +487,8 @@ fn a_sapper_is_no_unarmed_intruder() {
         (1, UnitKind::Sapper, 5, 4),
         (1, UnitKind::Surveyor, 5, 6),
     ]);
-    assert!(!intruder(&observation, Some(ids[1])));
-    assert!(intruder(&observation, Some(ids[2])));
+    assert!(!intruder(&observation, Some(Focus::Unit(ids[1]))));
+    assert!(intruder(&observation, Some(Focus::Unit(ids[2]))));
 }
 
 #[test]

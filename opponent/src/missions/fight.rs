@@ -3,8 +3,8 @@
 //! any.
 
 use super::attack::CONTACT_TILES;
+use aftermine_sim::PlayerId;
 use aftermine_sim::observation::{ObservationData, UnitObs};
-use aftermine_sim::{PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
 /// A fight under way: the enemy it focuses, what it last knew of the enemy
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Fight {
-    pub(super) focus: Option<UnitId>,
+    pub(super) focus: Option<super::focus::Focus>,
     /// `None` until the fight's first decision.
     tally: Option<Tally>,
     /// The tick the fight began or last made progress.

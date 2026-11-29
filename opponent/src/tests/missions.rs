@@ -2235,6 +2235,7 @@ fn defenders_still_walking_in_wait_at_the_post_until_they_arrive() {
         hunts(&commands)
             .into_iter()
             .chain(runs(&commands))
+            .chain(advances(&commands))
             .filter(|(units, _)| sentinels(units))
             .map(|(units, goal)| (units.len(), beside.contains(&goal)))
             .collect::<Vec<_>>()
@@ -2331,6 +2332,7 @@ fn a_place_away_from_home_the_army_cannot_match_is_given_up() {
         hunts(&commands)
             .iter()
             .chain(&runs(&commands))
+            .chain(&advances(&commands))
             .all(|(_, goal)| goal.x < 20),
         "{commands:?}"
     );
@@ -2370,6 +2372,7 @@ fn a_place_away_from_home_the_army_cannot_match_is_given_up() {
         hunts(&commands)
             .iter()
             .chain(&runs(&commands))
+            .chain(&advances(&commands))
             .any(|(_, goal)| beside.contains(goal)),
         "premise: a match is defended: {commands:?}"
     );
@@ -2415,6 +2418,7 @@ fn a_place_away_from_home_the_army_cannot_match_is_given_up() {
         hunts(&commands)
             .iter()
             .chain(&runs(&commands))
+            .chain(&advances(&commands))
             .all(|(units, goal)| !(units.contains(&members[0]) && home.contains(goal))),
         "{commands:?}"
     );
@@ -2446,6 +2450,7 @@ fn a_seat_with_more_foundries_gives_one_up_sooner() {
         hunts(&commands)
             .iter()
             .chain(&runs(&commands))
+            .chain(&advances(&commands))
             .any(|(_, goal)| goal.x >= 20)
     };
     assert!(defended(&[]), "one of two");
@@ -2816,13 +2821,16 @@ fn only_a_defense_out_at_its_fight_holds_on_and_only_where_it_can_fall_back() {
     );
     let (defends, commands, members) = defended(rung(BotDifficulty::Prime), out, 17);
     assert!(!defends, "on its way out");
-    // Given up, they run home rather than fight their way there.
-    assert!(
-        runs(&commands)
-            .iter()
-            .any(|(units, goal)| *units == members && goal.x < 12),
-        "{commands:?}"
-    );
+    // Given up, they go home without stopping to fight on the way: running,
+    // or at the top rung those whose guns fire on the move advancing.
+    let mut home: Vec<UnitId> = runs(&commands)
+        .into_iter()
+        .chain(advances(&commands))
+        .filter(|(_, goal)| goal.x < 12)
+        .flat_map(|(units, _)| units)
+        .collect();
+    home.sort_unstable();
+    assert_eq!(home, members, "{commands:?}");
     assert!(
         hunts(&commands)
             .iter()
@@ -3027,7 +3035,7 @@ fn a_defense_held_on_a_builder_turns_when_an_armed_enemy_comes() {
             "next": 1,
             "list": [{
                 "id": 0,
-                "task": {"task": "defend", "asset": home.id.0, "phase": {"engage": {"focus": builder}}},
+                "task": {"task": "defend", "asset": home.id.0, "phase": {"engage": {"focus": {"unit": builder}}}},
                 "since": 0,
                 "units": members,
                 "goal": {"x": 9, "y": 3},
