@@ -147,3 +147,14 @@ fn a_member_in_reach_focuses_without_waiting_for_one_out_of_it() {
         1
     );
 }
+
+#[test]
+fn a_shooter_outranging_the_focus_radius_is_closed_on() {
+    // A Piledriver's direct gun hits a Sentinel seven tiles off, past the
+    // radius members otherwise look for outranging shooters within.
+    let piledriver = (UnitKind::Piledriver, 11, 4);
+    assert_eq!(
+        closers(&field(false, &[(UnitKind::Sentinel, 4, 4)], piledriver)).0,
+        1
+    );
+}
