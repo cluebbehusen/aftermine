@@ -76,6 +76,7 @@ fn defenders_refused_an_order_are_not_counted_as_sent() {
 #[test]
 fn a_shell_from_beyond_a_bastions_reach_is_blamed_on_a_citadel() {
     let gun = |tier: u8| BuildingObs {
+        reload: None,
         provisional: false,
         id: aftermine_sim::BuildingId(0),
         player: PlayerId(1),
@@ -95,6 +96,7 @@ fn a_shell_from_beyond_a_bastions_reach_is_blamed_on_a_citadel() {
 #[test]
 fn an_enemy_producer_among_the_buildings_counts_its_whole_price() {
     let site = |kind: BuildingKind, hp: u32| BuildingObs {
+        reload: None,
         provisional: false,
         id: aftermine_sim::BuildingId(0),
         player: PlayerId(1),
@@ -131,6 +133,7 @@ fn an_enemy_producer_among_the_buildings_counts_its_whole_price() {
 #[test]
 fn only_a_siege_with_nothing_armed_in_it_is_unarmed() {
     let site = |kind: BuildingKind| BuildingObs {
+        reload: None,
         provisional: false,
         id: aftermine_sim::BuildingId(0),
         player: PlayerId(1),
@@ -272,6 +275,7 @@ fn only_the_site_owner_s_builder_beside_it_comes_first() {
         ..builder.clone()
     };
     let site = BuildingObs {
+        reload: None,
         provisional: false,
         id: aftermine_sim::BuildingId(7),
         player: PlayerId(1),
@@ -318,6 +322,7 @@ fn an_aircraft_defender_is_judged_by_what_can_hit_its_attackers() {
     let (observation, ids) = viewed(&[(0, UnitKind::Talon, 3, 4)]);
     let mut observation = observation;
     observation.enemy_buildings.push(BuildingObs {
+        reload: None,
         provisional: false,
         id: aftermine_sim::BuildingId(77),
         player: PlayerId(1),
@@ -372,7 +377,15 @@ fn a_search_goes_from_a_foundry_to_its_nearest_hit_structure_on_its_ground() {
     let searched = [turret(6), turret(4), turret(10)];
     let found = searches(&observation, &map, frame, &searched);
     assert_eq!(found.len(), 1, "one search for the one Foundry");
-    let (_, (beside, need)) = found[0];
+    let (
+        _,
+        Search {
+            goal: beside,
+            price: need,
+            ..
+        },
+    ) = &found[0];
+    let (beside, need) = (*beside, *need);
     let near = turret(4);
     assert!(
         crate::frame::ring(near.anchor, near.kind.size()).any(|tile| tile == beside),
@@ -408,10 +421,10 @@ fn a_search_looks_out_from_the_side_the_fire_came_from() {
             .find(|b| b.kind == BuildingKind::Turret)
             .unwrap();
         let found = searches(&observation, &map, frame, &[turret]);
-        let [(_, (beside, _))] = found[..] else {
+        let [(_, Search { goal: beside, .. })] = &found[..] else {
             panic!("{found:?}");
         };
-        beside
+        *beside
     };
     assert_eq!(beside(8), anchor.offset(-1, 0), "fire from the west");
     assert_eq!(beside(4), anchor.offset(0, 1), "fire from the south");
@@ -460,7 +473,7 @@ fn two_foundries_look_over_two_hit_structures_not_one_twice() {
         .collect();
     let found = searches(&observation, &map, frame, &searched);
     assert_eq!(found.len(), 2, "{found:?}");
-    assert_ne!(found[0].1.0, found[1].1.0, "{found:?}");
+    assert_ne!(found[0].1.goal, found[1].1.goal, "{found:?}");
 }
 
 #[test]
@@ -590,4 +603,29 @@ fn an_attacker_the_seat_cannot_fire_on_is_worth_more_than_its_price() {
         &[(UnitKind::Lancer, 330), (UnitKind::Flakhound, 330)],
     );
     assert!(flak.enemy(UnitKind::Buzzard, 300) < lancers.enemy(UnitKind::Buzzard, 300));
+}
+
+#[test]
+fn a_shooter_with_two_guns_names_itself_once() {
+    // A Roc fires a round from each of its two guns in one reload: two
+    // rounds name one Roc, and four name two.
+    let roc = UnitKind::Roc;
+    assert_eq!(roc.stats().weapons.len(), 2, "premise: two guns");
+    let mark = |at: u64, x: i32| ShotMark {
+        entry: TilePos::new(x, 3),
+        impact: TilePos::new(4, 4),
+        from: chassis::compass::CompassPoint::of(chassis::fx::Vec2Fx::new(Fx::ONE, Fx::ZERO)),
+        shooter: Shooter::Unit(roc),
+        at,
+    };
+    let price = u64::from(roc.stats().cost);
+    let named = |rounds: &[ShotMark]| shooters(200, &rounds.iter().collect::<Vec<_>>());
+    assert_eq!(
+        named(&[mark(100, 3), mark(100, 5)]),
+        [(Piece::Unit(roc), price)]
+    );
+    assert_eq!(
+        named(&[mark(100, 3), mark(100, 5), mark(101, 7), mark(101, 9)]),
+        [(Piece::Unit(roc), 2 * price)]
+    );
 }
