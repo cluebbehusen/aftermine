@@ -1000,6 +1000,25 @@ fn spread_nodes(raider: Option<(UnitKind, i32, i32)>) -> Scenario {
 }
 
 #[test]
+fn each_rung_reacts_sooner_builds_more_and_orders_more_than_the_one_below() {
+    let ticks_a_minute = 60 * u64::from(aftermine_sim::TICKS_PER_SECOND);
+    let rungs = BotDifficulty::ALL.map(|difficulty| {
+        (
+            crate::decision_interval(difficulty),
+            crate::economy(difficulty),
+            u64::from(crate::decision::allowance(difficulty)) * ticks_a_minute
+                / crate::decision_interval(difficulty),
+        )
+    });
+    for pair in rungs.windows(2) {
+        let [(slow, thin, few), (quick, full, many)] = pair else {
+            unreachable!("pairs");
+        };
+        assert!(quick < slow && full > thin && many > few, "{rungs:?}");
+    }
+}
+
+#[test]
 fn decisions_follow_the_difficulty_interval_and_stop_after_the_result() {
     let scenario = arena(200);
     let mut state = scenario.build().unwrap();

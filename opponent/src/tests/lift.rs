@@ -1557,7 +1557,7 @@ fn lifts(mut opponent: Opponent, state: &State) -> bool {
 }
 
 #[test]
-fn a_lift_waits_for_a_recent_look_at_its_target_except_at_the_lowest_rung() {
+fn a_lift_waits_for_a_recent_look_at_its_target_except_at_the_lowest_rungs() {
     let mut state = strait().build().unwrap();
     advance_to(&mut state, 1_800, &[]);
     let after = |difficulty, looked| {
@@ -1571,8 +1571,8 @@ fn a_lift_waits_for_a_recent_look_at_its_target_except_at_the_lowest_rung() {
     );
     assert!(!after(BotDifficulty::Prime, 0));
     assert!(
-        after(BotDifficulty::Scrapheap, 0),
-        "the lowest rung lifts blind"
+        after(BotDifficulty::Salvage, 0),
+        "the lowest rungs lift blind"
     );
 }
 

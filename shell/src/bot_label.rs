@@ -32,6 +32,7 @@ pub fn bot_label(difficulty: BotDifficulty, stance: BotStance, style: BotLabelSt
 pub const fn difficulty_name(difficulty: BotDifficulty) -> &'static str {
     match difficulty {
         BotDifficulty::Scrapheap => "Scrapheap",
+        BotDifficulty::Salvage => "Salvage",
         BotDifficulty::Standard => "Standard",
         BotDifficulty::Veteran => "Veteran",
         BotDifficulty::Prime => "Prime",
@@ -50,6 +51,7 @@ pub const fn stance_name(stance: BotStance) -> &'static str {
 fn compact_difficulty(name: &'static str) -> &'static str {
     match name {
         "Scrapheap" => "HEAP",
+        "Salvage" => "SALV",
         "Standard" => "STD",
         "Veteran" => "VET",
         "Prime" => "PRIME",

@@ -570,11 +570,11 @@ fn every_doomed_site_is_cancelled_in_one_decision() {
         })
         .collect();
     state.tick(&orders);
-    // Fabricator sites stand up to the Lancers until Scrapheap's next
+    // Fabricator sites stand up to the Lancers until Salvage's next
     // decision.
     advance_to(
         &mut state,
-        crate::decision_interval(BotDifficulty::Scrapheap),
+        crate::decision_interval(BotDifficulty::Salvage),
         &[],
     );
     let sites: Vec<BuildingId> = state
@@ -584,7 +584,7 @@ fn every_doomed_site_is_cancelled_in_one_decision() {
         .map(|building| building.id)
         .collect();
     assert_eq!(sites.len(), 3, "premise");
-    let commands = seat_with(&scenario, 0, rung(BotDifficulty::Scrapheap))
+    let commands = seat_with(&scenario, 0, rung(BotDifficulty::Salvage))
         .act(&state, &mut OwnEvents::default());
     let mut cancelled = cancels(&commands);
     cancelled.sort_unstable();
@@ -1672,12 +1672,7 @@ fn a_seat_saving_for_tech_turns_to_a_free_extractor_frame_at_every_rung() {
     let model = map(&scenario);
     let memory = Memory::default();
     let fabricator = Investment::Tech(BuildingKind::Fabricator);
-    for difficulty in [
-        BotDifficulty::Scrapheap,
-        BotDifficulty::Standard,
-        BotDifficulty::Veteran,
-        BotDifficulty::Prime,
-    ] {
+    for difficulty in BotDifficulty::ALL {
         let candidates = investments::candidates(&Situation {
             economy: crate::economy(difficulty),
             plans_bores: crate::plans_deep_bores(difficulty),

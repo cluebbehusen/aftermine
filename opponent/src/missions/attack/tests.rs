@@ -293,3 +293,33 @@ fn a_wait_never_gives_back_the_margin_it_earned() {
         MARGIN_FLOOR
     );
 }
+
+#[test]
+fn the_lowest_rung_misjudges_wider_than_salvage_and_the_rest_not_at_all() {
+    // Over a long match, Salvage's sense of the enemy strays within its
+    // spread and Scrapheap's past it either way; Standard's never strays.
+    let draws = |difficulty: BotDifficulty| {
+        let profile = ResolvedProfile::resolve(aftermine_sim::scenario::BotConfig::new(
+            difficulty,
+            BotStance::Balanced,
+            7,
+        ));
+        (0..200)
+            .map(|stretch| misjudge(&profile, stretch * MISJUDGE_TICKS))
+            .collect::<Vec<u64>>()
+    };
+    let range = |draws: &[u64]| (*draws.iter().min().unwrap(), *draws.iter().max().unwrap());
+    let (salvage, scrapheap) = (
+        range(&draws(BotDifficulty::Salvage)),
+        range(&draws(BotDifficulty::Scrapheap)),
+    );
+    assert!(
+        scrapheap.0 < salvage.0 && scrapheap.1 > salvage.1,
+        "{salvage:?} {scrapheap:?}"
+    );
+    assert!(
+        draws(BotDifficulty::Standard)
+            .iter()
+            .all(|draw| *draw == 1_000)
+    );
+}

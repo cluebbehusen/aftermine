@@ -890,8 +890,8 @@ fn the_controller_chip_reaches_open_only_while_hosting() {
             Some(BotDifficulty::Veteran),
             Some(BotDifficulty::Prime),
             Some(BotDifficulty::Scrapheap),
+            Some(BotDifficulty::Salvage),
             Some(BotDifficulty::Standard),
-            Some(BotDifficulty::Veteran),
         ],
         "a local match has no open chairs"
     );
@@ -901,16 +901,16 @@ fn the_controller_chip_reaches_open_only_while_hosting() {
     assert_eq!(
         cycle(&mut wizard, &mut draft),
         [
+            Some(BotDifficulty::Standard),
             Some(BotDifficulty::Veteran),
             Some(BotDifficulty::Prime),
             None,
             Some(BotDifficulty::Scrapheap),
-            Some(BotDifficulty::Standard),
         ],
         "the chair's bot comes back first"
     );
     assert_eq!(draft.seats[opponent].stance, stance, "the stance survives");
-    for _ in 0..3 {
+    for _ in 0..5 {
         drive(&mut wizard, &mut draft, Key::Enter);
     }
     assert!(draft.seats[opponent].open);

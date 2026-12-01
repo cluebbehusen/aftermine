@@ -176,27 +176,29 @@ impl Opponent {
     }
 }
 
-/// Ticks between decisions: Scrapheap decides every five seconds, Standard
-/// every 1.8, Veteran every 0.6 and Prime every 0.3. A difficulty limit on
-/// reaction time.
+/// Ticks between decisions: Scrapheap decides every eight seconds, Salvage
+/// every five, Standard every 1.8, Veteran every 0.6 and Prime every 0.3. A
+/// difficulty limit on reaction time.
 pub(crate) fn decision_interval(difficulty: BotDifficulty) -> u64 {
     match difficulty {
-        BotDifficulty::Scrapheap => 100,
+        BotDifficulty::Scrapheap => 160,
+        BotDifficulty::Salvage => 100,
         BotDifficulty::Standard => 36,
         BotDifficulty::Veteran => 12,
         BotDifficulty::Prime => 6,
     }
 }
 
-/// Per mille of its full economy a seat builds: Scrapheap half of it,
-/// Standard seven tenths, Veteran most and Prime all of it. It thins the crew
+/// Per mille of its full economy a seat builds: Scrapheap under a third of
+/// it, Salvage half, Standard seven tenths, Veteran most and Prime all of it. It thins the crew
 /// on every scrap node, refits that share of the Extractors its Foundries
 /// support into Deep Bores, rounded down, and lowers how much each kind of
 /// growth is wanted, never whether it is. A difficulty limit on macro
 /// competence.
 pub(crate) fn economy(difficulty: BotDifficulty) -> u64 {
     match difficulty {
-        BotDifficulty::Scrapheap => 500,
+        BotDifficulty::Scrapheap => 300,
+        BotDifficulty::Salvage => 500,
         BotDifficulty::Standard => 700,
         BotDifficulty::Veteran => 850,
         BotDifficulty::Prime => 1_000,
@@ -205,7 +207,7 @@ pub(crate) fn economy(difficulty: BotDifficulty) -> u64 {
 
 /// Whether a seat saves for a Deep Bore before a Crucible stands, buying the
 /// Crucible and the Fabricator it needs on the way: Veteran and Prime do,
-/// while Standard and Scrapheap refit an Extractor only once a Crucible stands
+/// while the lower rungs refit an Extractor only once a Crucible stands
 /// for something else. A difficulty limit on macro competence.
 pub(crate) fn plans_deep_bores(difficulty: BotDifficulty) -> bool {
     matches!(difficulty, BotDifficulty::Veteran | BotDifficulty::Prime)

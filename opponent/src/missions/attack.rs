@@ -1458,12 +1458,14 @@ impl<'a> Plan<'a> {
                 .filter(|target| !self.held.contains(&target.objective()))
                 .filter(|target| !self.memory.abandoned(target.building, target.anchor, now))
                 .collect();
-            // The lowest rung goes for the head: a Foundry whenever it knows
-            // one, whatever guards it.
-            let head = self.difficulty == BotDifficulty::Scrapheap
-                && open
-                    .iter()
-                    .any(|target| target.building == BuildingKind::Foundry);
+            // The two lowest rungs go for the head: a Foundry whenever they
+            // know one, whatever guards it.
+            let head = matches!(
+                self.difficulty,
+                BotDifficulty::Scrapheap | BotDifficulty::Salvage
+            ) && open
+                .iter()
+                .any(|target| target.building == BuildingKind::Foundry);
             open.into_iter()
                 .filter(|target| !head || target.building == BuildingKind::Foundry)
                 .max_by_key(|target| {
@@ -1507,7 +1509,9 @@ impl<'a> Plan<'a> {
                 let guard = defense(self.observation, self.memory, approach);
                 distant_worth(building, tiles + guard / GUARD_PER_TILE)
             }
-            BotDifficulty::Scrapheap | BotDifficulty::Standard => distant_worth(building, tiles),
+            BotDifficulty::Scrapheap | BotDifficulty::Salvage | BotDifficulty::Standard => {
+                distant_worth(building, tiles)
+            }
         };
         Some(Target {
             owner,
@@ -2454,19 +2458,22 @@ pub(crate) fn minimum(stance: BotStance) -> u64 {
 
 /// Whether the seat attacks with one army of everything it can spare, rather
 /// than several attacks each sized to its own target that meet the enemy one
-/// at a time: a difficulty limit, the lowest rung's readable mistake.
+/// at a time: a difficulty limit, the two lowest rungs' readable mistake.
 pub(crate) fn concentrates(difficulty: BotDifficulty) -> bool {
-    difficulty != BotDifficulty::Scrapheap
+    match difficulty {
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => false,
+        BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => true,
+    }
 }
 
 /// Per mille of the value of its moving members that must stand at a
 /// staging spot before a seat's army goes in while the rest are still on
-/// their way, or `None` for the lowest rung, which walks straight in as a
-/// column: a difficulty limit on how well a seat attacks. Veteran and Prime
+/// their way, or `None` for the two lowest rungs, which walk straight in as
+/// a column: a difficulty limit on how well a seat attacks. Veteran and Prime
 /// wait for more of the army than Standard.
 fn staging(difficulty: BotDifficulty) -> Option<u64> {
     match difficulty {
-        BotDifficulty::Scrapheap => None,
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => None,
         BotDifficulty::Standard => Some(700),
         BotDifficulty::Veteran | BotDifficulty::Prime => Some(850),
     }
@@ -2474,24 +2481,33 @@ fn staging(difficulty: BotDifficulty) -> Option<u64> {
 
 /// Whether a seat whose best target is out of its army's reach goes after
 /// the best one the army can beat instead of holding it at home: a
-/// difficulty limit on target choice. The lowest rung waits until it can
-/// beat the best.
+/// difficulty limit on target choice. The two lowest rungs wait until they
+/// can beat the best.
 fn falls_back(difficulty: BotDifficulty) -> bool {
-    difficulty != BotDifficulty::Scrapheap
+    match difficulty {
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => false,
+        BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => true,
+    }
 }
 
 /// Whether a seat counts the known defenses whose fire reaches its way to a
 /// target, not only those around it: a difficulty limit on estimate
-/// accuracy, which the lowest rung lacks.
+/// accuracy, which the two lowest rungs lack.
 fn surveys(difficulty: BotDifficulty) -> bool {
-    difficulty != BotDifficulty::Scrapheap
+    match difficulty {
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => false,
+        BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => true,
+    }
 }
 
 /// Whether an attack travelling out of contact lends its units to a defense
-/// at home: the lowest rung's readable mistake, a difficulty limit. Higher
-/// rungs keep an army that has set out together.
+/// at home: the two lowest rungs' readable mistake, a difficulty limit.
+/// Higher rungs keep an army that has set out together.
 pub(super) fn lends(difficulty: BotDifficulty) -> bool {
-    difficulty == BotDifficulty::Scrapheap
+    match difficulty {
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => true,
+        BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => false,
+    }
 }
 
 /// Whether units freed while an attack travels or fights join it where it
@@ -2518,12 +2534,20 @@ pub(super) fn outweighed(profile: &ResolvedProfile) -> u64 {
     1_100 - 2 * u64::from(profile.traits.guile.min(100))
 }
 
-/// Stream of the lowest rung's misjudgments of enemy strength.
+/// Stream of the two lowest rungs' misjudgments of enemy strength.
 const MISJUDGE_STREAM: u64 = 0x0B07_1630;
 
-/// Per mille by which the lowest rung's sense of the enemy's strength strays
-/// at most, either way: a difficulty limit on estimate accuracy.
-const MISJUDGE: u32 = 600;
+/// Per mille by which a seat's sense of the enemy's strength strays at
+/// most, either way, or `None` where it is exact: a difficulty limit on
+/// estimate accuracy. Scrapheap strays the widest, so it often throws a
+/// small army at a much stronger one.
+fn misjudged(difficulty: BotDifficulty) -> Option<u32> {
+    match difficulty {
+        BotDifficulty::Scrapheap => Some(850),
+        BotDifficulty::Salvage => Some(600),
+        BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => None,
+    }
+}
 
 /// Ticks one misjudgment of enemy strength lasts: a difficulty limit on
 /// estimate accuracy. A fresh misjudgment every decision would average out
@@ -2532,20 +2556,20 @@ const MISJUDGE: u32 = 600;
 const MISJUDGE_TICKS: u64 = 600;
 
 /// Per mille of the enemy's known strength a seat believes it faces at
-/// `tick`: exact above the lowest rung; for Scrapheap, a deterministic draw
-/// from its personality seed for each stretch of `MISJUDGE_TICKS`, so it
-/// sometimes attacks into a stronger army and sometimes pulls back from a
-/// weaker one.
+/// `tick`: exact above the two lowest rungs; for them, a deterministic draw
+/// from the personality seed for each stretch of `MISJUDGE_TICKS`, within
+/// the rung's [`misjudged`] spread, so it sometimes attacks into a stronger
+/// army and sometimes pulls back from a weaker one.
 fn misjudge(profile: &ResolvedProfile, tick: u64) -> u64 {
-    if profile.difficulty != BotDifficulty::Scrapheap {
+    let Some(spread) = misjudged(profile.difficulty) else {
         return 1_000;
-    }
+    };
     let stretch = tick / MISJUDGE_TICKS;
     let mut rng = Pcg32::new(
         profile.personality_seed.wrapping_add(stretch),
         MISJUDGE_STREAM,
     );
-    u64::from(1_000 - MISJUDGE + rng.next_below(2 * MISJUDGE + 1))
+    u64::from(1_000 - spread + rng.next_below(2 * spread + 1))
 }
 
 impl Missions {
@@ -2565,16 +2589,11 @@ impl Missions {
 /// The largest margin any rung asks: a restored wait's margin above it was
 /// not recorded by this seat.
 pub(super) fn largest_margin() -> u64 {
-    [
-        BotDifficulty::Scrapheap,
-        BotDifficulty::Standard,
-        BotDifficulty::Veteran,
-        BotDifficulty::Prime,
-    ]
-    .map(margin)
-    .into_iter()
-    .max()
-    .unwrap_or(0)
+    BotDifficulty::ALL
+        .map(margin)
+        .into_iter()
+        .max()
+        .unwrap_or(0)
 }
 
 /// Ticks one waiting step lasts: [`WAIT_STEP`], shortened while any one
@@ -2615,10 +2634,11 @@ fn economy_of<'a>(buildings: impl Iterator<Item = &'a BuildingObs>) -> u64 {
 
 /// Per mille of an enemy's known economy lead a seat of `difficulty` reads
 /// into how soon its waiting army's margin falls: a limit on estimate
-/// accuracy. The top rung reads it whole.
+/// accuracy. The top rung reads it whole, and the lowest never notices.
 fn reads_lead(difficulty: BotDifficulty) -> u64 {
     match difficulty {
-        BotDifficulty::Scrapheap => 250,
+        BotDifficulty::Scrapheap => 0,
+        BotDifficulty::Salvage => 250,
         BotDifficulty::Standard | BotDifficulty::Veteran => 500,
         BotDifficulty::Prime => 1_000,
     }
@@ -2626,10 +2646,11 @@ fn reads_lead(difficulty: BotDifficulty) -> u64 {
 
 /// Per mille of the known opposition at a target that a mission must bring:
 /// the top rung commits on a smaller edge, as its estimates and execution
-/// earn.
+/// earn, and the lowest recklessly on barely any. A difficulty limit.
 pub(crate) fn margin(difficulty: BotDifficulty) -> u64 {
     match difficulty {
-        BotDifficulty::Scrapheap => 2_500,
+        BotDifficulty::Scrapheap => 1_100,
+        BotDifficulty::Salvage => 2_500,
         BotDifficulty::Standard | BotDifficulty::Veteran => 2_000,
         BotDifficulty::Prime => 1_500,
     }

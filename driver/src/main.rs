@@ -268,7 +268,7 @@ enum Cmd {
         #[arg(
             long,
             value_delimiter = ',',
-            default_value = "scrapheap,standard,veteran,prime"
+            default_value = "scrapheap,salvage,standard,veteran,prime"
         )]
         difficulties: Vec<aftermine_sim::scenario::BotDifficulty>,
         /// The defender's personality seeds as `from..to`, the last excluded.

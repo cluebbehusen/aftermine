@@ -1684,7 +1684,7 @@ fn a_fight_goes_on_past_its_time_only_while_it_makes_progress() {
         (Some((-1, -1)), false, "more than before, but no new low"),
         (None, false, "the fight's first reading"),
     ] {
-        for difficulty in [BotDifficulty::Scrapheap, BotDifficulty::Standard] {
+        for difficulty in [BotDifficulty::Salvage, BotDifficulty::Standard] {
             let (_, state, mut opponent, members) = fighting(difficulty, tally);
             let (commands, trace) = opponent.act_traced(&state, &mut OwnEvents::default());
             let mission = attack(&trace.unwrap().missions).unwrap();
@@ -2489,4 +2489,31 @@ pub(super) fn wait(since: Option<u64>) -> serde_json::Value {
         serde_json::Value::Null,
         |since| serde_json::json!({"since": since, "margin": 2_500}),
     )
+}
+
+#[test]
+fn the_lowest_rung_attacks_recklessly_more_often_than_salvage() {
+    // Seven West Sentinels and four East ones in sight, out of reach:
+    // Standard waits them out. Salvage, misjudging within its spread,
+    // sometimes goes; Scrapheap, wanting barely an edge and misjudging
+    // wider, goes more often.
+    let east: Vec<(UnitKind, i32, i32)> = (8..12).map(|y| (UnitKind::Sentinel, 15, y)).collect();
+    let scenario = armed(7, &east);
+    let state = scenario.build().unwrap();
+    let launched = |difficulty: BotDifficulty| {
+        (0..20)
+            .filter(|seed| {
+                let config = BotConfig::new(difficulty, BotStance::Balanced, *seed);
+                let (_, trace) =
+                    seat_with(&scenario, 0, config).act_traced(&state, &mut OwnEvents::default());
+                attack(&trace.unwrap().missions).is_some()
+            })
+            .count()
+    };
+    assert_eq!(launched(BotDifficulty::Standard), 0, "premise");
+    let (salvage, scrapheap) = (
+        launched(BotDifficulty::Salvage),
+        launched(BotDifficulty::Scrapheap),
+    );
+    assert!(scrapheap > salvage, "{salvage} {scrapheap}");
 }
