@@ -11,13 +11,18 @@
       "gate": 650
     },
     {
-      "higher": "veteran",
+      "higher": "salvage",
       "lower": "scrapheap",
+      "gate": 800
+    },
+    {
+      "higher": "veteran",
+      "lower": "salvage",
       "gate": 650
     },
     {
       "higher": "prime",
-      "lower": "scrapheap",
+      "lower": "salvage",
       "gate": 800
     }
   ],

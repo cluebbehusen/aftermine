@@ -76,6 +76,7 @@ const LABELS: &[&str] = &[
     "PAUSED []",
     "PLAYER",
     "PRIME",
+    "SALV",
     "SCRAP",
     "SCRAP PER MINUTE",
     "SELECTED STRUCTURES",

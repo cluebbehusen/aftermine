@@ -165,10 +165,10 @@ information, strategies, units, commands, or rules. Its counts come from need: a
 constant may bound computation or model a difficulty, stance or personality
 limit, never what the bot owns or sends.
 
-Every bot seat of a normal match runs `aftermine-opponent`. Scrapheap, Standard,
-Veteran, and Prime alter fair macro competence plus cognitive and execution
-limits: reaction time, attention, the margin an attack must bring, estimate
-accuracy, and how well a seat attacks, focuses fire, and lifts. Turtle,
+Every bot seat of a normal match runs `aftermine-opponent`. Scrapheap, Salvage,
+Standard, Veteran, and Prime alter fair macro competence plus cognitive and
+execution limits: reaction time, attention, the margin an attack must bring,
+estimate accuracy, and how well a seat attacks, focuses fire, and lifts. Turtle,
 Balanced, and Aggressive bound its strategic posture. A deterministic per-seat
 seed varies air, siege, support, fortification, greed, and guile priorities; it
 never changes capabilities or unit strength.

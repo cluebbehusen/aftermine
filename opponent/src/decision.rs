@@ -2205,11 +2205,13 @@ fn depletion(observation: &ObservationData, map: &MapModel) -> u32 {
 const LIFT_PULL: u32 = 600;
 
 /// Unit orders one decision may issue: a difficulty limit on attention. With
-/// each rung's decision interval this is about 100 orders a minute for
-/// Scrapheap, 200 for Standard, 800 for Veteran and 2,000 for Prime.
+/// each rung's decision interval this is about 30 orders a minute for
+/// Scrapheap, 100 for Salvage, 200 for Standard, 800 for Veteran and 2,000
+/// for Prime.
 pub(crate) fn allowance(difficulty: BotDifficulty) -> u32 {
     match difficulty {
-        BotDifficulty::Scrapheap => 8,
+        BotDifficulty::Scrapheap => 4,
+        BotDifficulty::Salvage => 8,
         BotDifficulty::Standard => 6,
         BotDifficulty::Veteran => 8,
         BotDifficulty::Prime => 10,

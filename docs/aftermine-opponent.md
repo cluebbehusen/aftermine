@@ -376,20 +376,21 @@ assembles every unit kind.
   staff the scrap nodes they work with their share of the crews the top rung
   would, taken over the whole seat, refit that share, rounded down, of their
   Extractors into Deep Bores and want each kind of growth less, though never so
-  little that they stop growing. The lowest rung also misjudges the enemy's
-  strength by a deterministic draw from its seed. Every rung counts its own
-  defenders and the attackers by what each kind trades against the other's, as
-  measured in the simulation, and trains what beats a threat at home. Memory
-  fades, and forgets a seen enemy unit, at the same rate on every rung.
-  Difficulty also sets how well a seat carries out its repertoire: lower rungs
-  attack and defend piecemeal, pick targets worse, walk into known defenses as a
-  column or gather short of them only briefly, count only the defenses around a
-  target, let a defense call back an army on its way, let their army string out
-  on the way in, each unit stopping for the first enemy it meets, focus fire on
-  enemy units only, the nearest or by their wounds, send reinforcements, to an
-  attack or to a defense in its fight, straight at the enemy past the army or
-  leave them at home, and lift without a fresh look or without counting bomber
-  cover. Only the top rung focuses the enemy unit or armed structure whose fire
-  its shooters stop soonest, and handles its fighting units one at a time, at
-  the speed it decides. Every rung keeps every strategic capability. Lower rungs
-  make understandable mistakes, and higher rungs beat lower ones.
+  little that they stop growing. The two lowest rungs also misjudge the enemy's
+  strength by a deterministic draw from the seed, the lowest the widest. Every
+  rung counts its own defenders and the attackers by what each kind trades
+  against the other's, as measured in the simulation, and trains what beats a
+  threat at home. Memory fades, and forgets a seen enemy unit, at the same rate
+  on every rung. Difficulty also sets how well a seat carries out its
+  repertoire: lower rungs attack and defend piecemeal, pick targets worse, walk
+  into known defenses as a column or gather short of them only briefly, count
+  only the defenses around a target, let a defense call back an army on its way,
+  let their army string out on the way in, each unit stopping for the first
+  enemy it meets, focus fire on enemy units only, the nearest or by their
+  wounds, send reinforcements, to an attack or to a defense in its fight,
+  straight at the enemy past the army or leave them at home, and lift without a
+  fresh look or without counting bomber cover. Only the top rung focuses the
+  enemy unit or armed structure whose fire its shooters stop soonest, and
+  handles its fighting units one at a time, at the speed it decides. Every rung
+  keeps every strategic capability. Lower rungs make understandable mistakes,
+  and higher rungs beat lower ones.

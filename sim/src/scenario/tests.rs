@@ -132,6 +132,12 @@ fn bot_config_leaves_defaults_off_the_wire_and_refuses_unknown_fields() {
         serde_json::from_str::<BotConfig>("{}").unwrap(),
         BotConfig::new(BotDifficulty::Standard, BotStance::Balanced, 0)
     );
+    assert_eq!(
+        serde_json::from_str::<BotConfig>(r#"{"difficulty":"salvage"}"#)
+            .unwrap()
+            .difficulty,
+        BotDifficulty::Salvage
+    );
     for rejected in [r#"{"controller":"opponent"}"#, r#"{"difficulty":"Prime"}"#] {
         assert!(
             serde_json::from_str::<BotConfig>(rejected).is_err(),

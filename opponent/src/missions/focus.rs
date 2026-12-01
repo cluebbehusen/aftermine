@@ -532,12 +532,12 @@ fn menaces(building: &BuildingObs, members: &[&UnitObs]) -> bool {
 
 /// How wounded `enemy` looks when choosing a focus, lowest first: a
 /// difficulty limit on judging targets. Veteran reads its exact health,
-/// Standard only the quarter of its health bar it shows, and Scrapheap
-/// ignores wounds and takes the enemy nearest the mission's goal. The top
-/// rung weighs threat instead (see [`top`]).
+/// Standard only the quarter of its health bar it shows, and the two lowest
+/// rungs ignore wounds and take the enemy nearest the mission's goal. The
+/// top rung weighs threat instead (see [`top`]).
 fn health(difficulty: BotDifficulty, enemy: &UnitObs) -> u32 {
     match difficulty {
-        BotDifficulty::Scrapheap => 0,
+        BotDifficulty::Scrapheap | BotDifficulty::Salvage => 0,
         BotDifficulty::Standard => (4 * enemy.hp).div_ceil(enemy.kind.stats().max_hp.max(1)),
         BotDifficulty::Veteran | BotDifficulty::Prime => enemy.hp,
     }

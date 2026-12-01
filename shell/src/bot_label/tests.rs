@@ -4,6 +4,7 @@ use super::*;
 fn every_profile_has_consistent_human_readable_labels() {
     let difficulties = [
         (BotDifficulty::Scrapheap, "Scrapheap", "HEAP"),
+        (BotDifficulty::Salvage, "Salvage", "SALV"),
         (BotDifficulty::Standard, "Standard", "STD"),
         (BotDifficulty::Veteran, "Veteran", "VET"),
         (BotDifficulty::Prime, "Prime", "PRIME"),

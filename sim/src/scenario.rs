@@ -221,8 +221,10 @@ impl BotConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum BotDifficulty {
-    /// Slow and distractible, with a thin economy.
+    /// Reckless and scatterbrained, on the thinnest economy.
     Scrapheap,
+    /// Slow and distractible, with a thin economy.
+    Salvage,
     /// The default opponent.
     #[default]
     Standard,
@@ -234,12 +236,19 @@ pub enum BotDifficulty {
 
 impl BotDifficulty {
     /// Every difficulty in player-facing order.
-    pub const ALL: [Self; 4] = [Self::Scrapheap, Self::Standard, Self::Veteran, Self::Prime];
+    pub const ALL: [Self; 5] = [
+        Self::Scrapheap,
+        Self::Salvage,
+        Self::Standard,
+        Self::Veteran,
+        Self::Prime,
+    ];
 
     /// Stable lowercase name used by CLIs and diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Scrapheap => "scrapheap",
+            Self::Salvage => "salvage",
             Self::Standard => "standard",
             Self::Veteran => "veteran",
             Self::Prime => "prime",
@@ -266,7 +275,7 @@ impl std::str::FromStr for BotDifficulty {
 
 /// An invalid player-facing difficulty name.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown bot difficulty `{0}`; expected scrapheap, standard, veteran, or prime")]
+#[error("unknown bot difficulty `{0}`; expected scrapheap, salvage, standard, veteran, or prime")]
 pub struct ParseBotDifficultyError(String);
 
 /// Player-selected strategic posture.

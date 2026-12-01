@@ -21,7 +21,7 @@ To play on an iPad or Apple TV, or on a Mac with saves in iCloud Drive, see
 [the iPad, Apple TV and Mac apps](shell/README.md#ipad-apple-tv-and-mac-apps).
 
 The main menu has the tutorial, match setup, LAN play, saved games and replays,
-the unit roster, settings and controls. Bots come in four difficulties and three
+the unit roster, settings and controls. Bots come in five difficulties and three
 stances (Turtle, Balanced and Aggressive), and each one has a seeded
 personality. They play by the same rules as you, with no extra income, vision or
 units. The [opponent specification](docs/aftermine-opponent.md) describes how

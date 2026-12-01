@@ -96,7 +96,14 @@ fn replacing_picks_a_difficulty_then_a_stance() {
     assert_eq!(host.view().title, "REPLACE ALEX");
     assert_eq!(
         host.view().items,
-        ["Scrapheap", "Standard", "Veteran", "Prime", "Cancel"]
+        [
+            "Scrapheap",
+            "Salvage",
+            "Standard",
+            "Veteran",
+            "Prime",
+            "Cancel"
+        ]
     );
     let default = BotDifficulty::ALL
         .iter()

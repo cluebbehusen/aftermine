@@ -1274,7 +1274,9 @@ impl<'a> Lifting<'a> {
     fn cover(&self, cover: Force) -> Force {
         match self.profile.difficulty {
             BotDifficulty::Veteran | BotDifficulty::Prime => cover,
-            BotDifficulty::Scrapheap | BotDifficulty::Standard => Vec::new(),
+            BotDifficulty::Scrapheap | BotDifficulty::Salvage | BotDifficulty::Standard => {
+                Vec::new()
+            }
         }
     }
 
@@ -1282,9 +1284,11 @@ impl<'a> Lifting<'a> {
     /// sight recently enough to know the army a landing would meet. An
     /// island no point lies on cannot be looked at, so it counts as known.
     fn looked(&self, target: Objective) -> bool {
-        // The lowest rung lifts without looking first: a difficulty limit.
-        if self.profile.difficulty == BotDifficulty::Scrapheap {
-            return true;
+        // The two lowest rungs lift without looking first: a difficulty
+        // limit.
+        match self.profile.difficulty {
+            BotDifficulty::Scrapheap | BotDifficulty::Salvage => return true,
+            BotDifficulty::Standard | BotDifficulty::Veteran | BotDifficulty::Prime => {}
         }
         let island = self.map.component(target.anchor);
         super::points(self.map, self.observation.me)

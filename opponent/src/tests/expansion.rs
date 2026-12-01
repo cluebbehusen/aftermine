@@ -696,7 +696,11 @@ fn a_lower_rung_wants_the_same_growth_in_the_same_order_but_less() {
     let investments =
         |growth: &[(Investment, u32)]| growth.iter().map(|(each, _)| *each).collect::<Vec<_>>();
     assert!(
-        rungs[3].iter().all(|(_, score)| *score > ADOPT),
+        rungs
+            .last()
+            .unwrap()
+            .iter()
+            .all(|(_, score)| *score > ADOPT),
         "premise: every rung would adopt each: {rungs:?}"
     );
     for pair in rungs.windows(2) {
