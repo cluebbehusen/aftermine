@@ -226,7 +226,10 @@ fn grouped_training_skips_full_and_upgrading_producers_before_ranking() {
     );
     // No producing kind has an upgrade rung, so only a forged snapshot
     // holds a producer mid-upgrade.
-    selected.buildings[0].phase = aftermine_sim::BuildingPhase::Upgrading { progress: 0 };
+    selected.buildings[0].phase = aftermine_sim::BuildingPhase::Upgrading {
+        progress: 0,
+        prior_hp: 1,
+    };
     let batch = Production::from_selected(selected)
         .batch(slot(UnitKind::Harvester))
         .unwrap();

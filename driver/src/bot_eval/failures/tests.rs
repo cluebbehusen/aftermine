@@ -209,7 +209,8 @@ fn provisional_and_upgrading_works_are_not_abandoned_sites() {
         ),
         |value| {
             let turret = building_index(value, "turret");
-            value["buildings"][turret]["phase"] = serde_json::json!({"phase": "upgrading"});
+            value["buildings"][turret]["phase"] =
+                serde_json::json!({"phase": "upgrading", "prior_hp": 1});
             value["buildings"][turret]["tier"] = 1.into();
         },
     );

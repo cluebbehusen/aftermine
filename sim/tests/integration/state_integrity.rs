@@ -1590,13 +1590,22 @@ fn every_checklist_row_refuses_its_forgery() {
             "an automatic upgrade past its tier timer",
             |d| {
                 d["buildings"][3]["tier"] = json!(1);
-                d["buildings"][3]["phase"] = json!({"phase": "upgrading", "progress": 301});
+                d["buildings"][3]["phase"] =
+                    json!({"phase": "upgrading", "progress": 301, "prior_hp": 300});
             },
             "building b3 carries a progress meter past its ceiling",
         ),
         (
+            "an upgrade whose cancel would restore more than the old rung holds",
+            |d| {
+                d["buildings"][3]["tier"] = json!(1);
+                d["buildings"][3]["phase"] = json!({"phase": "upgrading", "prior_hp": 999_999});
+            },
+            "building b3 carries hit points its kind cannot hold",
+        ),
+        (
             "an upgrade that climbs to the base rung",
-            |d| d["buildings"][3]["phase"] = json!({"phase": "upgrading"}),
+            |d| d["buildings"][3]["phase"] = json!({"phase": "upgrading", "prior_hp": 300}),
             "building b3 is in a phase its tier cannot hold",
         ),
         (

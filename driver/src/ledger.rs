@@ -806,6 +806,7 @@ impl ImpactLedger {
                 | Event::BuildingSalvaged { player, refund, .. } => {
                     self.refunds[usize::from(player.0)] += u64::from(*refund);
                 }
+                event @ Event::UpgradeCancelled { .. } => self.cancelled_upgrade(event),
                 Event::ScrapDeposited {
                     unit,
                     foundry,
@@ -1103,6 +1104,26 @@ impl ImpactLedger {
     fn gone(&mut self, key: Key, now: u64) {
         if let Some(record) = self.records.get_mut(&key) {
             record.gone = Some(now);
+        }
+    }
+
+    /// A cancelled upgrade refunds its price and leaves the building on the
+    /// rung it had reached before.
+    fn cancelled_upgrade(&mut self, event: &Event) {
+        let Event::UpgradeCancelled {
+            building,
+            player,
+            tier,
+            refund,
+            ..
+        } = *event
+        else {
+            return;
+        };
+        self.refunds[usize::from(player.0)] += u64::from(refund);
+        if let Some(record) = self.records.get_mut(&Key::Building(building)) {
+            record.paid = record.paid.saturating_sub(u64::from(refund));
+            record.top_tier = tier;
         }
     }
 

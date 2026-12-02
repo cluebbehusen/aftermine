@@ -937,6 +937,9 @@ fn a_maw_cuts_a_building_square_to_a_side_from_any_side() {
                     b["tier"] = serde_json::json!(tier);
                     if let Some(progress) = progress {
                         b["phase"] = serde_json::json!({"phase": phase, "progress": progress});
+                        if tier > 0 {
+                            b["phase"]["prior_hp"] = serde_json::json!(1);
+                        }
                     }
                 };
                 for (dx, dy) in [
@@ -1371,7 +1374,8 @@ fn forge_upgrade(state: &State, anchor: TilePos, progress: u32) -> State {
     for b in doc["buildings"].as_array_mut().unwrap() {
         if b["anchor"] == serde_json::json!(anchor) {
             b["tier"] = serde_json::json!(1);
-            b["phase"] = serde_json::json!({"phase": "upgrading", "progress": progress});
+            b["phase"] =
+                serde_json::json!({"phase": "upgrading", "progress": progress, "prior_hp": 1});
         }
     }
     serde_json::from_value(doc).unwrap()

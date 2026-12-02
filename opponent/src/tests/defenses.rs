@@ -2157,7 +2157,8 @@ fn a_deep_bore_refit_beside_the_foundry_holds_back_no_emergency() {
     for entry in value["buildings"].as_array_mut().unwrap() {
         if entry["kind"] == "extractor" {
             entry["tier"] = 1.into();
-            entry["phase"] = serde_json::json!({ "phase": "upgrading", "progress": 1 });
+            entry["phase"] =
+                serde_json::json!({ "phase": "upgrading", "progress": 1, "prior_hp": 1 });
         }
     }
     let state: State = serde_json::from_value(value).unwrap();

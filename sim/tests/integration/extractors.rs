@@ -1115,6 +1115,38 @@ fn every_seat_knows_a_deep_bore_from_the_moment_its_refit_starts() {
 }
 
 #[test]
+fn a_cancelled_refit_is_no_longer_public_and_mines_again() {
+    let mut state = public_arena().build().unwrap();
+    let extractor = extractor_id(&state);
+    let public = |state: &State| {
+        aftermine_sim::observation::ObservationData::fog_honest(state, PlayerId(1))
+            .public_buildings
+            .len()
+    };
+    state.tick(&[cmd(
+        0,
+        Command::UpgradeBuilding {
+            building: extractor,
+        },
+    )]);
+    assert_eq!(public(&state), 1, "premise: the refit is public");
+    assert_eq!(state.extractor_income(extractor), None, "premise: offline");
+
+    state.tick(&[cmd(
+        0,
+        Command::Cancel {
+            building: extractor,
+        },
+    )]);
+    assert_eq!(public(&state), 0, "an Extractor is not public");
+    assert!(
+        state.extractor_income(extractor).is_some(),
+        "the Extractor mines again at once"
+    );
+    state.validate_invariants().unwrap();
+}
+
+#[test]
 fn a_fallen_deep_bore_is_forgotten_everywhere_but_an_extractor_ghost_stays() {
     for tier in [0u8, 1] {
         let built = public_arena().build().unwrap();

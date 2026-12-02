@@ -162,7 +162,7 @@ fn forge_buildings(
         building["phase"] = if *built {
             serde_json::json!({"phase": "built"})
         } else if *tier > 0 {
-            serde_json::json!({"phase": "upgrading", "progress": 1})
+            serde_json::json!({"phase": "upgrading", "progress": 1, "prior_hp": 1})
         } else {
             serde_json::json!({"phase": "site", "progress": 1})
         };

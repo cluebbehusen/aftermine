@@ -995,6 +995,7 @@ fn found_site(
 }
 
 /// Refund an unstarted site in full; after work starts, scale by current hp.
+/// An upgrade steps back to the rung it left for its full price.
 fn apply_cancel(
     state: &mut State,
     player: PlayerId,
@@ -1003,19 +1004,26 @@ fn apply_cancel(
 ) -> Result<(), RejectReason> {
     let refund = {
         let b = state
-            .building(building)
+            .building_mut(building)
+            .filter(|b| b.player == player)
             .ok_or(RejectReason::NotYourBuilding)?;
-        if b.player != player {
-            return Err(RejectReason::NotYourBuilding);
-        }
         if b.built() {
             return Err(RejectReason::BadSite);
         }
-        // An upgrading works (tier already lifted, offline) is committed:
-        // cancelling would demolish a standing machine for its site
-        // refund. Only fresh tier-zero sites can be scrapped.
-        if b.upgrading() {
-            return Err(RejectReason::InvalidTarget);
+        // An upgrading building already stood complete on the rung below,
+        // so it steps back to it rather than leaving the world.
+        if let Some(refund) = b.cancel_upgrade() {
+            let (kind, tier) = (b.kind, b.tier);
+            let bank = &mut state.player_mut(player).scrap;
+            *bank = bank.saturating_add(refund);
+            events.push(Event::UpgradeCancelled {
+                building,
+                player,
+                kind,
+                tier,
+                refund,
+            });
+            return Ok(());
         }
         let stats = b.stats();
         let cost = stats.construction.cost;
@@ -1691,15 +1699,7 @@ fn apply_upgrade(
     }
     state.players[player.0 as usize].scrap -= upgrade.cost;
     let b = state.building_mut(building).expect("validated above");
-    let old_max = b.stats().max_hp;
     b.begin_upgrade();
-    // The commitment re-founds the machine as a fresh site of the new
-    // tier: hp restarts at the new tier's construction floor, scaled by
-    // the previous tier's condition, so an undamaged input completes at
-    // the new maximum and battle damage carries through the rebuild.
-    // Retaining the previous hp would double-count it against the new ramp.
-    let start_hp = b.stats().max_hp / 5;
-    b.hp = (b.hp.saturating_mul(start_hp) / old_max.max(1)).max(1);
     // The offline site neither fires nor cools, so combat state resets: a
     // stale cooldown can exceed the new tier's ceiling, and a focus on an
     // unbuilt building fails validation.

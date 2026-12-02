@@ -132,7 +132,10 @@ fn a_site_or_upgrade_passes_its_stages_at_equal_shares_of_its_rung_labor() {
     building.phase = BuildingPhase::Provisional;
     assert_eq!(building.construction_stage(), Some(0));
     let site: fn(u32) -> BuildingPhase = |progress| BuildingPhase::Site { progress };
-    let upgrade: fn(u32) -> BuildingPhase = |progress| BuildingPhase::Upgrading { progress };
+    let upgrade: fn(u32) -> BuildingPhase = |progress| BuildingPhase::Upgrading {
+        progress,
+        prior_hp: 1,
+    };
     for (tier, phase) in [(0, site), (1, upgrade)] {
         building.tier = tier;
         let total = building.stats().construction.build_ticks;
@@ -369,7 +372,10 @@ fn charge_detection_field() -> State {
     for id in [deep, deep_far, upgrading] {
         state.building_mut(id).unwrap().tier = 1;
     }
-    state.building_mut(upgrading).unwrap().phase = BuildingPhase::Upgrading { progress: 3 };
+    state.building_mut(upgrading).unwrap().phase = BuildingPhase::Upgrading {
+        progress: 3,
+        prior_hp: 1,
+    };
     state.building_mut(ruin).unwrap().hp = 0;
     for (n, y) in (2..64).step_by(5).enumerate() {
         for (m, x) in (3..64).step_by(7).enumerate() {

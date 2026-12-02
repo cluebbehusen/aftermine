@@ -222,6 +222,43 @@ fn pending_upgrades_and_cancellations_leave_only_live_defense_recipients() {
 }
 
 #[test]
+fn a_group_cancels_only_its_upgrades_for_their_full_price() {
+    let mut game = fixture(BuildingKind::Turret, &[0, 0, 1], 1000);
+    let ids = game.presentation.selection.buildings().to_vec();
+    game.issue(Command::UpgradeBuilding { building: ids[0] });
+    game.issue(Command::UpgradeBuilding { building: ids[2] });
+    assert_accepted(&mut game);
+    let bank = game.state.player(game.presentation.human).scrap;
+
+    let selected = SelectedBuildings::inspect(&game.view());
+    let card = selected
+        .cards(&BindingMap::classic())
+        .into_iter()
+        .find(|card| card.action == CardAction::CancelUpgrades)
+        .expect("a group with upgrades under way offers their cancel");
+    assert_eq!(card.title, "Cancel 2 upgrades");
+    assert!(card.hotkey.is_empty(), "X clears the built Turret's target");
+    assert_eq!(
+        card.desc,
+        ["Put them back to work right away and get all 450 scrap back."]
+    );
+
+    cancel_upgrades(&mut game);
+    cancel_upgrades(&mut game);
+    assert_eq!(game.pending.len(), 2, "a staged cancel is not repeated");
+    assert_accepted(&mut game);
+    let tiers: Vec<_> = ids
+        .iter()
+        .map(|&id| {
+            let b = game.state.building(id).unwrap();
+            (b.built(), b.tier)
+        })
+        .collect();
+    assert_eq!(tiers, [(true, 0), (true, 0), (true, 1)]);
+    assert_eq!(game.state.player(game.presentation.human).scrap, bank + 450);
+}
+
+#[test]
 fn group_site_cancellation_skips_completed_and_committed_upgrades() {
     let mut game = fixture(BuildingKind::Turret, &[0, 0, 0], 1000);
     let ids = game.presentation.selection.buildings().to_vec();

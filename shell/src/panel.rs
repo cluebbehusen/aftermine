@@ -139,6 +139,8 @@ pub enum CardAction {
     Upgrade,
     /// Abandon eligible selected fresh construction sites.
     ScrapSites,
+    /// Call off the selected upgrades, each for its full price.
+    CancelUpgrades,
     /// Set the selected transports' cargo down around where each hovers,
     /// or, queued, where each route ends.
     Unload,

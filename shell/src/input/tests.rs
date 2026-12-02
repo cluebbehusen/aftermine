@@ -7503,7 +7503,7 @@ fn the_upgrade_card_stages_only_the_building() {
 }
 
 #[test]
-fn an_automatic_upgrade_is_not_a_worker_target_or_a_scrappable_site() {
+fn an_automatic_upgrade_is_not_a_worker_target_and_x_cancels_it() {
     let mut scenario = aftermine_sim::Scenario::skirmish();
     scenario.players[0].scrap = 500;
     scenario.buildings.extend([
@@ -7560,17 +7560,20 @@ fn an_automatic_upgrade_is_not_a_worker_target_or_a_scrappable_site() {
     game.presentation.selection.clear();
     game.presentation.selection.set_buildings(vec![turret]);
     super::dispatch::dispatch_action(&mut game, &mut input, &classic(), Action::StopOrScrap);
-    assert!(
-        game.pending.is_empty(),
-        "the scrap hotkey must not stage Cancel"
-    );
-    assert_eq!(game.presentation.selection.buildings(), vec![turret]);
-    assert!(
-        game.presentation
-            .toasts
+    assert_eq!(
+        game.pending
             .iter()
-            .any(|toast| toast.text == "Upgrades cannot be cancelled")
+            .map(|pc| &pc.command)
+            .collect::<Vec<_>>(),
+        [&aftermine_sim::Command::Cancel { building: turret }],
+        "X calls the upgrade off"
     );
+    assert_eq!(
+        game.presentation.selection.buildings(),
+        vec![turret],
+        "the structure stays, so it stays selected"
+    );
+    assert!(game.presentation.toasts.is_empty());
 }
 
 #[test]
