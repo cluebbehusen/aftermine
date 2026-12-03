@@ -1581,6 +1581,13 @@ impl Building {
             .max(1);
         self.tier -= 1;
         self.phase = BuildingPhase::Built { training: 0 };
+        // A cancel hands the gun back empty: handing it back ready would
+        // let an upgrade and its cancel skip a reload.
+        self.cooldown = self
+            .stats()
+            .weapons
+            .first()
+            .map_or(0, |weapon| weapon.cooldown_ticks);
         Some(stats.construction.cost)
     }
 

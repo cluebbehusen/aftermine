@@ -1012,15 +1012,23 @@ fn apply_cancel(
         }
         // An upgrading building already stood complete on the rung below,
         // so it steps back to it rather than leaving the world.
+        let was_public = b.is_public();
         if let Some(refund) = b.cancel_upgrade() {
-            let (kind, tier) = (b.kind, b.tier);
+            let (kind, tier, hp, anchor) = (b.kind, b.tier, b.hp, b.anchor);
+            let public = b.is_public();
             let bank = &mut state.player_mut(player).scrap;
             *bank = bank.saturating_add(refund);
+            // Every seat knew the public rung without sight, so every seat
+            // learns of its going the same way, as if it had fallen.
+            if was_public && !public {
+                crate::vision::forget_public_building(state, player, kind, anchor);
+            }
             events.push(Event::UpgradeCancelled {
                 building,
                 player,
                 kind,
                 tier,
+                hp,
                 refund,
             });
             return Ok(());

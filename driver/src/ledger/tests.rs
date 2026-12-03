@@ -1218,6 +1218,194 @@ fn a_deep_bore_refit_starting_on_its_payout_tick_earns_nothing_that_tick() {
     assert!(built(&ledgers, 0, "deep bore").passive > 0);
 }
 
+/// Plays `state` for `ticks` with `orders` keyed by tick and checks the
+/// ledger balances the bank: everything paid in and refunded is spent or
+/// still held.
+fn balanced(
+    mut state: State,
+    ticks: u64,
+    orders: &BTreeMap<u64, Vec<PlayerCommand>>,
+) -> (State, BTreeMap<Key, Record>) {
+    let before = state.players()[0].scrap;
+    let mut ledger = ImpactLedger::new(&state);
+    for tick in 0..ticks {
+        let report = state.tick(orders.get(&tick).map_or(&[][..], Vec::as_slice));
+        ledger.observe(&state, &report);
+    }
+    let records = ledger.records.clone();
+    let ledgers = ledger.finish(&state);
+    let passive: u64 = ledgers[0]
+        .buildings
+        .values()
+        .map(|totals| totals.passive)
+        .sum();
+    let spent: u64 = ledgers[0].spend.values().flatten().sum();
+    assert_eq!(
+        passive + ledgers[0].refunds + u64::from(before),
+        u64::from(state.players()[0].scrap) + spent,
+        "{orders:?}"
+    );
+    (state, records)
+}
+
+#[test]
+fn a_cancelled_upgrade_nets_out_of_the_ledger_however_it_falls() {
+    let scenario = field(
+        1_000,
+        &[(0, UnitKind::Harvester, 6, 8)],
+        &[
+            (0, BuildingKind::Fabricator, 8, 4),
+            (0, BuildingKind::Reclaimer, 12, 4),
+        ],
+    );
+    let state = scenario.build().unwrap();
+    let reclaimer = building(&state, 0, BuildingKind::Reclaimer);
+    let (up, off) = (
+        order(
+            0,
+            Command::UpgradeBuilding {
+                building: reclaimer,
+            },
+        ),
+        order(
+            0,
+            Command::Cancel {
+                building: reclaimer,
+            },
+        ),
+    );
+    let payday = 2 * RECLAIMER_PERIOD;
+    // Bought and called off between snapshots; called off on a payday
+    // after a snapshot saw it bought; and called off, bought again and
+    // called off once more.
+    let schedules = [
+        vec![(payday, vec![up.clone(), off.clone()])],
+        vec![(payday - 5, vec![up.clone()]), (payday, vec![off.clone()])],
+        vec![
+            (payday - 5, vec![up.clone()]),
+            (payday, vec![off.clone(), up.clone()]),
+            (payday + RECLAIMER_PERIOD, vec![off.clone()]),
+        ],
+    ];
+    for schedule in schedules {
+        let orders: BTreeMap<u64, Vec<PlayerCommand>> = schedule.into_iter().collect();
+        let (state, records) = balanced(state.clone(), 300, &orders);
+        let works = state.building(reclaimer).unwrap();
+        assert!(works.built() && works.tier == 0, "premise: {orders:?}");
+        assert_eq!(
+            records[&Key::Building(reclaimer)].paid,
+            u64::from(BuildingKind::Reclaimer.invested_cost(0)),
+            "{orders:?}"
+        );
+    }
+}
+
+#[test]
+fn a_deep_bore_refit_cancelled_on_its_payout_tick_is_paid_that_tick() {
+    let mut scenario = field(
+        1_000,
+        &[(0, UnitKind::Harvester, 6, 8)],
+        &[
+            (0, BuildingKind::Extractor, 6, 4),
+            (0, BuildingKind::Crucible, 10, 4),
+        ],
+    );
+    let mut row: Vec<char> = scenario.map[4].chars().collect();
+    row[6] = 'E';
+    scenario.map[4] = row.into_iter().collect();
+    let state = scenario.build().unwrap();
+    let extractor = building(&state, 0, BuildingKind::Extractor);
+    let (_, period) = state.extractor_income(extractor).unwrap().yield_cadence();
+    let payday = 3 * period - 1;
+    let orders = BTreeMap::from([
+        (
+            payday - 10,
+            vec![order(
+                0,
+                Command::UpgradeBuilding {
+                    building: extractor,
+                },
+            )],
+        ),
+        (
+            payday,
+            vec![order(
+                0,
+                Command::Cancel {
+                    building: extractor,
+                },
+            )],
+        ),
+    ]);
+    let (state, _) = balanced(state, 600, &orders);
+    assert!(
+        state.extractor_income(extractor).is_some(),
+        "premise: the Extractor mines again"
+    );
+}
+
+#[test]
+fn a_hit_landing_as_an_upgrade_is_cancelled_is_damage_to_the_old_rung() {
+    let scenario = field(
+        1_000,
+        &[(1, UnitKind::Sentinel, 15, 4)],
+        &[
+            (0, BuildingKind::Fabricator, 6, 4),
+            (0, BuildingKind::Turret, 12, 4),
+        ],
+    );
+    let mut state = scenario.build().unwrap();
+    let turret = building(&state, 0, BuildingKind::Turret);
+    let sentinel = unit_at(&state, 15, 4);
+    let mut ledger = ImpactLedger::new(&state);
+    let report = state.tick(&[
+        order(0, Command::UpgradeBuilding { building: turret }),
+        order(
+            1,
+            Command::Attack {
+                units: vec![sentinel],
+                target: AttackTarget::Building(turret),
+                queue: false,
+            },
+        ),
+    ]);
+    ledger.observe(&state, &report);
+    let hit = |report: &aftermine_sim::TickReport| {
+        report.events.iter().any(|event| {
+            matches!(event, Event::AttackHit { target: Some(Target::Building(id)), .. } if *id == turret)
+        })
+    };
+    // A dry run finds the next tick a round lands; the cancel goes there.
+    let mut dry = state.clone();
+    let landing = (0..200)
+        .position(|_| hit(&dry.tick(&[])))
+        .expect("premise: the Sentinel hits the Turret");
+    for _ in 0..landing {
+        let report = state.tick(&[]);
+        ledger.observe(&state, &report);
+    }
+    let taken = ledger.records[&Key::Building(turret)].taken;
+    let report = state.tick(&[order(0, Command::Cancel { building: turret })]);
+    ledger.observe(&state, &report);
+    assert!(hit(&report), "premise: the round lands on the cancel tick");
+    let restored = report
+        .events
+        .iter()
+        .find_map(|event| match event {
+            Event::UpgradeCancelled { hp, .. } => Some(*hp),
+            _ => None,
+        })
+        .expect("premise: the upgrade was cancelled");
+    let works = state.building(turret).unwrap();
+    let lost = u64::from(restored - works.hp);
+    assert!(lost > 0, "premise: the round did damage");
+    assert_eq!(
+        ledger.records[&Key::Building(turret)].taken - taken,
+        lost * u64::from(BuildingKind::Turret.invested_cost(0)) * MILLI
+            / u64::from(works.stats().max_hp)
+    );
+}
+
 #[test]
 fn a_shell_shot_down_is_counted_for_its_defender_and_deals_nothing() {
     let scenario = field(

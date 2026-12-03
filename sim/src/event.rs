@@ -324,6 +324,8 @@ pub enum Event {
         kind: crate::stats::BuildingKind,
         /// The rung it stands on again.
         tier: u8,
+        /// Its health on that rung as the cancel left it.
+        hp: u32,
         /// Scrap returned: the upgrade's full price.
         refund: u32,
     },

@@ -112,6 +112,26 @@ impl Body {
         let at = |progress: u32| ramp * progress.min(self.build_ticks) / self.build_ticks;
         Some(at(post.progress).saturating_sub(at(self.progress)))
     }
+
+    /// This building as a cancelled upgrade left it: complete again on
+    /// `tier` at `hp`, its salvage ledger cleared when the upgrade began.
+    fn restored(&self, tier: u8, hp: u32) -> Self {
+        let Some((kind, _, _)) = self.building else {
+            return *self;
+        };
+        let stats = kind.tier_stats(tier);
+        Self {
+            hp,
+            max_hp: stats.max_hp,
+            value: u64::from(kind.invested_cost(tier)),
+            vision: stats.vision,
+            building: Some((kind, tier, true)),
+            progress: 0,
+            build_ticks: stats.construction.build_ticks,
+            salvage: 0,
+            ..*self
+        }
+    }
 }
 
 /// Who dealt a loss, as they were when they fired: a shell can land after
@@ -305,6 +325,11 @@ struct Sources {
     died: BTreeMap<Key, TilePos>,
     /// Each unit retired this tick, with its hp as it came apart.
     retired: BTreeMap<Key, u32>,
+    /// Each building whose upgrade was cancelled this tick, with the rung
+    /// and hp the last cancel left it on. Commands run before the rest of
+    /// the tick, so this, not the last snapshot, is what the tick's income,
+    /// damage and later upgrades start from.
+    restored: BTreeMap<Key, (u8, u32)>,
 }
 
 /// The ledger.
@@ -630,9 +655,9 @@ impl ImpactLedger {
         let after = snapshot(state);
         let sources = self.events(report);
         let stripped = self.load(state);
-        self.spending(&after, now);
+        self.spending(&after, &sources, now);
         self.damage(&after, &sources, now);
-        self.passive(state, now, &stripped);
+        self.passive(state, now, &stripped, &sources);
         if (now + 1 - self.start).is_multiple_of(WORTH_PERIOD) {
             for (seat, samples) in self.worth.iter_mut().enumerate() {
                 samples.push(worth(state, &after, seat));
@@ -806,7 +831,9 @@ impl ImpactLedger {
                 | Event::BuildingSalvaged { player, refund, .. } => {
                     self.refunds[usize::from(player.0)] += u64::from(*refund);
                 }
-                event @ Event::UpgradeCancelled { .. } => self.cancelled_upgrade(event),
+                event @ Event::UpgradeCancelled { .. } => {
+                    self.cancelled_upgrade(event, &mut sources, now);
+                }
                 Event::ScrapDeposited {
                     unit,
                     foundry,
@@ -1109,22 +1136,54 @@ impl ImpactLedger {
 
     /// A cancelled upgrade refunds its price and leaves the building on the
     /// rung it had reached before.
-    fn cancelled_upgrade(&mut self, event: &Event) {
+    fn cancelled_upgrade(&mut self, event: &Event, sources: &mut Sources, now: u64) {
         let Event::UpgradeCancelled {
             building,
             player,
+            kind,
             tier,
+            hp,
             refund,
-            ..
         } = *event
         else {
             return;
         };
-        self.refunds[usize::from(player.0)] += u64::from(refund);
-        if let Some(record) = self.records.get_mut(&Key::Building(building)) {
-            record.paid = record.paid.saturating_sub(u64::from(refund));
+        let key = Key::Building(building);
+        let refund = u64::from(refund);
+        // Spending reads upgrades off snapshots, so one bought since the
+        // last snapshot has not been charged yet: charge it here, so the
+        // refund returns what was paid.
+        let reached = match sources.restored.get(&key) {
+            Some(&(rung, _)) => Some(rung),
+            None => self.body(key).and_then(Body::tier),
+        };
+        if reached.is_none_or(|reached| reached <= tier) {
+            self.spent(
+                player.0,
+                format!("upgrade:{}", kind.tier_name(tier + 1)),
+                now,
+                refund,
+            );
+            if let Some(record) = self.records.get_mut(&key) {
+                record.paid += refund;
+            }
+        }
+        self.refunds[usize::from(player.0)] += refund;
+        if let Some(record) = self.records.get_mut(&key) {
+            record.paid = record.paid.saturating_sub(refund);
             record.top_tier = tier;
         }
+        sources.restored.insert(key, (tier, hp));
+    }
+
+    /// `key` as the tick's commands left it: the last snapshot, or the rung
+    /// a cancel this tick stepped it back to.
+    fn baseline(&self, key: Key, sources: &Sources) -> Option<Body> {
+        let body = self.body(key).copied()?;
+        Some(match sources.restored.get(&key) {
+            Some(&(tier, hp)) => body.restored(tier, hp),
+            None => body,
+        })
     }
 
     fn spent(&mut self, seat: u8, what: String, now: u64, scrap: u64) {
@@ -1133,9 +1192,9 @@ impl ImpactLedger {
 
     /// Buildings placed and upgraded this tick, and bodies that appeared
     /// without being trained.
-    fn spending(&mut self, after: &[Body], now: u64) {
+    fn spending(&mut self, after: &[Body], sources: &Sources, now: u64) {
         for body in after {
-            let before = self.body(body.key).copied();
+            let before = self.baseline(body.key, sources);
             match (before, body.building) {
                 (None, _) if body.host.is_some() => {}
                 (None, _) if !self.records.contains_key(&body.key) => {
@@ -1185,6 +1244,16 @@ impl ImpactLedger {
             while cursor < after.len() && after[cursor].key < pre.key {
                 cursor += 1;
             }
+            // A cancel stepped the building back during the commands, so
+            // what it lost afterwards is measured from where it landed.
+            let restored;
+            let pre = match sources.restored.get(&pre.key) {
+                Some(&(tier, hp)) => {
+                    restored = pre.restored(tier, hp);
+                    &restored
+                }
+                None => pre,
+            };
             // A charge spending itself in its own blast is no one's damage.
             if sources.detonated.contains(&pre.key) {
                 continue;
@@ -1374,10 +1443,21 @@ impl ImpactLedger {
     /// buildings stood when the tick began, before any combat in it, and
     /// Crucibles with wreck still in reach once workers had stripped
     /// `stripped` from it.
-    fn passive(&mut self, state: &State, now: u64, stripped: &BTreeMap<TilePos, u32>) {
+    fn passive(
+        &mut self,
+        state: &State,
+        now: u64,
+        stripped: &BTreeMap<TilePos, u32>,
+        sources: &Sources,
+    ) {
         let completed = now + 1;
         let mut credits: Vec<(Key, u64)> = Vec::new();
         for body in &self.bodies {
+            // A cancel puts the building back in service before the income.
+            let body = &match sources.restored.get(&body.key) {
+                Some(&(tier, hp)) => body.restored(tier, hp),
+                None => *body,
+            };
             let Some((kind, tier, true)) = body.building else {
                 continue;
             };
@@ -1407,11 +1487,25 @@ impl ImpactLedger {
                 credits.push((body.key, 1));
             }
         }
+        // An Extractor a cancel put back in service was offline as the
+        // tick began, so it has no payout yet.
+        let reopened: Vec<Payout> = if sources.restored.is_empty() {
+            Vec::new()
+        } else {
+            payouts(state)
+                .into_iter()
+                .filter(|payout| {
+                    sources.restored.contains_key(&payout.key)
+                        && !self.payouts.iter().any(|known| known.key == payout.key)
+                })
+                .collect()
+        };
         // A resignation is a command, applied before the tick's income, and
         // so is an upgrade that takes an Extractor out of service.
         credits.extend(
             self.payouts
                 .iter()
+                .chain(&reopened)
                 .filter(|payout| {
                     completed.is_multiple_of(payout.period)
                         && !state.players()[usize::from(payout.owner)].resigned

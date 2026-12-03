@@ -447,6 +447,51 @@ fn a_cancelled_upgrade_stands_back_on_its_rung_for_the_full_price() {
 }
 
 #[test]
+fn a_cancelled_defense_waits_a_whole_reload_to_fire_again() {
+    let mut scenario = arena(2_000, false, false);
+    scenario
+        .units
+        .push(common::unit(1, UnitKind::Sentinel, 12, 3));
+    let mut state = scenario.build().unwrap();
+    let turret = find(&state, BuildingKind::Turret);
+    let reload = state.building(turret).unwrap().stats().weapons[0].cooldown_ticks;
+    let fired = |report: &aftermine_sim::TickReport| {
+        report
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::TurretFired { turret: id, .. } if *id == turret))
+    };
+    let mut first = None;
+    for t in 0..200 {
+        if fired(&state.tick(&[])) {
+            first = Some(t);
+            break;
+        }
+    }
+    let first = first.expect("premise: the Turret opens fire");
+
+    // Buying and calling off the upgrade in one breath hands the gun back
+    // empty, never ready.
+    let mut next = None;
+    for t in first + 1..first + 1 + 3 * u64::from(reload) {
+        let commands = if t == first + 1 {
+            vec![upgrade(turret), cancel(turret)]
+        } else {
+            Vec::new()
+        };
+        if fired(&state.tick(&commands)) {
+            next = Some(t);
+            break;
+        }
+    }
+    let next = next.expect("premise: the target stays in reach");
+    assert!(
+        next - first >= u64::from(reload),
+        "fired at {first} and again at {next}, inside a {reload}-tick reload"
+    );
+}
+
+#[test]
 fn a_cancel_keeps_the_damage_and_never_repairs() {
     let fresh = arena(2_000, false, false).build().unwrap();
     let turret = find(&fresh, BuildingKind::Turret);
