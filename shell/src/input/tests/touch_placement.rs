@@ -242,6 +242,60 @@ fn a_queued_chain_offers_its_next_spot_along_the_last_step() {
 }
 
 #[test]
+fn a_queued_chain_stops_its_next_spot_at_the_map_edge() {
+    let (mut game, mut input) = ghost_range(TilePos::new(4, 3));
+    input.queue_toggle = QueueToggle::Locked;
+    tap_check(&mut game, &mut input);
+    tap_world(&mut game, &mut input, vec2(10.5, 3.5));
+    tap_check(&mut game, &mut input);
+    assert_eq!(
+        input.ghost_anchor(),
+        Some(TilePos::new(15, 3)),
+        "a step past the east edge stops on it"
+    );
+    tap_world(&mut game, &mut input, vec2(4.5, 5.5));
+    tap_check(&mut game, &mut input);
+    assert_eq!(
+        input.ghost_anchor(),
+        Some(TilePos::new(1, 6)),
+        "a long step stops where its line meets the first edge"
+    );
+    assert_eq!(builds(&game).len(), 3);
+}
+
+#[test]
+fn a_chain_step_stops_on_its_line_with_the_whole_footprint_on_the_map() {
+    let (game, _) = ghost_range(TilePos::new(3, 2));
+    let next = |kind, last, step| chain_step_on_map(&game.state, kind, last, step);
+    let barricade = aftermine_sim::BuildingKind::Barricade;
+    let fabricator = aftermine_sim::BuildingKind::Fabricator;
+    assert_eq!(
+        next(barricade, TilePos::new(10, 5), (6, 2)),
+        TilePos::new(13, 6),
+        "the south edge comes first along the line"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(10, 3), (6, 2)),
+        TilePos::new(14, 4),
+        "the whole footprint stays on"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(3, 1), (-6, -6)),
+        TilePos::new(2, 0)
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(14, 2), (2, 0)),
+        TilePos::new(14, 2),
+        "already at the edge, it goes nowhere"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(3, 2), (2, 1)),
+        TilePos::new(5, 3),
+        "on the map, the whole step"
+    );
+}
+
+#[test]
 fn a_ghost_smaller_than_a_fingertip_rides_above_the_finger() {
     let (mut game, mut input) = ghost_range(TilePos::new(6, 2));
     let grab = game.presentation.camera.to_screen(vec2(6.5, 2.5));

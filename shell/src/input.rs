@@ -3267,7 +3267,7 @@ fn drag_aim(game: &crate::game::Scene<'_>, aim: &mut StrikeAim, p: Vec2, lift: f
 /// row it has pulled out, judged afresh, since scrap, fog, and the
 /// selection may have changed since it was dropped. A refusal keeps the
 /// ghost; a success disarms, unless queueing keeps placement armed, when
-/// the ghost moves on to offer the next spot.
+/// the ghost moves on to offer the next spot, stopping at the map's edge.
 pub(crate) fn confirm_ghost(game: &mut Game, input: &mut InputState) {
     if let Some(target) = input.striking().and_then(Strike::aim) {
         launch_strike(game, input, target);
@@ -3300,9 +3300,40 @@ pub(crate) fn confirm_ghost(game: &mut Game, input: &mut InputState) {
     if let Some(placement) = input.placing_mut()
         && let Some(chain) = placement.chain
     {
-        let next = TilePos::new(chain.last.x + chain.step.0, chain.last.y + chain.step.1);
+        let next = chain_step_on_map(view.state, kind, chain.last, chain.step);
         placement.ghost = Some(PlacementGhost::at(placement_anchor(&view, kind, next)));
     }
+}
+
+/// The chain's next spot: `step` on from `last`, cut short where that line
+/// first carries `kind`'s footprint past the map's edge. The ghost stops at
+/// the edge on the line being laid, never off the map where it could not
+/// build, so building it hands the chain a shorter step along the same line.
+fn chain_step_on_map(
+    state: &aftermine_sim::State,
+    kind: aftermine_sim::BuildingKind,
+    last: TilePos,
+    step: (i32, i32),
+) -> TilePos {
+    let map = state.map();
+    let (w, h) = kind.size();
+    // The share of its step an axis has room for, as a fraction; an axis the
+    // step does not move along has room for all of it.
+    let share = |at: i32, by: i32, top: i32| match by.signum() {
+        0 => (1, 1),
+        -1 => (at.clamp(0, -by), -by),
+        _ => ((top - at).clamp(0, by), by),
+    };
+    let across = share(last.x, step.0, (map.width() - w).max(0));
+    let down = share(last.y, step.1, (map.height() - h).max(0));
+    // The tighter share cuts both axes alike, rounding toward `last` so the
+    // spot never passes an edge.
+    let (room, span) = if across.0 * down.1 <= down.0 * across.1 {
+        across
+    } else {
+        down
+    };
+    TilePos::new(last.x + step.0 * room / span, last.y + step.1 * room / span)
 }
 
 /// The ghost's cross: a strike stands down; a pulled-out row folds back to
