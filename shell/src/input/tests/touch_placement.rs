@@ -257,23 +257,41 @@ fn a_queued_chain_stops_its_next_spot_at_the_map_edge() {
     tap_check(&mut game, &mut input);
     assert_eq!(
         input.ghost_anchor(),
-        Some(TilePos::new(0, 6)),
-        "a long step stops at every edge it crosses"
+        Some(TilePos::new(1, 6)),
+        "a long step stops where its line meets the first edge"
     );
     assert_eq!(builds(&game).len(), 3);
 }
 
 #[test]
-fn a_footprint_stops_whole_on_the_map() {
+fn a_chain_step_stops_on_its_line_with_the_whole_footprint_on_the_map() {
     let (game, _) = ghost_range(TilePos::new(3, 2));
+    let next = |kind, last, step| chain_step_on_map(&game.state, kind, last, step);
+    let barricade = aftermine_sim::BuildingKind::Barricade;
     let fabricator = aftermine_sim::BuildingKind::Fabricator;
-    let onto = |anchor| footprint_onto_map(&game.state, fabricator, anchor);
-    assert_eq!(onto(TilePos::new(15, 6)), TilePos::new(14, 5));
-    assert_eq!(onto(TilePos::new(-3, -1)), TilePos::new(0, 0));
     assert_eq!(
-        onto(TilePos::new(7, 2)),
-        TilePos::new(7, 2),
-        "on the map, kept"
+        next(barricade, TilePos::new(10, 5), (6, 2)),
+        TilePos::new(13, 6),
+        "the south edge comes first along the line"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(10, 3), (6, 2)),
+        TilePos::new(14, 4),
+        "the whole footprint stays on"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(3, 1), (-6, -6)),
+        TilePos::new(2, 0)
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(14, 2), (2, 0)),
+        TilePos::new(14, 2),
+        "already at the edge, it goes nowhere"
+    );
+    assert_eq!(
+        next(fabricator, TilePos::new(3, 2), (2, 1)),
+        TilePos::new(5, 3),
+        "on the map, the whole step"
     );
 }
 
