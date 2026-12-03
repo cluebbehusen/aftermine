@@ -142,7 +142,10 @@ fn a_spire_needs_a_crucible_and_a_finished_deep_bore() {
         !base.prerequisites_met(west, BuildingKind::Spire),
         "an Extractor is no Deep Bore"
     );
-    let refitting = deep_bore(&base, json!({"phase": "upgrading", "progress": 10}));
+    let refitting = deep_bore(
+        &base,
+        json!({"phase": "upgrading", "progress": 10, "prior_hp": 1}),
+    );
     assert!(
         !refitting.prerequisites_met(west, BuildingKind::Spire),
         "a Deep Bore still refitting does not count"

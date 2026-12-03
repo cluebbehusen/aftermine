@@ -1,9 +1,9 @@
 //! In-place building upgrades: the tier ladder. An upgrade charges its
 //! full price, takes the works offline as a site on the new tier's row,
 //! rebuilds itself on a deterministic timer, and stands back up with the
-//! new tier's numbers. Workers cannot pause or accelerate that timer,
-//! upgrades cannot be cancelled, and the deepest rungs sit behind the
-//! Crucible.
+//! new tier's numbers. Workers cannot pause or accelerate that timer, a
+//! cancel steps the works back to the rung it left for the full price, and
+//! the deepest rungs sit behind the Crucible.
 
 use crate::common;
 use common::{CommandExt, building_id, cmd, orders, players};
@@ -364,7 +364,7 @@ fn the_citadel_waits_for_the_crucible_and_reaches_further() {
 }
 
 #[test]
-fn upgrades_refuse_the_broke_the_topped_out_and_the_cancel() {
+fn upgrades_refuse_the_broke_and_the_topped_out() {
     let mut state = arena(60, true, false).build().unwrap();
     let turret = find(&state, BuildingKind::Turret);
     let fabricator = find(&state, BuildingKind::Fabricator);
@@ -390,24 +390,158 @@ fn upgrades_refuse_the_broke_the_topped_out_and_the_cancel() {
     )));
 }
 
+/// `state` with building `id` standing at `hp`, as a staged premise.
+fn wounded(state: &State, id: aftermine_sim::BuildingId, hp: u32) -> State {
+    let mut value = serde_json::to_value(state).unwrap();
+    for row in value["buildings"].as_array_mut().unwrap() {
+        if row["id"] == serde_json::json!(id) {
+            row["hp"] = serde_json::json!(hp);
+        }
+    }
+    let state: State = serde_json::from_value(value).unwrap();
+    state.validate_invariants().unwrap();
+    state
+}
+
+fn cancel(building: aftermine_sim::BuildingId) -> PlayerCommand {
+    cmd(0, Command::Cancel { building })
+}
+
 #[test]
-fn an_upgrading_works_is_committed_offline_and_mortal() {
+fn a_cancelled_upgrade_stands_back_on_its_rung_for_the_full_price() {
+    let mut state = arena(2_000, false, false).build().unwrap();
+    let turret = find(&state, BuildingKind::Turret);
+    let price = BuildingKind::Turret.upgrade_from(0).unwrap().cost;
+    let bank = |state: &State| state.player(PlayerId(0)).scrap;
+    state.tick(&[upgrade(turret)]);
+    common::run(&mut state, 40);
+    assert_eq!(bank(&state), 2_000 - price);
+
+    let report = state.tick(&[cancel(turret)]);
+    assert!(report.events.iter().any(|event| matches!(
+        event,
+        Event::UpgradeCancelled { building, kind: BuildingKind::Turret, tier: 0, refund, .. }
+            if *building == turret && *refund == price
+    )));
+    assert_eq!(bank(&state), 2_000, "the whole price comes back");
+    let back = state.building(turret).unwrap();
+    assert!(back.built() && back.tier == 0, "in service on its old rung");
+    assert_eq!(
+        back.hp,
+        back.stats().max_hp,
+        "an unhurt works returns whole"
+    );
+    state.validate_invariants().unwrap();
+
+    // Nothing is left to cancel, and the rung can be bought again.
+    let report = state.tick(&[cancel(turret)]);
+    assert!(report.events.iter().any(|event| matches!(
+        event,
+        Event::CommandRejected {
+            reason: RejectReason::BadSite,
+            ..
+        }
+    )));
+    state.tick(&[upgrade(turret)]);
+    assert!(state.building(turret).unwrap().upgrading());
+}
+
+#[test]
+fn a_cancelled_defense_waits_a_whole_reload_to_fire_again() {
+    let mut scenario = arena(2_000, false, false);
+    scenario
+        .units
+        .push(common::unit(1, UnitKind::Sentinel, 12, 3));
+    let mut state = scenario.build().unwrap();
+    let turret = find(&state, BuildingKind::Turret);
+    let reload = state.building(turret).unwrap().stats().weapons[0].cooldown_ticks;
+    let fired = |report: &aftermine_sim::TickReport| {
+        report
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::TurretFired { turret: id, .. } if *id == turret))
+    };
+    let mut first = None;
+    for t in 0..200 {
+        if fired(&state.tick(&[])) {
+            first = Some(t);
+            break;
+        }
+    }
+    let first = first.expect("premise: the Turret opens fire");
+
+    // Buying and calling off the upgrade in one breath hands the gun back
+    // empty, never ready.
+    let mut next = None;
+    for t in first + 1..first + 1 + 3 * u64::from(reload) {
+        let commands = if t == first + 1 {
+            vec![upgrade(turret), cancel(turret)]
+        } else {
+            Vec::new()
+        };
+        if fired(&state.tick(&commands)) {
+            next = Some(t);
+            break;
+        }
+    }
+    let next = next.expect("premise: the target stays in reach");
+    assert!(
+        next - first >= u64::from(reload),
+        "fired at {first} and again at {next}, inside a {reload}-tick reload"
+    );
+}
+
+#[test]
+fn a_cancel_keeps_the_damage_and_never_repairs() {
+    let fresh = arena(2_000, false, false).build().unwrap();
+    let turret = find(&fresh, BuildingKind::Turret);
+    let max_hp = fresh.building(turret).unwrap().stats().max_hp;
+    let ticks = BuildingKind::Turret.upgrade_from(0).unwrap().build_ticks;
+    for wait in [0, ticks / 2, ticks - 2] {
+        let mut state = wounded(&fresh, turret, max_hp / 2);
+        state.tick(&[upgrade(turret)]);
+        common::run(&mut state, wait.into());
+        let rebuilt = state.building(turret).unwrap();
+        assert!(
+            wait < ticks - 2 || rebuilt.hp * 2 > rebuilt.stats().max_hp,
+            "premise: the ramp regrows past half"
+        );
+        state.tick(&[cancel(turret)]);
+        assert_eq!(
+            state.building(turret).unwrap().hp,
+            max_hp / 2,
+            "after {wait} ticks the damage carried in comes back with it"
+        );
+    }
+}
+
+#[test]
+fn a_cancel_keeps_the_share_of_health_lost_while_upgrading() {
+    let mut state = arena(2_000, false, false).build().unwrap();
+    let turret = find(&state, BuildingKind::Turret);
+    let max_hp = state.building(turret).unwrap().stats().max_hp;
+    state.tick(&[upgrade(turret)]);
+    common::run(&mut state, 30);
+    // Unhurt so far, the rebuild holds exactly what its ramp has regrown.
+    let undamaged = state.building(turret).unwrap().hp;
+    let mut state = wounded(&state, turret, undamaged / 2);
+
+    state.tick(&[cancel(turret)]);
+    assert_eq!(
+        state.building(turret).unwrap().hp,
+        max_hp * (undamaged / 2) / undamaged,
+        "half the rebuild's health lost is half the old rung's"
+    );
+}
+
+#[test]
+fn an_upgrading_works_is_offline_and_mortal() {
     let mut scenario = arena(2_000, false, false);
     scenario.units.push(common::unit(1, UnitKind::Sapper, 8, 2));
     let mut state = scenario.build().unwrap();
     let turret = find(&state, BuildingKind::Turret);
     let raider = state.units()[2].id;
     state.tick(&[upgrade(turret)]);
-
-    // No cancel: the machine is committed until it stands.
-    let report = state.tick(&[cmd(0, Command::Cancel { building: turret })]);
-    assert!(
-        report
-            .events
-            .iter()
-            .any(|e| matches!(e, Event::CommandRejected { .. })),
-        "an upgrade cannot be cancelled"
-    );
 
     // Offline: the site never fires while the raider grinds it down.
     let mut report = state.tick(&[cmd(

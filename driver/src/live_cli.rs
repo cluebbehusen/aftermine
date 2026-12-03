@@ -237,10 +237,11 @@ pub(crate) enum LiveCmd {
         building: u32,
     },
     /// Scrap an own unfinished site: full refund before work, health-scaled afterward.
+    /// On an upgrading building, cancel the upgrade for its full price instead.
     Cancel {
         /// Acting player index.
         player: u8,
-        /// The site's building id.
+        /// The site's or upgrading building's id.
         #[arg(long)]
         building: u32,
     },

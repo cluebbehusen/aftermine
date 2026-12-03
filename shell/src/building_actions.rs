@@ -531,6 +531,49 @@ impl SelectedBuildings {
             .collect()
     }
 
+    /// Selected buildings with an upgrade under way, which a cancel steps
+    /// back to the rung each left.
+    pub fn upgrading(&self) -> Vec<&Building> {
+        if !self.accepts || !self.homogeneous() {
+            return Vec::new();
+        }
+        self.buildings.iter().filter(|b| b.upgrading()).collect()
+    }
+
+    fn cancel_upgrades_card(&self, hotkey: String) -> Option<Card> {
+        let upgrading = self.upgrading();
+        let refund: u32 = upgrading.iter().map(|b| b.stats().construction.cost).sum();
+        let (title, whom, progress) = match upgrading.as_slice() {
+            [] => return None,
+            [b] => (
+                "Cancel upgrade".to_string(),
+                format!("the {}", entity_name(b.kind.tier_name(b.tier - 1))),
+                Some(
+                    (b.construction_progress().unwrap_or(0) as f32
+                        / b.stats().construction.build_ticks.max(1) as f32)
+                        .clamp(0.0, 1.0),
+                ),
+            ),
+            all => (
+                format!("Cancel {} upgrades", all.len()),
+                "them".to_string(),
+                None,
+            ),
+        };
+        Some(Card {
+            hotkey,
+            desc: vec![format!(
+                "Put {whom} back to work right away and get all {refund} scrap back."
+            )],
+            progress,
+            ..Card::new(
+                CardIcon::Verb(VerbIcon::Cancel),
+                title,
+                CardAction::CancelUpgrades,
+            )
+        })
+    }
+
     pub fn upgrade_batch(&self) -> Option<UpgradeBatch> {
         if !self.homogeneous()
             || !self
@@ -636,27 +679,17 @@ impl SelectedBuildings {
                 )
             });
         }
-        // A single upgrading works retains its progress card. Group actions
+        // X clears targets and scraps sites before it cancels upgrades.
+        let cancel_key = if defenses.is_empty() && sites.is_empty() {
+            bindings.labels(Action::StopOrScrap)
+        } else {
+            String::new()
+        };
+        cards.extend(self.cancel_upgrades_card(cancel_key));
+        // A single upgrading building offers only its cancel. Group actions
         // remain available for other members that are still in service.
-        if let [b] = self.buildings.as_slice()
-            && !b.built()
-            && b.tier > 0
-        {
-            cards.push(Card {
-                enabled: false,
-                why: Some("upgrades cannot be cancelled".into()),
-                progress: Some(
-                    (b.construction_progress().unwrap_or(0) as f32
-                        / b.stats().construction.build_ticks.max(1) as f32)
-                        .clamp(0.0, 1.0),
-                ),
-                ..Card::new(
-                    CardIcon::Verb(VerbIcon::Cancel),
-                    "Upgrading",
-                    CardAction::None,
-                )
-            });
-        } else if let Some(batch) = self.upgrade_batch() {
+        let lone_upgrade = matches!(self.buildings.as_slice(), [b] if b.upgrading());
+        if !lone_upgrade && let Some(batch) = self.upgrade_batch() {
             let first = self
                 .buildings
                 .iter()
@@ -800,8 +833,20 @@ pub(crate) fn stop_or_scrap(game: &mut Game) {
         game.issue(Command::ClearFocus { buildings });
     } else if !selected.sites().is_empty() {
         scrap_sites(game);
-    } else if selected.buildings.iter().any(|b| !b.built() && b.tier > 0) {
-        game.presentation.toast("Upgrades cannot be cancelled");
+    } else {
+        cancel_upgrades(game);
+    }
+}
+
+/// Calls off every selected upgrade, each for its full price.
+pub(crate) fn cancel_upgrades(game: &mut Game) {
+    let upgrading: Vec<BuildingId> = SelectedBuildings::inspect(&game.view())
+        .upgrading()
+        .iter()
+        .map(|b| b.id)
+        .collect();
+    for building in upgrading {
+        game.issue(Command::Cancel { building });
     }
 }
 

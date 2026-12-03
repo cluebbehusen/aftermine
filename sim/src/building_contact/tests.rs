@@ -473,7 +473,10 @@ fn work_reach_matches_the_surface_alone() {
                         .clone()
                         .map(|progress| BuildingPhase::Site { progress }),
                 )
-                .chain(stages.map(|progress| BuildingPhase::Upgrading { progress }))
+                .chain(stages.map(|progress| BuildingPhase::Upgrading {
+                    progress,
+                    prior_hp: 1,
+                }))
                 .collect();
             let size = kind.size();
             for phase in phases {

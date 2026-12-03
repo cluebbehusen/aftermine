@@ -1190,6 +1190,12 @@ impl Unit {
     }
 }
 
+/// The health an upgrade starts from: the new rung's construction floor,
+/// scaled by the condition the building held on the rung it left.
+fn upgrade_start_hp(prior_hp: u32, prior_max: u32, max_hp: u32) -> u32 {
+    (prior_hp.saturating_mul(max_hp / 5) / prior_max.max(1)).max(1)
+}
+
 /// Where a building stands in its life, with the meter that phase runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case", deny_unknown_fields)]
@@ -1211,6 +1217,9 @@ pub enum BuildingPhase {
         /// Ticks of upgrade work done.
         #[serde(default, skip_serializing_if = "crate::is_default")]
         progress: u32,
+        /// Health on the rung it left when the upgrade began, which a
+        /// cancel restores in proportion to the health the rebuild kept.
+        prior_hp: u32,
     },
     /// Complete and in service.
     Built {
@@ -1465,7 +1474,7 @@ impl Building {
     /// Ticks of construction or upgrade work done; none once built.
     pub fn construction_progress(&self) -> Option<u32> {
         match self.phase {
-            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress } => {
+            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress, .. } => {
                 Some(progress)
             }
             BuildingPhase::Provisional => Some(0),
@@ -1507,7 +1516,7 @@ impl Building {
         build_ticks: u32,
     ) -> Option<(u32, u32)> {
         match &mut self.phase {
-            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress } => {
+            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress, .. } => {
                 let before = *progress;
                 *progress = before.saturating_add(work).min(build_ticks);
                 Some((before, *progress))
@@ -1530,10 +1539,56 @@ impl Building {
 
     /// Commits the next rung, whose stats apply at once, and starts the
     /// upgrade clock.
+    ///
+    /// The commitment re-founds the building as a fresh site of the new
+    /// rung: hp restarts at the new rung's construction floor, scaled by
+    /// the previous rung's condition, so an undamaged input completes at
+    /// the new maximum and battle damage carries through the rebuild.
+    /// Retaining the previous hp would double-count it against the new ramp.
     pub(crate) fn begin_upgrade(&mut self) {
         debug_assert!(self.built());
+        let (prior_hp, prior_max) = (self.hp, self.stats().max_hp);
         self.tier += 1;
-        self.phase = BuildingPhase::Upgrading { progress: 0 };
+        self.phase = BuildingPhase::Upgrading {
+            progress: 0,
+            prior_hp,
+        };
+        self.hp = upgrade_start_hp(prior_hp, prior_max, self.stats().max_hp);
+    }
+
+    /// Steps an upgrading building back to the rung it left, in service at
+    /// once, and returns the upgrade's price for a full refund; none when
+    /// no upgrade is under way.
+    ///
+    /// Its prior hp comes back scaled by the hp the rebuild holds against
+    /// what it would hold at the same progress had nothing hit it since the
+    /// upgrade began. The ramp regrows most of the damage carried in, so
+    /// scaling by the rebuild's own condition would turn an upgrade and a
+    /// cancel into a free repair.
+    pub(crate) fn cancel_upgrade(&mut self) -> Option<u32> {
+        let BuildingPhase::Upgrading { progress, prior_hp } = self.phase else {
+            return None;
+        };
+        let stats = self.stats();
+        let prior_max = self.kind.tier_stats(self.tier - 1).max_hp;
+        let start_hp = stats.max_hp / 5;
+        let ramp = u64::from(stats.max_hp - start_hp);
+        let regrown = ramp * u64::from(progress) / u64::from(stats.construction.build_ticks.max(1));
+        let undamaged = u64::from(upgrade_start_hp(prior_hp, prior_max, stats.max_hp)) + regrown;
+        let kept = u64::from(self.hp).min(undamaged);
+        self.hp = u32::try_from(u64::from(prior_hp) * kept / undamaged)
+            .expect("a share of the prior hp fits its type")
+            .max(1);
+        self.tier -= 1;
+        self.phase = BuildingPhase::Built { training: 0 };
+        // A cancel hands the gun back empty: handing it back ready would
+        // let an upgrade and its cancel skip a reload.
+        self.cooldown = self
+            .stats()
+            .weapons
+            .first()
+            .map_or(0, |weapon| weapon.cooldown_ticks);
+        Some(stats.construction.cost)
     }
 
     /// Iterates the footprint tiles row-major.
@@ -2772,7 +2827,13 @@ impl State {
         {
             return Err(E::InvalidProvisionalSite(id));
         }
-        if *hp == 0 || *hp > stats.max_hp {
+        let prior_hp_fits = match *phase {
+            BuildingPhase::Upgrading { prior_hp, .. } => {
+                prior_hp > 0 && prior_hp <= kind.tier_stats(*tier - 1).max_hp
+            }
+            _ => true,
+        };
+        if *hp == 0 || *hp > stats.max_hp || !prior_hp_fits {
             return Err(E::BuildingHpOutOfRange(id));
         }
         if !magazine_fits(*kind, b.built(), *magazine) {
@@ -2786,7 +2847,7 @@ impl State {
         }
         let meter_overrun = match *phase {
             BuildingPhase::Provisional => false,
-            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress } => {
+            BuildingPhase::Site { progress } | BuildingPhase::Upgrading { progress, .. } => {
                 progress > stats.construction.build_ticks
             }
             BuildingPhase::Built { training } => training > PROGRESS_ENVELOPE,

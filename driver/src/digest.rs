@@ -766,6 +766,17 @@ pub fn played(view: &PlayedView) -> String {
                 player.0,
                 seen.note.as_deref().unwrap_or("in sight")
             ),
+            Event::UpgradeCancelled {
+                building,
+                kind,
+                tier,
+                refund,
+                ..
+            } => format!(
+                "your {} {} upgrade was cancelled, refunding {refund}",
+                kind.tier_name(*tier),
+                building.0
+            ),
             Event::UnitTrained { unit, kind, .. } => {
                 format!("your {} {} is ready", kind.name(), unit.0)
             }

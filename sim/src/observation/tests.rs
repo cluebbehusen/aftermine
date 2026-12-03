@@ -375,7 +375,10 @@ fn a_producer_shows_only_that_it_trains_and_an_airworks_its_bay() {
         None,
         "a finished unit waiting to leave"
     );
-    foundry.phase = crate::state::BuildingPhase::Upgrading { progress: 1 };
+    foundry.phase = crate::state::BuildingPhase::Upgrading {
+        progress: 1,
+        prior_hp: 1,
+    };
     assert_eq!(Works::of(&foundry), None, "works under refit stand still");
 
     let mut airworks = foundry;

@@ -313,6 +313,22 @@ pub enum Event {
         /// otherwise cost x hp / `max_hp` at cancel time.
         refund: u32,
     },
+    /// An upgrade was cancelled: the building stepped back to the rung it
+    /// left, in service again, and its owner received the full price.
+    UpgradeCancelled {
+        /// The building.
+        building: crate::ids::BuildingId,
+        /// Its owner.
+        player: crate::ids::PlayerId,
+        /// What it is.
+        kind: crate::stats::BuildingKind,
+        /// The rung it stands on again.
+        tier: u8,
+        /// Its health on that rung as the cancel left it.
+        hp: u32,
+        /// Scrap returned: the upgrade's full price.
+        refund: u32,
+    },
     /// A command was dropped instead of applied.
     CommandRejected {
         /// The issuer.

@@ -592,6 +592,7 @@ struct Reach {
     completed: u64,
     salvaged: u64,
     cancelled: u64,
+    upgrades_cancelled: u64,
     cancelled_found: u64,
     cancelled_order: u64,
     /// Ticks on which some unit was scouting.
@@ -636,6 +637,7 @@ impl Reach {
         self.completed += other.completed;
         self.salvaged += other.salvaged;
         self.cancelled += other.cancelled;
+        self.upgrades_cancelled += other.upgrades_cancelled;
         self.cancelled_found += other.cancelled_found;
         self.cancelled_order += other.cancelled_order;
         self.scouting += other.scouting;
@@ -1328,6 +1330,7 @@ fn fuzz_run(seed: u64) -> Run {
                 Event::BuildingCompleted { .. } => reach.completed += 1,
                 Event::BuildingSalvaged { .. } => reach.salvaged += 1,
                 Event::BuildCancelled { .. } => reach.cancelled += 1,
+                Event::UpgradeCancelled { .. } => reach.upgrades_cancelled += 1,
                 Event::UnitRetired { .. } => reach.retired += 1,
                 Event::RoundAssembled { .. } => reach.rounds += 1,
                 Event::DroneAssembled { .. } => reach.drones_built += 1,
@@ -1536,6 +1539,10 @@ fn seeded_garbage_never_panics_and_reproduces() {
     // nobody re-commands for a hundred ticks, which is the behavior
     // suites' job, not garbage's.
     assert!(reach.cancelled > 0, "the sweep must cancel a site");
+    assert!(
+        reach.upgrades_cancelled > 0,
+        "the sweep must cancel an upgrade"
+    );
     assert!(
         reach.cancelled_found > 0,
         "the sweep must accept a deferred-site cancellation"

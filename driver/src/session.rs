@@ -947,6 +947,7 @@ impl Seen {
                 Event::UnitTrained { player, .. }
                 | Event::BuildingCompleted { player, .. }
                 | Event::BuildCancelled { player, .. }
+                | Event::UpgradeCancelled { player, .. }
                 | Event::UnitAssembled { player, .. }
                 | Event::CommandRejected { player, .. } => *player == seat,
                 Event::OrderStalled {

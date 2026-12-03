@@ -115,9 +115,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "core::ops::Not::not")]
         defer: bool,
     },
-    /// Scrap an own unfinished site: full refund before work, health-scaled afterward.
+    /// Scrap an own unfinished site: full refund before work, health-scaled
+    /// afterward. On an upgrading building, cancel the upgrade instead: it
+    /// steps back to the rung it left, in service at once, for a full refund.
     Cancel {
-        /// The site to abandon.
+        /// The site to abandon or the upgrade to call off.
         building: BuildingId,
     },
     /// Send workers (harvest-capable machines) to weld a damaged own built
@@ -225,8 +227,8 @@ pub enum Command {
     /// Lifts a completed building one rung up its kind's upgrade ladder.
     /// The full price is charged now and the works rebuilds itself on the
     /// new tier's deterministic timer. It remains offline and vulnerable
-    /// until that work finishes. Upgrades cannot be paused, accelerated,
-    /// or cancelled once committed.
+    /// until that work finishes. Upgrades cannot be paused or accelerated;
+    /// [`Command::Cancel`] calls one off for its full price.
     UpgradeBuilding {
         /// The building to lift.
         building: BuildingId,

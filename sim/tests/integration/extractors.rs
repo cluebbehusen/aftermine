@@ -1115,6 +1115,62 @@ fn every_seat_knows_a_deep_bore_from_the_moment_its_refit_starts() {
 }
 
 #[test]
+fn a_cancelled_refit_is_forgotten_like_a_fallen_one_and_mines_again() {
+    // Seat 1 remembers the Extractor from before its refit, out of sight.
+    let built = public_arena().build().unwrap();
+    let extractor = extractor_id(&built);
+    let mut value = serde_json::to_value(&built).unwrap();
+    value["vision"][1]["ghosts"] = serde_json::json!([aftermine_sim::GhostBuilding {
+        kind: BuildingKind::Extractor,
+        owner: PlayerId(0),
+        anchor: SUPPORT_FRAME,
+        hp: 600,
+        built: true,
+        tier: 0,
+    }]);
+    let mut state: State = serde_json::from_value(value).unwrap();
+    state.validate_invariants().unwrap();
+    let remembered = |state: &State| {
+        state
+            .vision(PlayerId(1))
+            .ghosts()
+            .iter()
+            .any(|ghost| ghost.anchor == SUPPORT_FRAME)
+    };
+    let public = |state: &State| {
+        aftermine_sim::observation::ObservationData::fog_honest(state, PlayerId(1))
+            .public_buildings
+            .len()
+    };
+    state.tick(&[cmd(
+        0,
+        Command::UpgradeBuilding {
+            building: extractor,
+        },
+    )]);
+    assert_eq!(public(&state), 1, "premise: the refit is public");
+    assert!(remembered(&state), "premise: the ghost outlives the refit");
+    assert_eq!(state.extractor_income(extractor), None, "premise: offline");
+
+    state.tick(&[cmd(
+        0,
+        Command::Cancel {
+            building: extractor,
+        },
+    )]);
+    assert_eq!(public(&state), 0, "an Extractor is not public");
+    assert!(
+        !remembered(&state),
+        "the Deep Bore leaves every seat's knowledge as if it had fallen"
+    );
+    assert!(
+        state.extractor_income(extractor).is_some(),
+        "the Extractor mines again at once"
+    );
+    state.validate_invariants().unwrap();
+}
+
+#[test]
 fn a_fallen_deep_bore_is_forgotten_everywhere_but_an_extractor_ghost_stays() {
     for tier in [0u8, 1] {
         let built = public_arena().build().unwrap();

@@ -3796,6 +3796,9 @@ fn activate_card(
         }
         crate::panel::CardAction::Upgrade => crate::building_actions::upgrade(game),
         crate::panel::CardAction::ScrapSites => crate::building_actions::scrap_sites(game),
+        crate::panel::CardAction::CancelUpgrades => {
+            crate::building_actions::cancel_upgrades(game);
+        }
         crate::panel::CardAction::Unload => {
             let view = game.view();
             let commands = crate::transports::SelectedTransports::inspect(&view)

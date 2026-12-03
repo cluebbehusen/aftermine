@@ -356,8 +356,10 @@ armed charge sets it off before construction resolves, and several workers
 cannot multiply one blast.
 
 An upgrade pays up front and takes the building offline as a site on its new
-tier. It refits at one progress tick per tick and cannot be sped up, paused,
-cancelled or left to decay.
+tier. It refits at one progress tick per tick and cannot be sped up, paused or
+left to decay. Cancelling it refunds the full price and returns the building to
+service on the tier it left, never with more health than it had when the upgrade
+began.
 
 An assembly cradle is paid in full when placed and never completes. At most
 `ASSEMBLY_CREW_CAP` workers hold it, and a newcomer is admitted only in place of

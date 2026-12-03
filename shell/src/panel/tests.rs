@@ -651,13 +651,14 @@ fn an_upgrade_needs_no_harvester_and_explains_its_downtime() {
     }]);
     let panel =
         build_for_palette(&game.view(), &BindingMap::classic(), false).expect("upgrade panel");
-    assert_eq!(panel.cards[0].title, "Upgrading");
-    assert!(panel.cards[0].progress.is_some());
-    assert!(
-        panel.cards[0]
-            .desc
-            .iter()
-            .all(|line| !line.contains("crew"))
+    let cancel = &panel.cards[0];
+    assert_eq!(cancel.title, "Cancel upgrade");
+    assert!(cancel.enabled && cancel.action == CardAction::CancelUpgrades);
+    assert_eq!(cancel.hotkey, "X");
+    assert!(cancel.progress.is_some());
+    assert_eq!(
+        cancel.desc,
+        ["Put the Turret back to work right away and get all 150 scrap back."]
     );
 }
 
@@ -2008,7 +2009,10 @@ fn a_building_group_counts_what_stands_built_and_what_does_not() {
         .collect();
     assert_eq!(building_summary(&turrets), "4 built");
     turrets[0].phase = aftermine_sim::BuildingPhase::Site { progress: 0 };
-    turrets[2].phase = aftermine_sim::BuildingPhase::Upgrading { progress: 0 };
+    turrets[2].phase = aftermine_sim::BuildingPhase::Upgrading {
+        progress: 0,
+        prior_hp: 1,
+    };
     turrets[3].focus = Some(aftermine_sim::AttackTarget::Building(turrets[1].id));
     assert_eq!(
         building_summary(&turrets),
