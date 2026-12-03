@@ -242,6 +242,42 @@ fn a_queued_chain_offers_its_next_spot_along_the_last_step() {
 }
 
 #[test]
+fn a_queued_chain_stops_its_next_spot_at_the_map_edge() {
+    let (mut game, mut input) = ghost_range(TilePos::new(4, 3));
+    input.queue_toggle = QueueToggle::Locked;
+    tap_check(&mut game, &mut input);
+    tap_world(&mut game, &mut input, vec2(10.5, 3.5));
+    tap_check(&mut game, &mut input);
+    assert_eq!(
+        input.ghost_anchor(),
+        Some(TilePos::new(15, 3)),
+        "a step past the east edge stops on it"
+    );
+    tap_world(&mut game, &mut input, vec2(4.5, 5.5));
+    tap_check(&mut game, &mut input);
+    assert_eq!(
+        input.ghost_anchor(),
+        Some(TilePos::new(0, 6)),
+        "a long step stops at every edge it crosses"
+    );
+    assert_eq!(builds(&game).len(), 3);
+}
+
+#[test]
+fn a_footprint_stops_whole_on_the_map() {
+    let (game, _) = ghost_range(TilePos::new(3, 2));
+    let fabricator = aftermine_sim::BuildingKind::Fabricator;
+    let onto = |anchor| footprint_onto_map(&game.state, fabricator, anchor);
+    assert_eq!(onto(TilePos::new(15, 6)), TilePos::new(14, 5));
+    assert_eq!(onto(TilePos::new(-3, -1)), TilePos::new(0, 0));
+    assert_eq!(
+        onto(TilePos::new(7, 2)),
+        TilePos::new(7, 2),
+        "on the map, kept"
+    );
+}
+
+#[test]
 fn a_ghost_smaller_than_a_fingertip_rides_above_the_finger() {
     let (mut game, mut input) = ghost_range(TilePos::new(6, 2));
     let grab = game.presentation.camera.to_screen(vec2(6.5, 2.5));

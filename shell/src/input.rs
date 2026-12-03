@@ -3267,7 +3267,7 @@ fn drag_aim(game: &crate::game::Scene<'_>, aim: &mut StrikeAim, p: Vec2, lift: f
 /// row it has pulled out, judged afresh, since scrap, fog, and the
 /// selection may have changed since it was dropped. A refusal keeps the
 /// ghost; a success disarms, unless queueing keeps placement armed, when
-/// the ghost moves on to offer the next spot.
+/// the ghost moves on to offer the next spot, stopping at the map's edge.
 pub(crate) fn confirm_ghost(game: &mut Game, input: &mut InputState) {
     if let Some(target) = input.striking().and_then(Strike::aim) {
         launch_strike(game, input, target);
@@ -3301,8 +3301,25 @@ pub(crate) fn confirm_ghost(game: &mut Game, input: &mut InputState) {
         && let Some(chain) = placement.chain
     {
         let next = TilePos::new(chain.last.x + chain.step.0, chain.last.y + chain.step.1);
+        let next = footprint_onto_map(view.state, kind, next);
         placement.ghost = Some(PlacementGhost::at(placement_anchor(&view, kind, next)));
     }
+}
+
+/// `anchor` moved the least that puts all of `kind`'s footprint on the
+/// map, so a chain whose step runs past an edge offers its next spot at
+/// that edge rather than off the map, where it could not build.
+fn footprint_onto_map(
+    state: &aftermine_sim::State,
+    kind: aftermine_sim::BuildingKind,
+    anchor: TilePos,
+) -> TilePos {
+    let map = state.map();
+    let (w, h) = kind.size();
+    TilePos::new(
+        anchor.x.clamp(0, (map.width() - w).max(0)),
+        anchor.y.clamp(0, (map.height() - h).max(0)),
+    )
 }
 
 /// The ghost's cross: a strike stands down; a pulled-out row folds back to
