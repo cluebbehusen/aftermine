@@ -136,6 +136,9 @@ struct App {
     live_streak: u8,
     /// The on-screen keyboard this app last asked for, if any.
     soft_keyboard: Option<crate::text_field::Keyboard>,
+    /// Whether this app last asked the system to keep the screen awake;
+    /// each ask is a round trip to the system, so only a change is sent.
+    screen_awake: Option<bool>,
     /// The line of text the on-screen keyboard last heard, on a TV: none
     /// before the first, when it still shows the fork's placeholder.
     keyboard_text: Option<String>,
@@ -376,6 +379,7 @@ pub(crate) async fn run(args: Args) -> Result<()> {
         performance: crate::performance::Performance::default(),
         live_streak: 0,
         soft_keyboard: None,
+        screen_awake: None,
         keyboard_text: None,
         net: None,
         lingering: None,
@@ -460,8 +464,10 @@ pub(crate) async fn run(args: Args) -> Result<()> {
             app.paced,
         );
         // A suspended app's listening sockets stop answering, so a host
-        // listens afresh once it is back.
+        // listens afresh once it is back. Nothing promises the system kept
+        // the keep-awake ask while the app was away, so it is asked again.
         if screen_flow::suspended(time.raw) {
+            app.screen_awake = None;
             if let Some(link) = &mut app.net {
                 link.relisten();
             }
@@ -670,9 +676,11 @@ pub(crate) async fn run(args: Args) -> Result<()> {
         // The system counts only touches as activity, so a match or replay
         // played with a controller would dim and sleep.
         let held = screen_flow::held_for_controller(&app.game, &app.input);
-        aftermine_apple_bridge::application::keep_screen_awake(
-            screen.keeps_screen_awake(&app.game, held),
-        );
+        let awake = screen.keeps_screen_awake(&app.game, held);
+        if app.screen_awake != Some(awake) {
+            aftermine_apple_bridge::application::keep_screen_awake(awake);
+            app.screen_awake = Some(awake);
+        }
         if let Some(pads) = &mut app.pads {
             pads.offer_presses_to_system(screen.kind().top_screen());
         }
