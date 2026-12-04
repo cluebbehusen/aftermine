@@ -120,6 +120,58 @@ before reading small differences. For one pass's GPU cost, compare two `--gpu`
 runs, one with `--skip <pass>`. Draw calls and indices come from one captured
 frame per workload on plain runs.
 
+## Frame time on an iPad or Apple TV
+
+The Apple TV is the slowest Apple device: an A15 drawing 4K through OpenGL ES,
+which Apple translates to Metal. A cost the Mac hides, such as the graphics
+driver's work behind each draw call, upload or render pass, can drop frames
+there. Record the device itself with Instruments while the player plays.
+
+1. Install the build under test with `cargo tv` or `cargo ipad`, and keep the
+   Mac on the same commit for symbols.
+2. Run `xcrun devicectl device info details --device <udid>` just before each
+   recording. Until a tunnel is open, and again once the device idles or sleeps,
+   `xctrace` lists it offline or stops at "Timed out waiting for device to
+   boot".
+3. Record with instruments named one by one, which records in Deferred mode and
+   keeps the whole run. The Game Performance template records windowed and keeps
+   only about the last 25 seconds of samples, GPU and display data, whatever
+   `--window` says.
+
+   ```sh
+   xcrun xctrace record --device <udid> --instrument 'Time Profiler' \
+     --instrument 'Metal Application' --instrument 'GPU' --instrument 'Display' \
+     --instrument 'Hitches' --instrument 'Thermal State' --time-limit 8m \
+     --output play.trace --launch -- dev.luebbehusen.aftermine
+   ```
+
+   `--launch` restarts the app, ending whatever the player has open: ask before
+   starting. Attaching to the running app fails with "cannot find process". Stop
+   early with `SIGINT`. Copying the recording off the device takes several times
+   as long as the recording over Wi-Fi.
+
+4. Export tables with
+   `xcrun xctrace export --input play.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="<schema>"]'`.
+   `--toc` lists them. Rows refer back to earlier elements by `id` and `ref`;
+   resolve those before reading values. `c++filt` demangles the Rust symbols in
+   `time-profile` stacks.
+
+Read the trace in this order:
+
+- `displayed-surfaces-interval`: how long each frame stayed on screen. Anything
+  past one refresh is a dropped frame, and its swap time anchors the rest.
+- `time-profile`: main-thread samples around each long frame, against the steady
+  cost of normal frames. A main thread that is idle through a long frame points
+  away from the game's own work.
+- `metal-gpu-intervals`: the game's GPU time per refresh.
+- `hitches` and `hitches-renders`: when the system composites the game with many
+  offscreen passes, a banner or other system interface is drawing over it, and
+  the hitch belongs to the system.
+- `device-thermal-state-intervals`: a hot device slows down on its own.
+
+The Detailed performance graph on the device confirms a change without a
+recording.
+
 ## Save/load and catalog transitions
 
 Use the native shell for these measurements. The live protocol remains usable
