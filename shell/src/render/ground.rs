@@ -30,13 +30,19 @@ const CHUNK: f32 = 256.0;
 /// Time a frame spends baking before it leaves the rest to the next frames.
 /// Chunks of the view still missing draw straight to the screen meanwhile.
 const BAKE_BUDGET: Duration = Duration::from_millis(3);
-/// Most chunks baked in one frame. [`BAKE_BUDGET`] counts only the CPU's time,
-/// and each bake also queues a GPU pass over a whole chunk.
+/// Most chunks baked in one frame. [`BAKE_BUDGET`] counts the CPU's time
+/// and, for chunks of a settled view, handing each bake to the graphics
+/// driver, which costs a slow device more than drawing it; each bake also
+/// queues a GPU pass over a whole chunk.
 const BAKES_PER_FRAME: usize = 12;
-/// Most chunks baked in one frame that the frame does not show: fresh ones
-/// behind the stretched ones on show, or the ring around the view. The frame
-/// is not waiting on them, so the work can spread out.
-const BACKGROUND_BAKES_PER_FRAME: usize = 4;
+/// Most fresh chunks baked in one frame behind the stretched ones on show.
+/// The frame is not waiting on them, so the work can spread out, but a zoom
+/// rests on stretched chunks until they are all ready.
+const FRESH_BAKES_PER_FRAME: usize = 4;
+/// Most chunks of the ring around a settled view baked in one frame. The
+/// ring only guesses where a pan goes next, and at one a frame it still
+/// keeps ahead of a pan's new rows and columns.
+const RING_BAKES_PER_FRAME: usize = 1;
 /// Tiles past a chunk's edge whose art can still reach into it: dressing,
 /// pit relief and wear marks overhang their tile by less than one. Slabs reach
 /// further and pad their own window.
@@ -434,15 +440,33 @@ struct Allowance {
     cap: usize,
     started: Instant,
     baked: usize,
+    /// Whether each bake goes to the graphics driver before the next is
+    /// allowed, so the time counted includes the driver's share.
+    submits: bool,
 }
 
 impl Allowance {
+    /// An allowance that counts only the time spent drawing bakes.
     fn new(cap: usize) -> Self {
         Self {
             cap,
             started: Instant::now(),
             baked: 0,
+            submits: false,
         }
+    }
+
+    /// An allowance that also counts handing each bake to the driver.
+    fn submitting(cap: usize) -> Self {
+        Self {
+            submits: true,
+            ..Self::new(cap)
+        }
+    }
+
+    /// Narrows what is left of the allowance to the ring's share.
+    fn narrow_to_ring(&mut self) {
+        self.cap = self.cap.min(RING_BAKES_PER_FRAME);
     }
 
     /// Whether one more bake fits, counting it if it does.
@@ -642,7 +666,7 @@ impl GroundCache {
             .copied()
             .filter(|key| !self.chunks.contains_key(key))
             .collect();
-        let mut allowance = Allowance::new(BAKES_PER_FRAME);
+        let mut allowance = Allowance::submitting(BAKES_PER_FRAME);
         let baked = self.bake(
             ground,
             sprites,
@@ -654,7 +678,7 @@ impl GroundCache {
         let unbaked = missing.split_off(baked.len());
         self.chunks.extend(baked);
         if unbaked.is_empty() {
-            allowance.cap = allowance.cap.min(BACKGROUND_BAKES_PER_FRAME);
+            allowance.narrow_to_ring();
             let mut ahead: Vec<ChunkKey> = ring
                 .iter()
                 .copied()
@@ -791,7 +815,7 @@ impl GroundCache {
             (view.zoom, dpi),
             FilterMode::Linear,
             &missing,
-            &mut Allowance::new(BACKGROUND_BAKES_PER_FRAME),
+            &mut Allowance::new(FRESH_BAKES_PER_FRAME),
         );
         self.next_ready = baked.len() == missing.len();
         self.next.extend(baked);
@@ -962,6 +986,12 @@ impl GroundCache {
                 });
                 clear_background(BLANK);
                 layer.draw(ground, &view, sprites, &mut Flush::never());
+                if allowance.submits {
+                    // The next bake's camera would hand these draws over
+                    // anyway; doing it now puts the driver's time on the
+                    // clock before the allowance is asked again.
+                    set_default_camera();
+                }
                 Some(target)
             };
             baked.push((

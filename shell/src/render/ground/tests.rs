@@ -355,6 +355,22 @@ fn a_frame_always_bakes_one_chunk_and_more_only_within_its_budget() {
 }
 
 #[test]
+fn the_ring_takes_one_bake_a_frame_and_none_once_the_view_has_baked() {
+    let mut idle = Allowance::submitting(BAKES_PER_FRAME);
+    idle.narrow_to_ring();
+    assert!(idle.take(), "a settled frame bakes one chunk of the ring");
+    assert!(!idle.take());
+
+    let mut busy = Allowance::submitting(BAKES_PER_FRAME);
+    assert!(busy.take(), "the view's last missing chunk");
+    busy.narrow_to_ring();
+    assert!(
+        !busy.take(),
+        "the ring waits for a frame the view left alone"
+    );
+}
+
+#[test]
 fn an_allowance_counts_the_bakes_it_lets_through() {
     let mut allowance = Allowance::new(1);
     assert!(allowance.take());
