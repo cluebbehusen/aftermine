@@ -12,6 +12,7 @@
 //! automation and machines without sound still run.
 
 mod dynamics;
+mod filters;
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -19,8 +20,6 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use kira::clock::{ClockHandle, ClockSpeed, ClockTime};
-use kira::effect::eq_filter::{EqFilterBuilder, EqFilterKind};
-use kira::effect::filter::{FilterBuilder, FilterMode};
 use kira::effect::reverb::ReverbBuilder;
 use kira::sound::PlaybackState;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
@@ -88,7 +87,7 @@ const DISTANCE_BANDS: [DistanceBand; 4] = [
         room_db: 2.0,
     },
 ];
-/// Butterworth damping in kira's filter, so the corner adds no peak.
+/// Butterworth damping in the low-pass, so the corner adds no peak.
 const FLAT_RESONANCE: f64 = 0.3;
 /// The room's decay and how fast its top dies, for a tail of about 0.4 s.
 const ROOM_FEEDBACK: f64 = 0.6;
@@ -158,17 +157,15 @@ fn open() -> Result<Engine> {
     let mut music = manager.add_sub_track(
         TrackBuilder::new()
             .sound_capacity(SCORE_CAPACITY)
-            .with_effect(
-                FilterBuilder::new()
-                    .mode(FilterMode::HighPass)
-                    .cutoff(MUSIC_HIGH_PASS_HZ),
-            )
-            .with_effect(EqFilterBuilder::new(
-                EqFilterKind::HighShelf,
-                MUSIC_SHELF_HZ,
-                Decibels(MUSIC_SHELF_DB),
-                SHELF_Q,
-            )),
+            .with_effect(filters::Shape::HighPass {
+                cutoff_hz: MUSIC_HIGH_PASS_HZ,
+                resonance: 0.0,
+            })
+            .with_effect(filters::Shape::HighShelf {
+                frequency_hz: MUSIC_SHELF_HZ,
+                gain_db: MUSIC_SHELF_DB,
+                q: SHELF_Q,
+            }),
     )?;
     let room = manager.add_send_track(
         SendTrackBuilder::new().with_effect(
@@ -198,12 +195,10 @@ fn open() -> Result<Engine> {
                 .volume(Decibels(band.level_db))
                 .with_send(&room, Decibels(band.room_db));
             if let Some(cutoff) = band.cutoff_hz {
-                builder = builder.with_effect(
-                    FilterBuilder::new()
-                        .mode(FilterMode::LowPass)
-                        .cutoff(cutoff)
-                        .resonance(FLAT_RESONANCE),
-                );
+                builder = builder.with_effect(filters::Shape::LowPass {
+                    cutoff_hz: cutoff,
+                    resonance: FLAT_RESONANCE,
+                });
             }
             effects.add_sub_track(builder)
         })
