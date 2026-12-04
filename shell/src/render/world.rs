@@ -104,17 +104,12 @@ impl FogVeil {
     }
 
     fn draw(&mut self, game: &crate::game::Scene<'_>, view: &GroundView) {
-        let (min, max) = view_tiles(view);
-        let map = game.state.map();
-        let reach = crate::boundary_fog::PAD;
+        let (lo, hi) = scan_tiles(view, game.state.map());
         let scanned = Scanned {
             tick: game.state.current_tick(),
             viewer: game.presentation.human,
-            lo: TilePos::new(min.x.max(-reach), min.y.max(-reach)),
-            hi: TilePos::new(
-                max.x.min(map.width() + reach),
-                max.y.min(map.height() + reach),
-            ),
+            lo,
+            hi,
         };
         self.scan(scanned, |tile| tile_fog(game, tile));
         self.project(view);
@@ -319,12 +314,32 @@ fn beyond(min: TilePos, max: TilePos, scanned: Option<Scanned>) -> [(TilePos, Ti
     }
 }
 
-/// The tiles `view` covers, `[min, max)`, on the map or off it.
+/// The tiles of `view` a scan reads, `[lo, hi)`: those on `map` or in the
+/// boundary fog's margin, where any fog but unexplored can lie.
+fn scan_tiles(view: &GroundView, map: &aftermine_sim::map::Map) -> (TilePos, TilePos) {
+    let (min, max) = view_tiles(view);
+    let reach = crate::boundary_fog::PAD;
+    (
+        TilePos::new(min.x.max(-reach), min.y.max(-reach)),
+        TilePos::new(
+            max.x.min(map.width() + reach),
+            max.y.min(map.height() + reach),
+        ),
+    )
+}
+
+/// The tiles `view` covers, `[min, max)`, on the map or off it, and a tile
+/// more past the far edges: the veil floors its edges to whole pixels, so a
+/// last tile ending a rounding error short of the screen's edge would leave
+/// that edge's pixels bare.
 fn view_tiles(view: &GroundView) -> (TilePos, TilePos) {
     let (lo, hi) = view.world_rect();
     (
         numeric::tile_at(lo),
-        TilePos::new(numeric::to_i32(hi.x.ceil()), numeric::to_i32(hi.y.ceil())),
+        TilePos::new(
+            numeric::to_i32(hi.x.ceil()) + 1,
+            numeric::to_i32(hi.y.ceil()) + 1,
+        ),
     )
 }
 

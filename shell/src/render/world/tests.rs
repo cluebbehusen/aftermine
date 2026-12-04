@@ -501,3 +501,53 @@ fn the_scan_and_the_rest_of_the_view_veil_every_tile_as_its_own_fog_does() {
         assert_eq!(veil.edges, edges, "feathers in view order");
     }
 }
+
+#[test]
+fn an_unexplored_veil_reaches_every_screen_edge_in_the_far_corner() {
+    use crate::camera::Camera;
+    let viewport = vec2(1920.0, 1080.0);
+    for (width, height) in [(120, 72), (100, 100)] {
+        let rows = vec![".".repeat(width); height];
+        let map = aftermine_sim::map::Map::parse(&rows).expect("rows parse").0;
+        let far = vec2(width as f32, height as f32);
+        let mut camera = Camera::new(far, width.fit(), height.fit(), viewport);
+        let check = |camera: &Camera| {
+            let view = GroundView::live(camera);
+            let (lo, hi) = scan_tiles(&view, &map);
+            let mut veil = FogVeil::default();
+            veil.scan(scanned(1, lo, hi), |_| Fog::Unexplored);
+            veil.project(&view);
+            let corners = veil.meshes[..veil.filled]
+                .iter()
+                .flat_map(|mesh| &mesh.vertices)
+                .map(|vertex| vec2(vertex.position.x, vertex.position.y));
+            let near = corners.clone().fold(Vec2::INFINITY, Vec2::min);
+            let reach = corners.fold(Vec2::NEG_INFINITY, Vec2::max);
+            assert!(
+                near.cmple(Vec2::ZERO).all() && reach.cmpge(viewport).all(),
+                "{width}x{height} at zoom {}: the veil spans {near} to {reach}",
+                camera.zoom
+            );
+        };
+        let glide = |camera: &mut Camera, notches: f32| {
+            camera.pan(far);
+            camera.zoom_at(viewport * 0.5, notches);
+            while camera.zooming() {
+                camera.update(1.0 / 60.0);
+                check(camera);
+            }
+        };
+        for _ in 0..10 {
+            glide(&mut camera, -1.0);
+        }
+        // A blast's jolt at the widest zoom moves the view more than a tile.
+        camera.kick(9.0);
+        for _ in 0..30 {
+            camera.update(1.0 / 60.0);
+            check(&camera);
+        }
+        for _ in 0..6 {
+            glide(&mut camera, 1.0);
+        }
+    }
+}

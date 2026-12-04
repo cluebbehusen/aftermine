@@ -82,20 +82,22 @@ impl GroundView {
 
     /// The camera's view of the ground this frame.
     pub(super) fn live(camera: &crate::camera::Camera) -> Self {
-        let (lo, hi) = camera.world_rect();
-        let origin = camera.to_screen(Vec2::ZERO);
+        let exact = camera.to_screen(Vec2::ZERO);
+        // A gliding view stays exact. Rounded, the ground hops a whole pixel
+        // at a time against a slower true motion, so sharp art like rocks
+        // jumps together and drifts back as the zoom creeps to rest.
+        let origin = if camera.zooming() {
+            exact
+        } else {
+            exact.round()
+        };
+        // The screen as drawn, not the camera's world rectangle, which leaves
+        // out the rounding, landing nudge and shake that move `origin`.
         Self {
             zoom: camera.zoom,
-            // A gliding view stays exact. Rounded, the ground hops a whole pixel
-            // at a time against a slower true motion, so sharp art like rocks
-            // jumps together and drifts back as the zoom creeps to rest.
-            origin: if camera.zooming() {
-                origin
-            } else {
-                origin.round()
-            },
-            lo,
-            hi,
+            origin,
+            lo: -origin / camera.zoom,
+            hi: (camera.viewport() - origin) / camera.zoom,
         }
     }
 
