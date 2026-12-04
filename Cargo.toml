@@ -67,7 +67,7 @@ similar_names = "allow"
 # rotate through a few buffers instead of allocating new storage on every
 # update. Drop the patch once releases carry these changes.
 [patch.crates-io]
-miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "13ce1dfd250d41c33d2af0563855163cb7603aa6" }
+miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "6a7f2879f7ae127129516956fed20185ffa88dfa" }
 
 # `cargo run` is how the game is played day to day, and an unoptimized
 # `fixed`-point sim ticks ~25x slower than release — big battles would eat
