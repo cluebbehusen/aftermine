@@ -61,10 +61,13 @@ similar_names = "allow"
 # included, which no miniquad release does, and it links for tvOS: releases use
 # objc-rs 0.2, which falls back to the GNUstep runtime there. It also reports
 # the display's refresh and presents on every nth refresh on every desktop and
-# Apple platform, which the frame rate setting paces through. Drop the patch
-# once releases carry these changes.
+# Apple platform, which the frame rate setting paces through. Its OpenGL stream
+# buffers never rewrite storage the GPU may still be reading, which stalled
+# frames for milliseconds after offscreen passes, and on iOS and tvOS they
+# rotate through a few buffers instead of allocating new storage on every
+# update. Drop the patch once releases carry these changes.
 [patch.crates-io]
-miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "6445deaf8992e40e424bdc1073d6c48805c17b94" }
+miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "4b22e9278b4b35dcdcf552930227590917de5fe4" }
 
 # `cargo run` is how the game is played day to day, and an unoptimized
 # `fixed`-point sim ticks ~25x slower than release — big battles would eat
