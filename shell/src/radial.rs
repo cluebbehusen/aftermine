@@ -578,10 +578,11 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
-    /// Places a ring on `anchor` as far as it fits between `top` and
-    /// `bottom` inside the window, shrinking it where the space is smaller
-    /// than the ring.
-    pub(crate) fn fit(anchor: Vec2, viewport: Vec2, ui: f32, top: f32, bottom: f32) -> Self {
+    /// Places a ring at the window's middle, wherever the reticle stands,
+    /// as far as it fits between `top` and `bottom`, shrinking it where the
+    /// space is smaller than the ring.
+    pub(crate) fn fit(viewport: Vec2, ui: f32, top: f32, bottom: f32) -> Self {
+        let anchor = viewport * 0.5;
         let margin = size::MARGIN * ui;
         let room_y = (bottom - top - 2.0 * margin).max(0.0);
         let room_x = (viewport.x - 2.0 * margin).max(0.0);

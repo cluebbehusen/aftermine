@@ -774,18 +774,9 @@ fn a_selection_of_every_kind_gets_a_roster_chip_for_each() {
 }
 
 #[test]
-fn a_ring_fits_between_the_top_bar_and_the_panel_wherever_it_opens() {
-    let mut game = skirmish();
-    let human = game.presentation.human;
-    let foundry = game
-        .state
-        .buildings()
-        .iter()
-        .find(|building| building.player == human)
-        .unwrap()
-        .id;
+fn a_ring_fits_between_the_top_bar_and_the_panel() {
+    let (game, _) = foundry_selected();
     // A producer's panel is the tallest band a ring opens over.
-    game.presentation.selection.set_buildings(vec![foundry]);
     for (w, h, ui) in [
         (1133.0, 744.0, 1.0),
         (1280.0, 800.0, 1.0),
@@ -802,31 +793,92 @@ fn a_ring_fits_between_the_top_bar_and_the_panel_wherever_it_opens() {
             &fixed,
         )
         .layout;
-        for anchor in [viewport * 0.5, Vec2::ZERO, viewport] {
-            let ring = crate::radial::Geometry::fit(
-                anchor,
-                viewport,
-                ui,
-                model.top_bar_h,
-                model.panel_top,
-            );
-            let at = format!("{w}x{h} at {ui}x from {anchor}");
-            assert!(ring.center.y - ring.reach() >= model.top_bar_h, "{at}");
-            assert!(ring.legend_baseline() <= model.panel_top, "{at}");
-            assert!(ring.center.x - ring.reach() >= 0.0, "{at}");
-            assert!(ring.center.x + ring.reach() <= w, "{at}");
-            assert!(ring.scale <= ui, "{at}");
-        }
+        let ring = crate::radial::Geometry::fit(viewport, ui, model.top_bar_h, model.panel_top);
+        let at = format!("{w}x{h} at {ui}x");
+        assert!(ring.center.y - ring.reach() >= model.top_bar_h, "{at}");
+        assert!(ring.legend_baseline() <= model.panel_top, "{at}");
+        assert_eq!(ring.center.x, w * 0.5, "{at}");
+        assert!(ring.scale <= ui, "{at}");
         // The window's center leaves room for the whole ring at UI scale 1.
         if ui == 1.0 {
-            let ring = crate::radial::Geometry::fit(
-                viewport * 0.5,
-                viewport,
-                ui,
-                model.top_bar_h,
-                model.panel_top,
+            assert_eq!(ring.scale, 1.0, "{at}");
+        }
+    }
+}
+
+/// Opens the command ring over `game`'s selection with a controller's Y,
+/// laying the HUD out between events as the Playing frame does.
+fn open_command_ring(game: &mut Game, env: HudEnv) -> InputState {
+    use aftermine_protocol::{PadButton, PadFamily, RawEvent};
+    let mut input = InputState::new();
+    let events = [
+        RawEvent::PadConnected {
+            pad: 1,
+            family: PadFamily::Xbox,
+        },
+        RawEvent::PadDown {
+            pad: 1,
+            button: PadButton::North,
+        },
+        RawEvent::PadUp {
+            pad: 1,
+            button: PadButton::North,
+        },
+    ];
+    for event in &events {
+        crate::input::track_hands(&mut input, event, false);
+    }
+    let bindings = BindingMap::classic();
+    crate::input::apply_events(game, &mut input, &bindings, &events, |game, input| {
+        refresh(&game.view(), input, &bindings, env, None, &fixed);
+    });
+    input.settle_hud();
+    assert!(input.ring.is_some(), "Y opens the command ring");
+    input
+}
+
+#[test]
+fn a_controller_ring_opens_full_size_in_the_middle_whatever_is_selected() {
+    // A producer's panel is the tallest band, and pad mode draws none of
+    // its cards, so the ring keeps clear only of what pad mode draws.
+    let (mut game, _) = foundry_selected();
+    for (w, h, ui) in [
+        (1133.0, 744.0, 1.0),
+        (1133.0, 744.0, 1.5),
+        (1280.0, 800.0, 1.5),
+        (1920.0, 1080.0, 1.25),
+    ] {
+        let viewport = vec2(w, h);
+        let env = HudEnv { viewport, ui };
+        let input = open_command_ring(&mut game, env);
+        let hud = layout(
+            &game.view(),
+            &input,
+            &BindingMap::classic(),
+            env,
+            None,
+            &fixed,
+        );
+        let ring = hud
+            .geometry
+            .ring
+            .as_ref()
+            .expect("the ring lays out")
+            .geometry;
+        let at = format!("{w}x{h} at {ui}x");
+        assert_eq!((ring.center, ring.scale), (viewport * 0.5, ui), "{at}");
+        let model = hud.layout;
+        assert!(ring.center.y - ring.reach() >= model.top_bar_h, "{at}");
+        let [info, _] = model.panel_regions;
+        for rect in [info, model.minimap] {
+            let nearest = vec2(
+                ring.center.x.clamp(rect.x, rect.right()),
+                ring.center.y.clamp(rect.y, rect.bottom()),
             );
-            assert_eq!(ring.scale, 1.0, "{w}x{h}");
+            assert!(
+                nearest.distance(ring.center) >= ring.reach(),
+                "{at}: the ring covers {rect:?}"
+            );
         }
     }
 }
