@@ -148,12 +148,15 @@ pub(crate) fn layout(
         .map(|r| r.y)
         .fold(f32::INFINITY, f32::min);
     let panel_right = panel_regions.iter().map(|r| r.x + r.w).fold(0.0, f32::max);
+    // Pad mode draws no command cards for a ring to keep clear of, and
+    // hides its legend while one is open, so a ring there is bounded by the
+    // window alone and opens the same size whatever is selected.
     let ring = radial::layout(
         game,
         input,
         panel.as_ref(),
         env,
-        if panel_top.is_finite() {
+        if panel_top.is_finite() && !hands.pad_mode() {
             panel_top
         } else {
             env.viewport.y

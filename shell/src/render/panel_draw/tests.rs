@@ -888,7 +888,7 @@ fn pad_mode_names_the_ring_buttons_where_the_ring_has_commands() {
 }
 
 #[test]
-fn the_pad_legend_starts_clear_of_the_info_plate() {
+fn the_pad_legend_stands_centered_at_one_spot_whatever_is_selected() {
     let mut game = Game::with_viewport(
         aftermine_sim::Scenario::skirmish(),
         macroquad::prelude::vec2(1280.0, 800.0),
@@ -905,11 +905,18 @@ fn the_pad_legend_starts_clear_of_the_info_plate() {
     let bindings = crate::action::BindingMap::classic();
     let build =
         || crate::panel::build_for_palette(&game.view(), &bindings, false).expect("own panel");
-    for count in [0, 1, build().cards.len()] {
-        let mut panel = build();
-        panel.cards.truncate(count);
-        for (viewport, scale) in [(vec2(1133.0, 744.0), 1.0), (vec2(1920.0, 1200.0), 1.5)] {
-            let minimap = minimap_rect_scaled(40, 24, viewport, scale);
+    // The layout floor at both ends of the UI scale, and a desktop window.
+    for (viewport, scale) in [
+        (vec2(1133.0, 744.0), 1.0),
+        (vec2(1133.0, 744.0), 1.5),
+        (vec2(1920.0, 1200.0), 1.5),
+    ] {
+        let minimap = minimap_rect_scaled(40, 24, viewport, scale);
+        let mut spots = Vec::new();
+        let mut info_right: f32 = 0.0;
+        for count in [0, 1, build().cards.len()] {
+            let mut panel = build();
+            panel.cards.truncate(count);
             let packing = panel_packing(
                 viewport,
                 minimap,
@@ -921,27 +928,42 @@ fn the_pad_legend_starts_clear_of_the_info_plate() {
             let (_, right) = command_card_geometry(viewport, scale, packing, &panel.cards);
             let plate = action_panel_rect(packing, left, right, count > 0);
             let info = selection_info_rect(viewport, left, 60.0 * scale, plate);
-            let vacated = pad_legend_band(plate, left, info);
-            if count == 0 {
-                assert_eq!(
-                    (vacated.y, vacated.h),
-                    (info.y, info.h),
-                    "with no plate, the legend sits level with the info plate"
-                );
-            }
-            for width in [40.0, 150.0, 400.0].map(|w| w * scale) {
-                let x = pad_legend_x(vacated, width, scale);
-                assert!(x >= info.right(), "{count} cards, {width} wide at {scale}");
-                if width <= vacated.w - 24.0 * scale {
-                    assert_eq!(
-                        x + width * 0.5,
-                        vacated.center().x,
-                        "a fitting line centers"
-                    );
-                }
-            }
+            info_right = info_right.max(info.right());
+            spots.push(LegendSpot::at(viewport, scale, info, Some(minimap)));
         }
+        assert!(
+            spots.windows(2).all(|pair| pair[0] == pair[1]),
+            "{viewport} at {scale}: {spots:?}"
+        );
+        // The legend's own width, as the body face sets it.
+        let width = 200.0 * scale;
+        let x = spots[0].x(width);
+        assert_eq!(x + width * 0.5, viewport.x * 0.5, "{viewport} at {scale}");
+        assert!(x >= info_right + 12.0 * scale, "{viewport} at {scale}");
+        assert!(
+            x + width <= minimap.x - 12.0 * scale,
+            "{viewport} at {scale}"
+        );
     }
+}
+
+#[test]
+fn a_pad_legend_slides_only_to_keep_clear_of_the_plates() {
+    let spot = LegendSpot {
+        middle: vec2(500.0, 700.0),
+        room: (100.0, 520.0),
+    };
+    assert_eq!(spot.x(30.0), 485.0, "a line that fits centers");
+    assert_eq!(
+        spot.x(200.0),
+        320.0,
+        "a line that would reach the minimap slides left"
+    );
+    assert_eq!(
+        spot.x(500.0),
+        100.0,
+        "too wide a line starts clear of the info plate"
+    );
 }
 
 /// A 1133x744 skirmish whose first own Harvester, selected, has `orders`

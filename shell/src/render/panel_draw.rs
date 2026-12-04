@@ -970,6 +970,8 @@ pub(crate) struct SelectionLayout {
     dock: Option<DockLayout>,
     drones: Option<DroneColumnLayout>,
     hides_minimap: bool,
+    /// Where pad mode's legend stands.
+    legend: LegendSpot,
 }
 
 /// The orders dock: its plate, the list beneath the Stop plate, the Stop
@@ -1117,6 +1119,12 @@ pub(crate) fn layout_panel(
         .drones
         .as_ref()
         .map(|column| layout_drone_column(game, input, column, dock.as_ref(), s, top, measure));
+    let legend = LegendSpot::at(
+        viewport,
+        s,
+        info_rect,
+        (!packing.hides_minimap).then_some(mini),
+    );
     PanelLayout::Selection(Box::new(SelectionLayout {
         small,
         cards_x,
@@ -1131,6 +1139,7 @@ pub(crate) fn layout_panel(
         dock,
         drones,
         hides_minimap: packing.hides_minimap,
+        legend,
     }))
 }
 
@@ -1520,15 +1529,15 @@ pub(crate) fn draw_panel(
         dock,
         drones,
         hides_minimap: _,
+        legend: spot,
     } = &**selection;
     let (small, cards_x, info_rect, action_rect) = (*small, *cards_x, *info_rect, *action_rect);
     let top = info_rect.y;
     // Pad mode leaves the command cards to the ring: their plate, the
     // rally mark over them and the cards themselves stay undrawn, and
-    // nothing else moves. Where they stood, a legend names the buttons
-    // that open the rings.
-    let legend = pad_legend(panel, pad)
-        .map(|legend| (legend, pad_legend_band(action_rect, cards_x, info_rect)));
+    // nothing else moves. A legend at one spot names the buttons that open
+    // the rings, until one opens and its own legend takes over.
+    let legend = pad_legend(panel, pad).filter(|_| input.ring.is_none());
     let (action_rect, card_rects): (Rect, &[Rect]) = if hands.pad_mode() {
         (Rect::new(0.0, 0.0, 0.0, 0.0), &[])
     } else {
@@ -1542,10 +1551,10 @@ pub(crate) fn draw_panel(
         fill_rect(rect, crate::theme::SURFACE_BAND);
         draw_rectangle(rect.x, rect.y, rect.w, s, crate::theme::EDGE_WARM);
     }
-    if let Some((legend, vacated)) = legend {
+    if let Some(legend) = legend {
         let size = crate::theme::Type::Body.at(s);
-        let x = pad_legend_x(vacated, legend.width(size), s);
-        let baseline = vacated.y + vacated.h * 0.5 + size * 0.35;
+        let x = spot.x(legend.width(size));
+        let baseline = spot.middle.y + size * 0.35;
         legend.draw_at(sprites, x, baseline, size, TEXT_SECONDARY, TEXT_PRIMARY);
     }
     let header = top + measured.header_pad;
@@ -2170,23 +2179,41 @@ pub(crate) fn pad_legend(
     })
 }
 
-/// The band pad mode's legend stands in: the card plate it vacated or, for
-/// a selection with no cards to lay one out, such as a structure whose
-/// only command is Stop, the stretch just right of the info plate.
-fn pad_legend_band(plate: Rect, cards_x: f32, info: Rect) -> Rect {
-    if plate.w > 0.0 {
-        plate
-    } else {
-        Rect::new(cards_x, info.y, 0.0, info.h)
-    }
+/// How far above the window's bottom edge pad mode's legend centers, in
+/// logical px at 1x: the middle of a one-row command band.
+const PAD_LEGEND_RISE: f32 = 46.0;
+
+/// Where pad mode's legend stands, whatever is selected: centered on
+/// `middle`, the window's middle near its bottom edge, and kept between
+/// the x bounds of `room`, clear of the info plate and the minimap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LegendSpot {
+    middle: Vec2,
+    room: (f32, f32),
 }
 
-/// Where pad mode's legend starts: centered on the vacated card plate, but
-/// never left of its inset, where the info plate would cover the first
-/// button. A plate too narrow for the line lets it run on to the right,
-/// where nothing draws in pad mode.
-fn pad_legend_x(vacated: Rect, width: f32, s: f32) -> f32 {
-    (vacated.x + (vacated.w - width) * 0.5).max(vacated.x + 12.0 * s)
+impl LegendSpot {
+    /// The spot in a `viewport` window at UI scale `s`, beside the info
+    /// plate `info` and the minimap where it shows.
+    fn at(viewport: Vec2, s: f32, info: Rect, minimap: Option<Rect>) -> Self {
+        let inset = 12.0 * s;
+        let right = minimap.map_or(viewport.x, |minimap| minimap.x);
+        Self {
+            middle: vec2(viewport.x * 0.5, viewport.y - PAD_LEGEND_RISE * s),
+            room: (info.right() + inset, right - inset),
+        }
+    }
+
+    /// Where a line `width` wide starts: centered, unless that would run
+    /// into the minimap or the info plate, which only a window under the
+    /// layout floor brings about. A room too narrow for the line lets it
+    /// run on to the right, as the info plate would otherwise cover its
+    /// first button.
+    fn x(&self, width: f32) -> f32 {
+        (self.middle.x - width * 0.5)
+            .min(self.room.1 - width)
+            .max(self.room.0)
+    }
 }
 
 /// The hover tooltip for panel cards, drawn over everything: name,

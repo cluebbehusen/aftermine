@@ -17,14 +17,15 @@ const POINTED_GROWTH: f32 = 1.12;
 /// An open ring as one frame lays it out.
 pub(crate) struct RingLayout {
     ring: Ring,
-    geometry: Geometry,
+    pub(super) geometry: Geometry,
     pointed: Option<usize>,
     /// How far its scale-in has run, from 0 to 1.
     opened: f32,
 }
 
-/// Lays the open ring out from the panel this frame built, between the
-/// top bar and the command panel. None while no ring is open.
+/// Lays the open ring out from the panel this frame built, in the
+/// window's middle between the top bar and `bottom`. None while no ring is
+/// open.
 pub(crate) fn layout(
     game: &crate::game::Scene<'_>,
     input: &InputState,
@@ -35,7 +36,6 @@ pub(crate) fn layout(
     let open = input.ring.as_ref()?;
     let ring = crate::input::pad_ring::shown(game, panel, input)?;
     let geometry = Geometry::fit(
-        input.reticle.point(),
         env.viewport,
         env.ui,
         crate::layout::TOP_BAR_H * env.ui,
