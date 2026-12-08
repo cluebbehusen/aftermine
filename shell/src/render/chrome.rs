@@ -19,21 +19,25 @@ fn paused_status(key: &str, keyless: bool) -> String {
     }
 }
 
-/// The alert badge says what the alerts warn of, an attack before an
-/// assembling experimental, and names the jump key where one exists.
-fn alert_badge_text(kind: crate::game::AlertKind, key: &str, keyless: bool) -> String {
-    let what = match kind {
-        crate::game::AlertKind::Attack => "under attack".to_string(),
-        crate::game::AlertKind::Assembly(machine) => format!(
-            "enemy {} assembling",
-            crate::typography::entity_name(machine.name())
-        ),
-    };
-    if keyless || key.is_empty() {
-        what
-    } else {
-        format!("{what} [{key}]")
-    }
+/// The alert badge stands while an attack alert lives and names the jump
+/// key where one exists. An experimental's alert says its news in a toast,
+/// so it never takes the badge.
+fn alert_badge_text(
+    alerts: &[(Vec2, f32, crate::game::AlertKind)],
+    key: &str,
+    keyless: bool,
+) -> Option<String> {
+    let what = "under attack";
+    alerts
+        .iter()
+        .any(|&(_, _, kind)| kind == crate::game::AlertKind::Attack)
+        .then(|| {
+            if keyless || key.is_empty() {
+                what.to_string()
+            } else {
+                format!("{what} [{key}]")
+            }
+        })
 }
 
 /// The idle badge names its key where one exists, and an unbound key reads
@@ -1767,14 +1771,12 @@ pub(super) fn top_bar_layout(
     };
     let idle = (idle > 0).then(|| idle_badge_text(idle, &label(Action::CycleIdleWorker), keyless));
     // Alerts age out in a few seconds and hold while paused, so the
-    // badge shows exactly while the minimap still pulses one.
-    let alert = game
-        .presentation
-        .alerts
-        .iter()
-        .map(|&(_, _, kind)| kind)
-        .min_by_key(|kind| *kind != crate::game::AlertKind::Attack)
-        .map(|kind| alert_badge_text(kind, &label(Action::JumpToLastAlert), keyless));
+    // badge shows exactly while the minimap still pulses an attack.
+    let alert = alert_badge_text(
+        &game.presentation.alerts,
+        &label(Action::JumpToLastAlert),
+        keyless,
+    );
     let status = if game.clock.paused {
         paused_status(&label(Action::TogglePause), keyless)
     } else if (game.clock.speed - 1.0).abs() > f64::EPSILON {

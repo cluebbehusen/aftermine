@@ -6,28 +6,16 @@ fn hud_copy_names_keys_only_on_desktop() {
     assert_eq!(idle_badge_text(3, "F1", false), "3 idle [F1]");
     assert_eq!(idle_badge_text(3, "", false), "3 idle");
     crate::platform::tests::assert_touch_copy(&idle_badge_text(3, "F1", true));
+    let attack = [(Vec2::ZERO, 0.0, AlertKind::Attack)];
     assert_eq!(
-        alert_badge_text(AlertKind::Attack, "Tab", false),
-        "under attack [Tab]"
+        alert_badge_text(&attack, "Tab", false).as_deref(),
+        Some("under attack [Tab]")
     );
     assert_eq!(
-        alert_badge_text(AlertKind::Attack, "", false),
-        "under attack"
+        alert_badge_text(&attack, "", false).as_deref(),
+        Some("under attack")
     );
-    assert_eq!(
-        alert_badge_text(
-            AlertKind::Assembly(aftermine_sim::UnitKind::Maw),
-            "Tab",
-            false
-        ),
-        "enemy Maw assembling [Tab]"
-    );
-    crate::platform::tests::assert_touch_copy(&alert_badge_text(AlertKind::Attack, "Tab", true));
-    crate::platform::tests::assert_touch_copy(&alert_badge_text(
-        AlertKind::Assembly(aftermine_sim::UnitKind::Maw),
-        "Tab",
-        true,
-    ));
+    crate::platform::tests::assert_touch_copy(&alert_badge_text(&attack, "Tab", true).unwrap());
     for team in [false, true] {
         for hands in crate::platform::tests::ALL_HANDS {
             let hint = concede_hint(hands, team);
@@ -589,5 +577,20 @@ fn the_queue_tab_keeps_clear_of_the_performance_readout() {
     assert!(
         tab.y >= readout.bottom() && tab.x >= readout.x && tab.right() <= readout.right(),
         "{tab:?} under {readout:?}"
+    );
+}
+
+#[test]
+fn an_experimental_alert_never_takes_the_badge() {
+    use crate::game::AlertKind;
+    let maw = (
+        Vec2::ZERO,
+        0.0,
+        AlertKind::Assembly(aftermine_sim::UnitKind::Maw),
+    );
+    assert_eq!(alert_badge_text(&[maw], "Tab", false), None);
+    assert_eq!(
+        alert_badge_text(&[maw, (Vec2::ZERO, 0.0, AlertKind::Attack)], "Tab", false).as_deref(),
+        Some("under attack [Tab]")
     );
 }
