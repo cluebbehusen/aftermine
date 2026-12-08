@@ -553,6 +553,13 @@ fn open_recording(path: &std::path::Path, cancel: &Cancellation) -> Result<Outpu
 fn failure_line(intent: &Intent, error: &anyhow::Error) -> String {
     match intent {
         Intent::Watch(_) => "Could not open the replay".to_string(),
+        Intent::Load(_) | Intent::Continue
+            if error
+                .downcast_ref::<crate::saved_game::OtherSim>()
+                .is_some() =>
+        {
+            "Could not load a save from another version of Aftermine".to_string()
+        }
         Intent::Load(_) | Intent::Continue => "Could not load that save".to_string(),
         _ => error.to_string(),
     }

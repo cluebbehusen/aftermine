@@ -12,6 +12,7 @@
 //!   tick that killed it.
 //! - `result` is set at most once; once set, ticks are frozen no-ops.
 
+mod conform;
 mod goal;
 mod order_key;
 mod placement;
@@ -2212,7 +2213,9 @@ impl State {
     ///
     /// Every struct is destructured field by field, so a new field does not
     /// compile until its checks are decided; give each new check a fixture
-    /// in `sim/tests/integration/state_integrity.rs`.
+    /// in `sim/tests/integration/state_integrity.rs`. A check that bounds a
+    /// saved value by a stat also needs its adjustment in `state/conform.rs`,
+    /// or a save from before that stat was lowered no longer loads.
     ///
     /// Public so tests and tooling can re-check a state they hold; the sim
     /// itself never calls it inside [`State::tick`].
@@ -4145,15 +4148,17 @@ fn unit_inside_envelope(u: &Unit) -> bool {
 /// exact formula, so any other pairing is a forgery — and one that would
 /// underflow the `u32` subtraction the next drain performs.
 fn salvage_ledger_coherent(b: &Building) -> bool {
-    if b.salvage_drained > SALVAGE_LEDGER_CEILING {
-        return false;
-    }
+    b.salvage_drained <= SALVAGE_LEDGER_CEILING
+        && u64::from(b.salvage_credited) == salvage_credit(b)
+}
+
+/// The scrap a building's cumulative salvage drain has credited.
+fn salvage_credit(b: &Building) -> u64 {
     let stats = b.stats();
-    let basis = stats.construction.cost;
-    let target =
-        u64::from(b.salvage_drained) * u64::from(basis) * crate::stats::SALVAGE_REFUND_PERMILLE
-            / (1000 * u64::from(stats.max_hp));
-    u64::from(b.salvage_credited) == target
+    u64::from(b.salvage_drained)
+        * u64::from(stats.construction.cost)
+        * crate::stats::SALVAGE_REFUND_PERMILLE
+        / (1000 * u64::from(stats.max_hp))
 }
 
 /// Why [`State::place_refusal`] said no. Own-state facts only — no
@@ -4869,14 +4874,42 @@ impl From<StateWire> for State {
 
 impl<'de> Deserialize<'de> for State {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut state: State = StateWire::deserialize(deserializer)?.into();
-        state.rebuild_building_occupancy();
-        state
-            .validate_invariants()
-            .map_err(serde::de::Error::custom)?;
-        // Built once the map is known sound: a forged grid must fail
-        // validation before anything floods it.
-        state.sky_labels = sky::SkyLabels::of(&state);
-        Ok(state)
+        checked(StateWire::deserialize(deserializer)?.into()).map_err(serde::de::Error::custom)
+    }
+}
+
+/// `state`, read from the wire, once it passes the checks.
+fn checked(mut state: State) -> Result<State, StateIntegrityError> {
+    state.rebuild_building_occupancy();
+    state.validate_invariants()?;
+    // Built once the map is known sound: a forged grid must fail
+    // validation before anything floods it.
+    state.sky_labels = sky::SkyLabels::of(&state);
+    Ok(state)
+}
+
+/// A world saved under another sim's rules, read without the checks, so
+/// [`ForeignState::conform`] can bring it within today's stats before they
+/// run. Nothing else can be done with it.
+pub struct ForeignState(State);
+
+impl<'de> Deserialize<'de> for ForeignState {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self(StateWire::deserialize(deserializer)?.into()))
+    }
+}
+
+impl ForeignState {
+    /// The hash of the world as it was saved, before any adjustment.
+    pub fn hash(&self) -> u64 {
+        self.0.hash()
+    }
+
+    /// The world with each value a lowered stat now bounds brought within
+    /// it, once it passes the checks a world read from the wire must.
+    pub fn conform(self) -> Result<State, StateIntegrityError> {
+        let mut state = self.0;
+        state.conform_to_stats();
+        checked(state)
     }
 }

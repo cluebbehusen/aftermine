@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct GameCheckpoint {
-    session: SessionCheckpoint,
+pub(crate) struct GameCheckpoint<S = aftermine_sim::State, H = Option<SessionHistory>> {
+    session: SessionCheckpoint<S>,
     /// The local seat; for a LAN match, the host's.
     human: PlayerId,
     concede_stats: Option<aftermine_kit::stats::MatchStats>,
@@ -19,8 +19,13 @@ pub(crate) struct GameCheckpoint {
     lan: Option<LanManifest>,
     /// The commands recorded since the scenario's start, unless the
     /// recording began at a world.
-    history: Option<SessionHistory>,
+    history: H,
 }
+
+/// A save read to be fitted to today's stats: its world unchecked, and its
+/// command history skipped, since that would replay under other rules.
+pub(crate) type ForeignCheckpoint =
+    GameCheckpoint<aftermine_sim::ForeignState, serde::de::IgnoredAny>;
 
 /// The joined players of a saved LAN match: each human seat other than the
 /// host's, with the installation that played it, so a resume can seat
@@ -278,6 +283,29 @@ pub(crate) struct RestoredGame {
     boundary_fog: crate::boundary_fog::BoundaryFog,
     /// The autosave slot the save came from, which the match keeps.
     slot: Option<crate::autosave::SaveSlot>,
+}
+
+impl ForeignCheckpoint {
+    /// This save with its world fitted to today's stats. Without its command
+    /// history, the match's recording starts at the save.
+    pub(crate) fn conform(self) -> Result<GameCheckpoint> {
+        let Self {
+            session,
+            human,
+            concede_stats,
+            boundary_fog,
+            lan,
+            history: _,
+        } = self;
+        Ok(GameCheckpoint {
+            session: session.conform()?,
+            human,
+            concede_stats,
+            boundary_fog,
+            lan,
+            history: None,
+        })
+    }
 }
 
 impl GameCheckpoint {

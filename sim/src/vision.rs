@@ -411,6 +411,49 @@ impl Vision {
         }
     }
 
+    /// Brings what this view remembers within today's stats at `tick`: ghost
+    /// hp within its tier, each memory of recent tiles within its cap and
+    /// horizon, and warhead exposure within the lock.
+    pub(crate) fn conform_to_stats(&mut self, tick: crate::Tick) {
+        use crate::stats;
+        for ghost in &mut self.ghosts {
+            if usize::from(ghost.tier) < ghost.kind.tiers().len() {
+                ghost.hp = ghost.hp.min(ghost.kind.tier_stats(ghost.tier).max_hp);
+            }
+        }
+        for (memory, cap, ticks) in [
+            (
+                &mut self.salvage_incidents,
+                stats::HARVEST_INCIDENT_CAP,
+                stats::HARVEST_INCIDENT_MEMORY_TICKS,
+            ),
+            (
+                &mut self.shell_impacts,
+                stats::SHELL_IMPACT_CAP,
+                stats::SHELL_IMPACT_MEMORY_TICKS,
+            ),
+            (
+                &mut self.downed_shells,
+                stats::DOWNED_SHELL_CAP,
+                stats::DOWNED_SHELL_MEMORY_TICKS,
+            ),
+        ] {
+            memory.truncate(cap);
+            let horizon = tick.saturating_add(ticks);
+            for recent in memory {
+                recent.expires_at = recent.expires_at.min(horizon);
+            }
+        }
+        self.fog_shots.truncate(stats::FOG_SHOT_CAP);
+        let horizon = tick.saturating_add(stats::FOG_SHOT_MEMORY_TICKS);
+        for shot in &mut self.fog_shots {
+            shot.expires_at = shot.expires_at.min(horizon);
+        }
+        for track in &mut self.warheads {
+            track.exposure = track.exposure.min(LOCKED);
+        }
+    }
+
     /// Enemy buildings as last observed. Records freeze when sight is lost
     /// or a completed mine becomes concealed, even on visible ground.
     /// Draw live state only for currently observable buildings; otherwise

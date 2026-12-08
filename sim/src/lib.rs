@@ -24,9 +24,9 @@ pub use ids::{
 };
 pub use scenario::Scenario;
 pub use state::{
-    Aim, Building, BuildingPhase, ExtractorIncome, ExtractorSupport, GameResult, Goal, Leash,
-    Motor, Order, OrderKey, PlaceRefusal, Player, Rally, Recovery, Resume, Rider, State,
-    StateIntegrityError, Unit, Unloading, Worker,
+    Aim, Building, BuildingPhase, ExtractorIncome, ExtractorSupport, ForeignState, GameResult,
+    Goal, Leash, Motor, Order, OrderKey, PlaceRefusal, Player, Rally, Recovery, Resume, Rider,
+    State, StateIntegrityError, Unit, Unloading, Worker,
 };
 pub use stats::{BuildingKind, ProjectileKind, UnitKind};
 pub use tick::{CommandPhase, CommandPhaseView};

@@ -473,3 +473,17 @@ fn a_record_already_gone_counts_as_deleted_and_a_real_failure_names_its_kind() {
         "Could not delete that replay"
     );
 }
+
+#[test]
+fn a_failed_load_of_a_save_another_sim_wrote_says_so() {
+    let other = anyhow::anyhow!("checkpoint world").context(crate::saved_game::OtherSim);
+    assert_eq!(
+        failure_line(&Intent::Continue, &other),
+        "Could not load a save from another version of Aftermine"
+    );
+    let damaged = anyhow::anyhow!("save payload length mismatch");
+    assert_eq!(
+        failure_line(&Intent::Continue, &damaged),
+        "Could not load that save"
+    );
+}

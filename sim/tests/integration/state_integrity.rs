@@ -138,7 +138,7 @@ fn foundry_of(d: &Value, player: &Value) -> Value {
         .clone()
 }
 
-fn snapshot() -> Value {
+pub(crate) fn snapshot() -> Value {
     let mut state = arena().build().unwrap();
     let (harvester, bombard) = (state.units()[0].id, state.units()[1].id);
     state.tick(&[
@@ -159,7 +159,7 @@ fn snapshot() -> Value {
 /// warhead flies until East has tracked it, while East's Lattice assembles
 /// its first interceptor. Every piece of magazine, launch-deck, warhead and
 /// tracking state is live in the result.
-fn strike() -> Value {
+pub(crate) fn strike() -> Value {
     let mut scenario = arena();
     scenario.buildings.extend([
         BuildingSpec {
@@ -204,7 +204,7 @@ fn strike() -> Value {
 /// West raises a Maw cradle with four Excavators and a fifth standing by,
 /// a few ticks after the first work landed, so the cradle is public and
 /// its crew are live holders.
-fn cradle() -> Value {
+pub(crate) fn cradle() -> Value {
     let mut scenario = arena();
     scenario.players[0].scrap = aftermine_sim::stats::UnitKind::Maw.stats().cost;
     scenario.buildings.extend([
@@ -268,7 +268,7 @@ fn cradle() -> Value {
 }
 
 /// Where the first building of `kind` sits in a snapshot's list.
-fn kind_index(d: &Value, kind: &str) -> usize {
+pub(crate) fn kind_index(d: &Value, kind: &str) -> usize {
     d["buildings"]
         .as_array()
         .unwrap()
@@ -2886,7 +2886,7 @@ fn a_dangling_order_target_is_not_a_forgery() {
     assert!(state.unit(UnitId(live)).is_some());
 }
 
-fn pending_crash(d: &Value) -> Value {
+pub(crate) fn pending_crash(d: &Value) -> Value {
     let started = d["tick"].as_u64().unwrap() - 1;
     json!({
         "unit": 0, "player": 0, "kind": "condor", "heading": 0,
