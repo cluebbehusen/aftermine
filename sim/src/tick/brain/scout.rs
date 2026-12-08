@@ -4,7 +4,9 @@
 //! threat its team knows of. Otherwise it walks to the safe tile nearest the
 //! tile that still sees it. When its own ground turns dangerous it backs away,
 //! and when no safe view exists it waits. Each tick spent that way is a tick of
-//! caution; past [`SCOUT_HOLD_TICKS`] of them the scout gives the leg up.
+//! caution; past [`SCOUT_HOLD_TICKS`] of them the scout gives the leg up. An
+//! enemy the scout outruns turns it back only from close to its fire: farther
+//! out the scout keeps on toward its view, never stepping closer.
 
 use super::super::movement::half_turn_reversed;
 use super::super::reach::Reach;
@@ -34,8 +36,10 @@ pub(super) fn scout(
 ) {
     let unit = state.unit(id).expect("caller checked");
     let (tile, player, heading) = (unit.tile(), unit.player, unit.heading);
-    let vision = unit.kind.stats().vision;
+    let stats = unit.kind.stats();
+    let vision = stats.vision;
     let endangered = danger.scout_contains(tile);
+    let pressed = endangered && danger.scout_pressed(tile, stats.speed);
     // A crowd of scouts sent to one tile cannot all stand on it; one that
     // sees it and touches the crowd already there has arrived with them.
     // Danger outranks arrival: a scout that reaches its tile as a threat
@@ -59,11 +63,11 @@ pub(super) fn scout(
     // still end somewhere that sees the target.
     let keep = path.is_some_and(|path| {
         eligible(path.goal)
-            && (endangered || sees(path.goal, target, vision))
+            && (pressed || sees(path.goal, target, vision))
             && keep_flagged_route(state, id, path, step)
             && !round_hull_now(state, id, path, step)
     });
-    let cautious = endangered || flagged;
+    let cautious = pressed || flagged;
     if keep {
         if cautious {
             caution(state, id, events);
@@ -87,6 +91,7 @@ pub(super) fn scout(
                 tile,
                 heading,
                 endangered,
+                pressed,
             },
             target,
             vision,
@@ -117,6 +122,8 @@ struct Origin {
     heading: u8,
     /// Whether known danger covers `tile`.
     endangered: bool,
+    /// Whether that danger turns the scout back.
+    pressed: bool,
 }
 
 /// Where a plan sends the scout.
@@ -129,8 +136,10 @@ enum Route {
 
 /// The safe walk to the best place that sees `target`: the target itself
 /// when it is safe, else the safe tile nearest it that still sees it. A
-/// scout standing in danger first backs away to the nearest safe ground it
-/// can reach without closing on any threat, and plans its view from there.
+/// scout pressed by danger first backs away to the nearest safe ground it
+/// can reach without closing on any threat, and plans its view from there;
+/// one only inside the margin of an enemy it outruns backs away only when
+/// no view can be reached without closing on it.
 fn plan(
     state: &State,
     danger: &GroundSalvageDanger,
@@ -144,15 +153,19 @@ fn plan(
         tile: from,
         heading,
         endangered,
+        pressed,
     } = origin;
     let eligible = |at: TilePos| {
         known_ground_passable(state, danger, player, at) && !danger.scout_contains(at)
     };
-    if endangered {
+    let retreat = || {
         let reverse = half_turn_reversed(state, from, heading);
         let refuges = super::super::goals::ring_scan(from, SCOUT_RETREAT_RADIUS, reverse)
             .filter(|&at| eligible(at));
-        return route_first(state, danger, scout, from, refuges);
+        route_first(state, danger, scout, from, refuges)
+    };
+    if pressed {
+        return retreat();
     }
     let frame = crate::tick::rect_approach_origin(state, player, from, target, (1, 1));
     let mut views: Vec<TilePos> = (-vision..=vision)
@@ -171,6 +184,9 @@ fn plan(
     let found = route_first(state, danger, scout, from, views);
     if standing {
         return found.or(Some(Route::Here));
+    }
+    if endangered {
+        return found.or_else(retreat);
     }
     found
 }

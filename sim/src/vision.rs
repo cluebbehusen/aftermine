@@ -824,6 +824,10 @@ impl RowCoverage {
 struct MobileGroundPressure {
     pos: Vec2Fx,
     reach_sq: Fx,
+    /// Squared reach of its fire plus [`crate::stats::SCOUT_FIRE_CUSHION`]:
+    /// how close a scout that outruns it may come before backing away.
+    fire_sq: Fx,
+    speed: Fx,
     strength: u64,
     hostile: bool,
 }
@@ -908,15 +912,15 @@ impl GroundSalvageDanger {
                 if hostile && !vision.sees_unit(unit) {
                     return None;
                 }
-                let range = unit
-                    .kind
-                    .stats()
-                    .max_range_vs(crate::stats::Domain::Ground)?
-                    + crate::stats::HARVEST_MOBILE_DANGER_MARGIN;
                 let stats = unit.kind.stats();
+                let fire = stats.max_range_vs(crate::stats::Domain::Ground)?;
+                let range = fire + crate::stats::HARVEST_MOBILE_DANGER_MARGIN;
+                let fire = fire + crate::stats::SCOUT_FIRE_CUSHION;
                 Some(MobileGroundPressure {
                     pos: unit.pos,
                     reach_sq: range * range,
+                    fire_sq: fire * fire,
+                    speed: stats.speed,
                     strength: u64::from(stats.cost).saturating_mul(u64::from(unit.hp))
                         / u64::from(stats.max_hp),
                     hostile,
@@ -1402,8 +1406,17 @@ impl GroundSalvageDanger {
     /// so a lone scout never walks into fire because an army stands nearby.
     pub(crate) fn scout_contains(&self, tile: TilePos) -> bool {
         self.lane_memo(tile, lane::SCOUT_SET, lane::SCOUT, || {
-            self.scout_threatened(tile, None)
+            self.scout_threatened(tile, None, None)
         })
+    }
+
+    /// Whether a scout of `speed` standing on `tile` must back out of
+    /// danger: as [`Self::scout_contains`], except that a visible enemy
+    /// slower than the scout presses it only inside its fire plus
+    /// [`crate::stats::SCOUT_FIRE_CUSHION`]. Beyond that the scout outruns
+    /// it, so it keeps to its way, stepping no closer.
+    pub(crate) fn scout_pressed(&self, tile: TilePos, speed: Fx) -> bool {
+        self.scout_threatened(tile, None, Some(speed))
     }
 
     /// Whether a scout route planned from `from` may cross `tile`. Safe
@@ -1414,12 +1427,13 @@ impl GroundSalvageDanger {
     /// step beside one must open the distance, because the follower cuts
     /// corners closer than the trigger radius.
     pub(crate) fn scout_route_safe_from(&self, from: TilePos, tile: TilePos) -> bool {
-        !self.scout_contains(tile) || !self.scout_threatened(tile, Some(from))
+        !self.scout_contains(tile) || !self.scout_threatened(tile, Some(from), None)
     }
 
     /// Whether some threat covers `tile`; with `from`, only threats that
-    /// `tile` is closer to than `from` is count.
-    fn scout_threatened(&self, tile: TilePos, from: Option<TilePos>) -> bool {
+    /// `tile` is closer to than `from` is count; with `outrun`, a visible
+    /// enemy slower than that covers only its fire's cushioned reach.
+    fn scout_threatened(&self, tile: TilePos, from: Option<TilePos>, outrun: Option<Fx>) -> bool {
         let approaches = |next: i64, origin: Option<i64>| origin.is_none_or(|was| next < was);
         let point = tile.center();
         let from_point = from.map(TilePos::center);
@@ -1460,8 +1474,12 @@ impl GroundSalvageDanger {
         if cells.mobile.at(cell).iter().any(|&i| {
             let pressure = &self.mobile[i as usize];
             let next = pressure.pos.dist_sq(point);
+            let reach_sq = match outrun {
+                Some(speed) if pressure.speed < speed => pressure.fire_sq,
+                _ => pressure.reach_sq,
+            };
             pressure.hostile
-                && next <= pressure.reach_sq
+                && next <= reach_sq
                 && closer(next, from_point.map(|from| pressure.pos.dist_sq(from)))
         }) {
             return true;
