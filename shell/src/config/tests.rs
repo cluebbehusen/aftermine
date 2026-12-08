@@ -421,9 +421,12 @@ fn an_empty_secondary_slot_and_rebound_primary_survive_reload() {
 #[test]
 fn the_driver_quiet_config_has_the_current_shape() {
     // Driver captures install this file as the shell's settings, and a
-    // stale shape would silently fall back to defaults.
-    let config: Config =
+    // setting it lacks or that no longer reads would silently load at its
+    // default, so it must hold exactly the settings this build writes.
+    let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../driver/src/quiet_config.json")).unwrap();
+    let config: Config = serde_json::from_value(fixture.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&config).unwrap(), fixture);
     assert_eq!(config.version, CONFIG_VERSION);
     assert_eq!(config.volumes.master, 0.0);
     // A capture that launches to Home must not wait out the first-launch report.
@@ -629,6 +632,13 @@ fn config_text_round_trips_and_falls_back_to_defaults() {
     assert_eq!(Config::from_text(Some(&config.text())), config);
     assert_eq!(Config::from_text(None), Config::default());
     assert_eq!(Config::from_text(Some("not json")), Config::default());
+    assert_eq!(Config::from_text(Some("[1, 2]")), Config::default());
+    let mut unversioned = serde_json::to_value(&config).unwrap();
+    unversioned.as_object_mut().unwrap().remove("version");
+    assert_eq!(
+        Config::from_text(Some(&unversioned.to_string())),
+        Config::default()
+    );
     let other_version = Config {
         version: CONFIG_VERSION + 1,
         ..config
@@ -637,6 +647,110 @@ fn config_text_round_trips_and_falls_back_to_defaults() {
         Config::from_text(Some(&other_version.text())),
         Config::default()
     );
+}
+
+/// A config with every setting the tests below edit away from its default.
+fn customized() -> Config {
+    use crate::action::{Action, Chord};
+    use crate::tutorial::Lesson;
+    let mut config = Config {
+        performance_display: PerformanceDisplay::Fps,
+        ui_scale: 1.25,
+        volumes: Volumes {
+            master: 0.75,
+            music: 0.5,
+            ..Volumes::default()
+        },
+        match_tips: true,
+        player_name: Some("Tester".to_owned()),
+        install_id: Some(aftermine_net::InstallId::new(7).to_hex()),
+        lessons_done: vec![Lesson::Command, Lesson::Scrap],
+        first_match_done: true,
+        cold_open_seen: true,
+        ..Config::default()
+    };
+    assert!(
+        config
+            .bindings
+            .rebind(Action::Patrol, Chord::bare(aftermine_protocol::Key::J))
+    );
+    let config = config.sanitized();
+    assert_ne!(
+        config.performance_display,
+        Config::default().performance_display
+    );
+    assert_ne!(config.ui_scale, Config::default().ui_scale);
+    assert_ne!(config.bindings, Config::default().bindings);
+    config
+}
+
+/// `saved` as this build loads it after `edit` changes its JSON.
+fn loaded_after(saved: &Config, edit: impl FnOnce(&mut serde_json::Value)) -> Config {
+    let mut json = serde_json::to_value(saved).unwrap();
+    edit(&mut json);
+    Config::from_text(Some(&json.to_string()))
+}
+
+#[test]
+fn a_setting_the_file_lacks_loads_at_its_default_and_the_rest_stand() {
+    let saved = customized();
+    let loaded = loaded_after(&saved, |json| {
+        json.as_object_mut().unwrap().remove("match_tips");
+        json["volumes"].as_object_mut().unwrap().remove("music");
+    });
+    let defaults = Config::default();
+    assert_eq!(
+        loaded,
+        Config {
+            match_tips: defaults.match_tips,
+            volumes: Volumes {
+                music: defaults.volumes.music,
+                ..saved.volumes
+            },
+            ..saved.clone()
+        }
+    );
+    assert_ne!(saved.match_tips, defaults.match_tips);
+    assert_ne!(saved.volumes.music, defaults.volumes.music);
+}
+
+#[test]
+fn a_setting_this_build_cannot_read_resets_alone() {
+    let saved = customized();
+    let loaded = loaded_after(&saved, |json| {
+        json["lessons_done"] = serde_json::json!(["a_removed_lesson"]);
+        json["performance_display"] = serde_json::json!("a_removed_mode");
+        json["ui_scale"] = serde_json::json!("large");
+        json["volumes"]["music"] = serde_json::json!("low");
+        json["bindings"]["bindings"][0]["action"] = serde_json::json!("a_removed_action");
+    });
+    let defaults = Config::default();
+    assert_eq!(
+        loaded,
+        Config {
+            lessons_done: defaults.lessons_done,
+            performance_display: defaults.performance_display,
+            ui_scale: defaults.ui_scale,
+            volumes: Volumes {
+                music: defaults.volumes.music,
+                ..saved.volumes
+            },
+            bindings: defaults.bindings,
+            ..saved
+        }
+    );
+    assert_ne!(saved.volumes.master, defaults.volumes.master);
+}
+
+#[test]
+fn settings_a_newer_build_wrote_are_ignored() {
+    let saved = customized();
+    assert_eq!(loaded_after(&saved, |_| {}), saved);
+    let loaded = loaded_after(&saved, |json| {
+        json["a_future_setting"] = serde_json::json!(3);
+        json["volumes"]["a_future_bus"] = serde_json::json!(0.5);
+    });
+    assert_eq!(loaded, saved);
 }
 
 #[test]
