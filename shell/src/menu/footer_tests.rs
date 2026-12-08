@@ -16,18 +16,23 @@ fn the_footer_names_only_what_the_hands_in_use_have() {
 }
 
 #[test]
-fn touch_rows_stay_a_full_fingertip_tall_and_desktop_rows_pack() {
-    for s in [1.0, 1.25] {
-        let long_list_short_window = (300.0 * s, 20);
-        let touch = row_pitch(long_list_short_window.0, long_list_short_window.1, s, true);
+fn rows_keep_their_full_pitch_and_the_delete_chip_fits_its_label() {
+    for s in [1.0, 1.25, 2.0] {
+        let touch = row_pitch(s, true);
         assert!(
             touch - ROW_GAP * s >= crate::theme::MIN_TOUCH_TARGET * s,
             "a touch row's target is at least a fingertip"
         );
-        let desktop = row_pitch(long_list_short_window.0, long_list_short_window.1, s, false);
-        assert_eq!(desktop, MIN_ROW * s, "desktop packs before it scrolls");
-        assert_eq!(row_pitch(600.0 * s, 5, s, false), ITEM_HEIGHT * s);
-        assert_eq!(row_pitch(600.0 * s, 5, s, true), touch, "one touch pitch");
+        assert_eq!(row_pitch(s, false), ITEM_HEIGHT * s);
+        for pitch in [touch, row_pitch(s, false)] {
+            let row = Rect::new(0.0, 0.0, 760.0 * s, pitch - ROW_GAP * s);
+            let chip = row_action_chip(row, s, 50.0 * s);
+            assert!(
+                chip.h >= crate::theme::Type::Body.at(s),
+                "the chip stands taller than its label at scale {s}"
+            );
+            assert!(chip.y >= row.y && chip.bottom() <= row.bottom());
+        }
     }
 }
 
