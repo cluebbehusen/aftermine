@@ -143,31 +143,25 @@ impl MotionSnapshot {
             .units
             .iter()
             .filter_map(|unit| {
-                if unit.kind.stats().domain == Domain::Ground {
-                    return (unit.drive_speed() > Fx::ZERO).then_some((
-                        unit.id,
-                        chassis::compass::dir(unit.heading) * unit.drive_speed(),
-                    ));
-                }
-                let path = unit.path.as_ref()?;
-                let next = path.waypoints.get(path.next as usize)?.center();
-                let delta = next - unit.pos;
-                let distance = delta.length();
-                (distance > Fx::ZERO)
-                    .then(|| (unit.id, delta * (unit.kind.stats().speed / distance)))
+                super::super::movement::apparent_velocity(unit).map(|velocity| (unit.id, velocity))
             })
             .collect();
         Self { velocities }
     }
 
-    fn position_after(&self, target: UnitId, current: Vec2Fx, ticks: u64) -> Option<Vec2Fx> {
+    /// The motion `target` showed as the tick began, if it was moving.
+    fn velocity(&self, target: UnitId) -> Option<Vec2Fx> {
         let slot = self
             .velocities
             .binary_search_by_key(&target, |(id, _)| *id)
             .ok()?;
+        Some(self.velocities[slot].1)
+    }
+
+    fn position_after(&self, target: UnitId, current: Vec2Fx, ticks: u64) -> Option<Vec2Fx> {
         Some(
             current
-                + self.velocities[slot].1 * Fx::from_num(ticks.min(crate::stats::MAX_LEAD_TICKS)),
+                + self.velocity(target)? * Fx::from_num(ticks.min(crate::stats::MAX_LEAD_TICKS)),
         )
     }
 }
@@ -1953,14 +1947,40 @@ pub(super) fn advance(
             &weapon,
         )
     });
-    if !super::super::movement::advancing_weapon_aligned(unit, projectile_aim.unwrap_or(aim) - pos)
-    {
+    fire_on_the_move(
+        state,
+        id,
+        0,
+        target,
+        projectile_aim.unwrap_or(aim),
+        ShotBuffers {
+            events,
+            hits,
+            launches,
+        },
+    );
+}
+
+/// Fires weapon `slot` of `id`, still on the move, at `target` through
+/// `aim`: a hull-aimed gun only while its heading already bears, a turret
+/// or a flyer once it has turned to bear, and only off cooldown.
+fn fire_on_the_move(
+    state: &mut State,
+    id: UnitId,
+    slot: usize,
+    target: Target,
+    aim: Vec2Fx,
+    buffers: ShotBuffers<'_>,
+) {
+    let unit = state.unit(id).expect("caller checked");
+    let (pos, kind, cooldown) = (unit.pos, unit.kind, unit.cooldowns[slot]);
+    if !super::super::movement::advancing_weapon_aligned(unit, aim - pos) {
         return;
     }
     if kind.stats().turret_turn_rate > 0
         && !super::super::movement::steer_weapon_heading(
             state.unit_mut(id).expect("caller checked"),
-            projectile_aim.unwrap_or(aim) - pos,
+            aim - pos,
         )
     {
         return;
@@ -1971,16 +1991,12 @@ pub(super) fn advance(
     fire_shot(
         state,
         Shot {
-            gunner: Gunner::Unit { id, slot: 0 },
+            gunner: Gunner::Unit { id, slot },
             from: pos,
-            aim: projectile_aim.unwrap_or(aim),
+            aim,
             mark: Mark::Seen(target),
         },
-        ShotBuffers {
-            events,
-            hits,
-            launches,
-        },
+        buffers,
     );
 }
 
@@ -2603,50 +2619,72 @@ pub(super) fn attack(
                 weapon,
             )
         });
-        let unit = state.unit_mut(id).expect("caller checked");
-        unit.path = None;
-        // Reaching the firing stance refreshes the leash patience window,
-        // so a guard can finish a wounded runner past the radius without
-        // licensing a cross-map dive. A target that never comes in reach
-        // grants no window, and its chaser breaks at the radius line.
-        if resume.is_none()
-            && let Some(leash) = unit.leash.as_mut()
-        {
-            leash.patience = crate::stats::LEASH_PATIENCE;
-        }
-        // A gun keeping its firing stance keeps its spades and its swing as
-        // they stood; the retraction above was for a gun leaving it.
-        if matches!(stance, Motor::Braced { .. }) {
-            unit.motor = stance;
-        }
-        let facing = match drum {
-            Some((.., outward)) => -outward,
-            None => projectile_aim.unwrap_or(aim_point) - pos,
+        // A victim running away is followed and fired on the move, as an
+        // Advance fires, rather than chased in stops and starts at the edge
+        // of reach; movement holds the pace once well inside it.
+        let flees = match target {
+            Target::Unit(victim)
+                if drum.is_none() && stats.brace.is_none() && stats.contact_reach.is_none() =>
+            {
+                motion.velocity(victim).is_some_and(|velocity| {
+                    let away = aim_point - pos;
+                    velocity.x * away.x + velocity.y * away.y > Fx::ZERO
+                })
+            }
+            _ => false,
         };
-        if !super::super::movement::steer_weapon_heading(unit, facing) {
+        let aim = projectile_aim.unwrap_or(aim_point);
+        if !flees {
+            let unit = state.unit_mut(id).expect("caller checked");
+            unit.path = None;
+            refresh_leash(unit, resume);
+            // A gun keeping its firing stance keeps its spades and its swing
+            // as they stood; the retraction above was for a gun leaving it.
+            if matches!(stance, Motor::Braced { .. }) {
+                unit.motor = stance;
+            }
+            let facing = match drum {
+                Some((.., outward)) => -outward,
+                None => aim - pos,
+            };
+            if !super::super::movement::steer_weapon_heading(unit, facing) {
+                return;
+            }
+            if cooldowns[pi] == 0 {
+                fire_shot(
+                    state,
+                    Shot {
+                        gunner: Gunner::Unit { id, slot: pi },
+                        from: pos,
+                        aim,
+                        mark: Mark::Seen(stroke),
+                    },
+                    ShotBuffers {
+                        events,
+                        hits,
+                        launches,
+                    },
+                );
+                if contact::square_cutter(kind) {
+                    cut_alongside(state, id, stroke, pi, hits, events);
+                }
+            }
+            fire_sidearms(state, index, id, pi, hits, events);
             return;
         }
-        if cooldowns[pi] == 0 {
-            fire_shot(
-                state,
-                Shot {
-                    gunner: Gunner::Unit { id, slot: pi },
-                    from: pos,
-                    aim: projectile_aim.unwrap_or(aim_point),
-                    mark: Mark::Seen(stroke),
-                },
-                ShotBuffers {
-                    events,
-                    hits,
-                    launches,
-                },
-            );
-            if contact::square_cutter(kind) {
-                cut_alongside(state, id, stroke, pi, hits, events);
-            }
-        }
-        fire_sidearms(state, index, id, pi, hits, events);
-        return;
+        refresh_leash(state.unit_mut(id).expect("caller checked"), resume);
+        fire_on_the_move(
+            state,
+            id,
+            pi,
+            stroke,
+            aim,
+            ShotBuffers {
+                events: &mut *events,
+                hits: &mut *hits,
+                launches: &mut *launches,
+            },
+        );
     }
     // Opportunist guns don't wait for the march to end.
     fire_sidearms(state, index, id, pi, hits, events);
@@ -2766,6 +2804,18 @@ pub(super) fn attack(
     };
     if let Err(reason) = reached {
         stall_attack(state, id, resume, reason, events);
+    }
+}
+
+/// Reaching the firing stance refreshes the leash patience window, so a
+/// guard can finish a wounded runner past the radius without licensing a
+/// cross-map dive. A target that never comes in reach grants no window, and
+/// its chaser breaks at the radius line.
+fn refresh_leash(unit: &mut crate::state::Unit, resume: Option<Resume>) {
+    if resume.is_none()
+        && let Some(leash) = unit.leash.as_mut()
+    {
+        leash.patience = crate::stats::LEASH_PATIENCE;
     }
 }
 

@@ -1831,3 +1831,90 @@ fn a_firing_line_keeps_full_body_spacing() {
         "the line never closed up: {touching} touching pairs"
     );
 }
+
+/// `chaser` ordered onto a slower `victim` running east down an open lane:
+/// the chaser's stops while the victim runs, its least and greatest gap to
+/// the victim after its first shot, and its shots.
+fn chase(chaser: UnitKind, victim: UnitKind) -> (u32, Fx, Fx, usize) {
+    let scenario = open_arena_with(
+        44,
+        14,
+        vec![unit(0, chaser, 3, 6), unit(1, victim, 8, 6)],
+        |_| {},
+    );
+    let mut state = scenario.build().unwrap();
+    let (hunter, runner) = (state.units()[0].id, state.units()[1].id);
+    state.tick(&[
+        cmd(1, orders::run([runner], TilePos::new(40, 6))),
+        cmd(0, orders::attack([hunter], Target::Unit(runner))),
+    ]);
+    let (mut stops, mut shots) = (0, 0);
+    let (mut least, mut most) = (Fx::MAX, Fx::ZERO);
+    for _ in 0..1200 {
+        let events = state.tick(&[]).events;
+        shots += events
+            .iter()
+            .filter(|e| matches!(e, Event::AttackHit { attacker, .. } if *attacker == hunter))
+            .count();
+        let (Some(h), Some(r)) = (state.unit(hunter), state.unit(runner)) else {
+            break;
+        };
+        if r.path.is_none() {
+            break;
+        }
+        if shots > 0 {
+            stops += u32::from(h.path.is_none());
+            least = least.min(h.pos.dist(r.pos));
+            most = most.max(h.pos.dist(r.pos));
+        }
+    }
+    (stops, least, most, shots)
+}
+
+#[test]
+fn an_attacker_follows_a_fleeing_machine_firing_on_the_move() {
+    for (chaser, victim) in [
+        (UnitKind::Buzzard, UnitKind::Bombard),
+        (UnitKind::Sentinel, UnitKind::Breaker),
+    ] {
+        let (stops, least, most, shots) = chase(chaser, victim);
+        let range = chaser.stats().weapons[0].range;
+        assert!(shots >= 2, "{chaser:?} fired on the move: {shots}");
+        assert_eq!(stops, 0, "{chaser:?} never stopped while {victim:?} ran");
+        assert!(
+            most <= range + Fx::ONE,
+            "{chaser:?} stayed in reach: {most}"
+        );
+        assert!(
+            least >= range - Fx::ONE,
+            "{chaser:?} kept pace instead of running it down: {least}"
+        );
+    }
+}
+
+#[test]
+fn an_attacker_stands_to_fire_on_a_machine_that_holds_still() {
+    let scenario = open_arena_with(
+        30,
+        14,
+        vec![
+            unit(0, UnitKind::Sentinel, 3, 6),
+            unit(1, UnitKind::Surveyor, 8, 6),
+        ],
+        |_| {},
+    );
+    let mut state = scenario.build().unwrap();
+    let (hunter, still) = (state.units()[0].id, state.units()[1].id);
+    state.tick(&[cmd(0, orders::attack([hunter], Target::Unit(still)))]);
+    let events = run_until(&mut state, 600, |_, events| {
+        events
+            .iter()
+            .any(|e| matches!(e, Event::AttackHit { attacker, .. } if *attacker == hunter))
+    });
+    assert!(!events.is_empty());
+    run(&mut state, 20);
+    assert!(
+        state.unit(hunter).unwrap().path.is_none(),
+        "it stands to fire"
+    );
+}

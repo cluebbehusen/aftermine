@@ -3444,6 +3444,11 @@ pub const LEASH_STATION_TICKS: u16 = 40;
 /// look alike.
 pub const TARGET_RECHECK_TICKS: crate::Tick = 10;
 
+/// How far inside its reach, in tiles, an attacker following a fleeing
+/// machine closes before it keeps pace instead: the cushion that keeps the
+/// chase in reach as its victim weaves.
+pub const CHASE_HOLD: Fx = Fx::lit("0.5");
+
 /// How far from the escorted unit an escort looks for a fight, in tiles,
 /// capped by its own aggro range. Welders mend escort-party members within
 /// the same distance of it.
