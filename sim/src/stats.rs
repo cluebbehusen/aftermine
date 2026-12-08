@@ -3170,6 +3170,13 @@ pub const SCOUT_HOLD_TICKS: u32 = 160;
 /// tile of the planned path, closer than [`CHARGE_TRIGGER_RADIUS`].
 pub const SCOUT_CHARGE_AVOID_RADIUS: i32 = 2;
 
+/// Tiles past a visible enemy's fire inside which a scout that outruns it
+/// still backs away. Farther out, inside the enemy's
+/// [`HARVEST_MOBILE_DANGER_MARGIN`], the scout keeps to its way without
+/// stepping closer: turning back would hand the chaser the ground it cannot
+/// make up.
+pub const SCOUT_FIRE_CUSHION: Fx = Fx::lit("1");
+
 /// Chebyshev reach of the search for safe ground when a scout finds itself
 /// in danger. It covers the widest known envelope: an Avalanche's reach plus
 /// [`HARVEST_MOBILE_DANGER_MARGIN`].

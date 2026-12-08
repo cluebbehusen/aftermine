@@ -436,3 +436,52 @@ fn a_scout_that_arrives_in_danger_backs_off_instead_of_finishing() {
             .any(|event| matches!(event, Event::ChargeDetonated { .. }))
     );
 }
+
+/// Sends a scout from (4, 12) to `goal` past an idle Scuttler at
+/// `scuttler`, and plays until it idles. Returns the scout's state, every
+/// tile it stood on, its stalls and the ticks taken.
+fn past_a_scuttler(
+    scuttler: (i32, i32),
+    goal: TilePos,
+) -> (aftermine_sim::Unit, Vec<TilePos>, Vec<StallReason>, u64) {
+    let mut state = field(
+        vec![
+            unit(0, UnitKind::Surveyor, 4, 12),
+            unit(1, UnitKind::Scuttler, scuttler.0, scuttler.1),
+        ],
+        Vec::new(),
+    )
+    .build()
+    .unwrap();
+    let scout = state.units()[0].id;
+    let mut events = state.tick(&[cmd(0, orders::scout([scout], goal))]).events;
+    let (mut tiles, mut ticks) = (Vec::new(), 1);
+    events.extend(run_until(&mut state, 1_200, |state, _| {
+        state.validate_invariants().unwrap();
+        ticks += 1;
+        let unit = state.unit(scout).unwrap();
+        tiles.push(unit.tile());
+        unit.order == Order::Idle
+    }));
+    let unit = state.unit(scout).unwrap().clone();
+    (unit, tiles, stalls(&events), ticks)
+}
+
+#[test]
+fn a_scout_keeps_on_past_a_slower_chaser() {
+    // The Scuttler sits on the way and gives chase, but the Surveyor is
+    // faster: it skirts the Scuttler and goes on rather than turning back.
+    let goal = TilePos::new(36, 12);
+    let (scout, tiles, stalls, ticks) = past_a_scuttler((20, 12), goal);
+    assert_eq!(scout.tile(), goal, "{stalls:?}");
+    assert_eq!(scout.hp, UnitKind::Surveyor.stats().max_hp);
+    let mut furthest = 0;
+    for tile in &tiles {
+        furthest = furthest.max(tile.x);
+        assert!(
+            tile.x + 2 >= furthest,
+            "it doubled back to {tile} from x {furthest}"
+        );
+    }
+    assert!(ticks <= 260, "{ticks} ticks for a 32-tile leg");
+}
