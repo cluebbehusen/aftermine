@@ -282,6 +282,11 @@ impl<'a> Scene<'a> {
     pub(crate) fn selection_has_worker(&self) -> bool {
         self.selection_has_own(|unit| unit.kind.stats().harvest.is_some())
     }
+    /// Whether the selection holds one of the human's own units that an
+    /// attack order on a target in `domain` has fight it.
+    pub(crate) fn selection_attacks(&self, domain: aftermine_sim::stats::Domain) -> bool {
+        self.selection_has_own(|unit| unit.kind.stats().can_attack(domain))
+    }
     /// The human's built Foundries, in id order: where Center on Foundry
     /// cycles.
     pub fn own_foundries(&self) -> impl Iterator<Item = &'a Building> + use<'a> {

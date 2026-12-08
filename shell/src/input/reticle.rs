@@ -5,19 +5,23 @@
 //! back, the reticle sits off center over the spot. The left stick moves
 //! the spot, faster the further it is pushed, and the right stick zooms
 //! about it. Because the spot is ground rather than a screen offset, a zoom,
-//! a resized window or a jump never moves it. The reticle snaps onto a unit
-//! or structure near it, except while a structure is armed for placement,
-//! and D-pad up, down and left and a right-stick click jump the camera.
-//! Menus never see this: they read pad buttons as menu keys.
+//! a resized window or a jump never moves it. The reticle snaps onto what
+//! the selection can act on near it, except while a structure is armed for
+//! placement: a unit or structure, an enemy only for a selection that can
+//! attack it, and a scrap node for one that can harvest. D-pad up, down and
+//! left and a right-stick click jump the camera. Menus never see this: they
+//! read pad buttons as menu keys.
 
 pub(crate) use super::select::Picked;
-use super::select::{Reach, pick};
+use super::select::{Reach, pick, pick_where, scrap_near};
 use super::{InputState, Pointer, dispatch_action};
 use crate::action::{Action, BindingMap};
 use crate::camera::Camera;
 use crate::config::ReticleSnap;
-use crate::game::Game;
+use crate::game::{Game, Salvage, Scene};
 use aftermine_protocol::PadButton;
+use aftermine_sim::stats::Domain;
+use chassis::grid::TilePos;
 use macroquad::prelude::Vec2;
 
 /// Logical pixels an off-center reticle keeps from the window's edge.
@@ -33,10 +37,76 @@ const CENTERED: f32 = 0.01;
 fn snap_feel(snap: ReticleSnap) -> (Reach, f32) {
     match snap {
         ReticleSnap::Off => (Reach::MOUSE, 1.0),
-        ReticleSnap::Light => (Reach::around(16.0), 0.75),
-        ReticleSnap::Standard => (Reach::around(24.0), 0.5),
-        ReticleSnap::Strong => (Reach::around(32.0), 0.35),
+        ReticleSnap::Light => (Reach::around(12.0), 0.85),
+        ReticleSnap::Standard => (Reach::around(18.0), 0.7),
+        ReticleSnap::Strong => (Reach::around(24.0), 0.5),
     }
+}
+
+/// What the reticle rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Snap {
+    /// A unit or structure.
+    Entity(Picked),
+    /// A scrap node's tile.
+    Pile(TilePos),
+}
+
+impl Snap {
+    /// Whether the player still sees what the reticle rests on.
+    pub(crate) fn seen(self, game: &Scene<'_>) -> bool {
+        match self {
+            Self::Entity(picked) => picked.seen(game),
+            Self::Pile(tile) => matches!(game.known_salvage(tile), Some(Salvage::Scrap(_))),
+        }
+    }
+}
+
+/// What the reticle at `screen` snaps onto within `reach`: the unit or
+/// structure a press would pick, among those the selection can act on,
+/// else the nearest scrap node while the selection can harvest. Battle
+/// wreck never holds it.
+pub(super) fn resolve(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<Snap> {
+    let view = game.view();
+    if let Some(picked) = pick_where(game, screen, ui, reach, |picked| acts_on(&view, picked)) {
+        return Some(Snap::Entity(picked));
+    }
+    if !view.selection_has_worker() {
+        return None;
+    }
+    let world = game.presentation.camera.to_world(screen);
+    scrap_near(
+        game,
+        world,
+        reach.structures_in_world(ui, game.presentation.camera.zoom),
+    )
+    .map(Snap::Pile)
+}
+
+/// What a press of A at `screen` names: what the reticle snaps onto there,
+/// else whatever lies right under it, as a click would pick. Aimed straight
+/// at an enemy the selection cannot attack, A still selects it to read.
+pub(super) fn press_target(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<Snap> {
+    resolve(game, screen, ui, reach)
+        .or_else(|| pick(game, screen, ui, Reach::MOUSE).map(Snap::Entity))
+}
+
+/// Whether the selection can act on `picked`: anything but an enemy, and
+/// an enemy too unless the selection holds own units of which none can
+/// attack it.
+fn acts_on(game: &Scene<'_>, picked: Picked) -> bool {
+    let (owner, domain) = match picked {
+        Picked::Unit(id, owner) => (
+            owner,
+            game.state
+                .unit(id)
+                .map_or(Domain::Ground, aftermine_sim::Unit::domain),
+        ),
+        Picked::Building(_, owner) => (owner, Domain::Ground),
+    };
+    !game.state.hostile(game.presentation.human, owner)
+        || !game.selection_has_own(|_| true)
+        || game.selection_attacks(domain)
 }
 
 /// What the reticle picks and snaps across under the player's snap
@@ -57,8 +127,8 @@ pub(crate) struct Reticle {
     settled: Option<Vec2>,
     /// The reticle's screen point as it last settled.
     point: Vec2,
-    /// The unit or structure the reticle has snapped onto.
-    snap: Option<Picked>,
+    /// What the reticle has snapped onto.
+    snap: Option<Snap>,
 }
 
 impl Reticle {
@@ -72,8 +142,8 @@ impl Reticle {
         self.aim.unwrap_or(camera.center)
     }
 
-    /// The unit or structure the reticle has snapped onto.
-    pub(crate) fn snap(&self) -> Option<Picked> {
+    /// What the reticle has snapped onto.
+    pub(crate) fn snap(&self) -> Option<Snap> {
         self.snap
     }
 
@@ -157,7 +227,7 @@ pub(super) fn update(game: &mut Game, input: &mut InputState, dt: f32, keys: Vec
         .then(|| {
             let point = input.reticle.point;
             (!super::click_on_hud(game, point))
-                .then(|| pick(game, point, ui, reach))
+                .then(|| resolve(game, point, ui, reach))
                 .flatten()
         })
         .flatten();

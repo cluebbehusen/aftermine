@@ -387,7 +387,7 @@ fn nothing_the_reticle_rests_on_slows_a_sweep() {
     assert!(input.reticle.snap().is_some());
     let painting_step = step(&mut game, &mut input);
     assert!(
-        painting_step > resting * 1.9,
+        painting_step > resting * 1.4,
         "a sweep glides at full speed: {painting_step} against {resting} at rest"
     );
 }
@@ -437,9 +437,9 @@ fn chrome_beside_the_brush_hides_what_it_reaches_under_it() {
 fn the_cursor_meets_each_snap_reach_before_the_sweep_grows() {
     use crate::config::ReticleSnap;
     for (snap, reach) in [
-        (ReticleSnap::Light, 16.0),
-        (ReticleSnap::Standard, 24.0),
-        (ReticleSnap::Strong, 32.0),
+        (ReticleSnap::Light, 12.0),
+        (ReticleSnap::Standard, 18.0),
+        (ReticleSnap::Strong, 24.0),
     ] {
         let mut game = row_scene();
         let mut input = pad_input(&mut game);

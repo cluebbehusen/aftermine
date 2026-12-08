@@ -7,7 +7,9 @@ use super::super::tests::pad_scene::{
 };
 use super::*;
 use crate::input::{ClickVerb, Pointer, preview_spot, unit_pick_radius};
-use crate::tests::support::{ZOOM, building_at, denied, left_down, scene, unit_at, wound_building};
+use crate::tests::support::{
+    CENTER, building_at, denied, left_down, scene, unit_at, wound_building,
+};
 use aftermine_protocol::RawEvent;
 use aftermine_sim::{BuildingId, BuildingKind, Command, Rally};
 use chassis::grid::TilePos;
@@ -510,6 +512,9 @@ fn x_sets_a_rally_on_the_ground_or_onto_a_unit_the_reticle_reaches() {
         &[(0, UnitKind::Sentinel, 30, 20)],
         &[(0, FABRICATOR, 20, 25)],
     );
+    // Zoomed out, so the reticle reaches past a unit's body.
+    let zoom = 16.0;
+    game.presentation.camera.show(CENTER, zoom);
     let mut input = pad_input(&mut game);
     let fabricator = building_at(&game, 20, 25);
     let escort = unit_at(&game, 30, 20);
@@ -532,7 +537,7 @@ fn x_sets_a_rally_on_the_ground_or_onto_a_unit_the_reticle_reaches() {
 
     // Off the Sentinel's body but inside the reticle's reach, as X's
     // contextual order reaches.
-    let reach = 24.0 / ZOOM;
+    let reach = super::super::reticle::reach(&input).unit_px(1.0) / zoom;
     let off = f32::midpoint(unit_pick_radius(UnitKind::Sentinel), reach);
     assert!(unit_pick_radius(UnitKind::Sentinel) < off && off < reach);
     game.pending.clear();
@@ -565,6 +570,9 @@ fn repair_escort_and_salvage_take_what_the_reticle_brackets() {
         ],
         &[(0, BuildingKind::Turret, 30, 24)],
     );
+    // Zoomed out, so the reticle reaches past a unit's body.
+    let zoom = 16.0;
+    game.presentation.camera.show(CENTER, zoom);
     let mut input = pad_input(&mut game);
     let harvester = unit_at(&game, 26, 20);
     let lancer = unit_at(&game, 34, 20);
@@ -573,7 +581,7 @@ fn repair_escort_and_salvage_take_what_the_reticle_brackets() {
     wound_building(&mut game, turret, 10);
     game.presentation.selection.set_units(vec![harvester]);
     // Off the Lancer's body but inside the reticle's reach.
-    let reach = 24.0 / ZOOM;
+    let reach = super::super::reticle::reach(&input).unit_px(1.0) / zoom;
     let off = f32::midpoint(unit_pick_radius(UnitKind::Lancer), reach);
     assert!(unit_pick_radius(UnitKind::Lancer) < off && off < reach);
     let beside = vec2(34.5 + off, 20.5);

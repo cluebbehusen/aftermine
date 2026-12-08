@@ -591,12 +591,7 @@ fn apply_attack(
         .attack_view(player, target)
         .ok_or(RejectReason::InvalidTarget)?;
     let victim_domain = view.domain;
-    // A demolition machine carries no gun, but its charge covers ground the
-    // same way a weapon would.
-    let covers = |stats: &crate::stats::UnitStats| {
-        stats.can_target(victim_domain)
-            || (stats.demolition.is_some() && victim_domain == Domain::Ground)
-    };
+    let covers = |stats: &crate::stats::UnitStats| stats.can_attack(victim_domain);
     // Machines that cannot hit the target walk to its tile instead, each
     // movement domain sharing the one tile its first slot names.
     let walkers = accepted_units(state, player, units)
