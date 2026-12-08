@@ -615,5 +615,62 @@ pub(super) fn approach_worker(
         state.unit_mut(id).expect("contact unit").path = None;
         return true;
     }
+    // With every place taken, pressing toward one only shoves the crew: a
+    // worker that has reached the crew stands by until a place frees.
+    if crew_full(state, index, id, building) && touches_crew(state, index, id) {
+        state.unit_mut(id).expect("contact unit").path = None;
+        return true;
+    }
     approach(state, index, id, building)
+}
+
+/// Whether a body at its post holds every place from which worker `id`
+/// could work `building` once it stands beside it. A crew's pads keep
+/// their own cap, so they never count as full here.
+pub(super) fn crew_full(
+    state: &State,
+    index: &UnitIndex,
+    id: UnitId,
+    building: BuildingId,
+) -> bool {
+    let (Some(unit), Some(b)) = (state.unit(id), state.building(building)) else {
+        return false;
+    };
+    let (anchor, size) = (b.anchor, b.kind.size());
+    let beside = unit
+        .pos
+        .dist_sq(crate::geometry::footprint_contact(unit.pos, anchor, size))
+        <= const { Fx::lit("6.25") };
+    if !beside || crew_pad_entries(state, unit, b).is_some() {
+        return false;
+    }
+    let points: Vec<Vec2Fx> = stance_positions(state, unit, b, None)
+        .into_iter()
+        .filter(|position| admits(state, unit, b, position))
+        .map(|position| position.point)
+        .collect();
+    let center = anchor.center()
+        + Vec2Fx::new(Fx::from_num(size.0 - 1), Fx::from_num(size.1 - 1)) / Fx::from_num(2);
+    crowding::all_held(state, index, (id, crowding::Post::Contact), center, &points)
+}
+
+/// Whether worker `id` touches a body on the same job that is at its post
+/// or standing by: the end of the crew it would otherwise press into.
+fn touches_crew(state: &State, index: &UnitIndex, id: UnitId) -> bool {
+    let unit = state.unit(id).expect("contact unit");
+    let window = index.contact_window();
+    let tile = unit.tile();
+    (tile.y - window..=tile.y + window).any(|y| {
+        index
+            .row_span(y, tile.x - window, tile.x + window)
+            .iter()
+            .any(|&(_, slot)| {
+                let other = &state.units()[slot];
+                other.id != id
+                    && other.player == unit.player
+                    && other.order == unit.order
+                    && (other.path.is_none() || crowding::post(state, other).is_some())
+                    && crate::tick::reach::touching(unit, other)
+            })
+    })
 }

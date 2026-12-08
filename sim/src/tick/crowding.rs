@@ -36,6 +36,28 @@ pub(crate) fn spacing(
         distance
     }
 }
+
+/// Whether a body at its post already holds each of `points`, so none is
+/// left for the asking unit. `index` holds the bodies as they stand now.
+pub(in crate::tick) fn all_held(
+    state: &State,
+    index: &UnitIndex,
+    asker: (UnitId, Post),
+    center: Vec2Fx,
+    points: &[Vec2Fx],
+) -> bool {
+    let reach = points
+        .iter()
+        .map(|&point| (point - center).length())
+        .max()
+        .unwrap_or(Fx::ZERO);
+    let pressure = Pressure::new(state, index, asker, center, reach);
+    !points.is_empty()
+        && points
+            .iter()
+            .all(|&point| pressure.rank(point, false).0 > 0)
+}
+
 /// Whether another body works or arrives at `point` before the asking
 /// unit may hold it at its post. `index` holds the bodies as they stand now.
 pub(in crate::tick) fn claimed(
