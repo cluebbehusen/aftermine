@@ -2277,7 +2277,7 @@ Used by:
 - serde 1.0.229
 - serde_core 1.0.229
 - serde_derive 1.0.229
-- serde_json 1.0.150
+- serde_json 1.0.157
 - syn 2.0.119
 - syn 3.0.0
 - thiserror-impl 2.0.19
