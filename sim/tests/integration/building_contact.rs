@@ -1,5 +1,5 @@
 //! Local building interaction preserves tile routing and permits a bounded final approach.
-use crate::common::{CommandExt, building_id, orders};
+use crate::common::{CommandExt, building_id, orders, run_until};
 use aftermine_sim::{Command, Event, PlayerCommand, PlayerId, Scenario, State, Target, UnitKind};
 use chassis::{fx::Fx, grid::TilePos};
 use serde_json::json;
@@ -629,5 +629,129 @@ fn a_welder_whose_building_begins_an_upgrade_stands_down_and_can_leave() {
         state.unit(id).unwrap().pos.dist_sq(goal.center()) < Fx::ONE,
         "failed to leave: {:?}",
         state.unit(id)
+    );
+}
+
+/// Six Harvesters at the foot of a sandbox, an Airworks site in its
+/// top-left corner boxed in by a Fabricator to the east and a Crucible one
+/// row below: its only work places lie in that row.
+fn boxed_site(
+    extra: Option<TilePos>,
+) -> (
+    State,
+    Vec<aftermine_sim::UnitId>,
+    Vec<aftermine_sim::BuildingId>,
+) {
+    let map = vec!["........................".to_string(); 16];
+    let scenario: Scenario = serde_json::from_value(json!({
+        "name":"boxed site", "mode":"sandbox", "map":map,
+        "players":[{"name":"Local","scrap":10000,"bot":false}],
+        "units": (0..6)
+            .map(|i| json!({"player":0,"kind":"harvester","x":4 + i,"y":10}))
+            .collect::<Vec<_>>(),
+        "buildings":[
+            {"player":0,"kind":"fabricator","x":2,"y":0},
+            {"player":0,"kind":"crucible","x":0,"y":3},
+            {"player":0,"kind":"fabricator","x":20,"y":12},
+        ],
+    }))
+    .unwrap();
+    let mut state = scenario.build().unwrap();
+    let ids: Vec<_> = state.units().iter().map(|u| u.id).collect();
+    let airworks = aftermine_sim::BuildingKind::Airworks;
+    let mut commands = vec![command(orders::build(
+        ids.clone(),
+        airworks,
+        TilePos::new(0, 0),
+    ))];
+    if let Some(anchor) = extra {
+        commands.push(command(
+            orders::build(ids.clone(), airworks, anchor).queued(),
+        ));
+    }
+    state.tick(&commands);
+    let mut sites: Vec<_> = state
+        .buildings()
+        .iter()
+        .filter(|b| !b.built())
+        .map(|b| (b.anchor != TilePos::new(0, 0), b.id))
+        .collect();
+    sites.sort_unstable();
+    (state, ids, sites.into_iter().map(|(_, id)| id).collect())
+}
+
+#[test]
+fn surplus_builders_at_a_boxed_in_site_stand_by() {
+    let (mut state, ids, sites) = boxed_site(None);
+    let site = sites[0];
+    for _ in 0..100 {
+        state.tick(&[]);
+    }
+    for _ in 0..60 {
+        let before: Vec<_> = ids.iter().map(|id| state.unit(*id).unwrap().pos).collect();
+        state.tick(&[]);
+        assert!(
+            !state.building(site).unwrap().built(),
+            "premise: still building"
+        );
+        for (id, was) in ids.iter().zip(before) {
+            let unit = state.unit(*id).unwrap();
+            assert_eq!(unit.order, aftermine_sim::Order::Build { site });
+            if !state.in_building_work_reach(unit, site) {
+                assert!(
+                    (unit.pos - was).length() < Fx::lit("0.01"),
+                    "a builder with no place to work moved from {was:?} to {:?}",
+                    unit.pos
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn surplus_builders_move_on_to_their_next_queued_site() {
+    let (mut state, ids, sites) = boxed_site(Some(TilePos::new(10, 6)));
+    let (boxed, next) = (sites[0], sites[1]);
+    let on = |state: &State, site| {
+        ids.iter()
+            .filter(|id| state.unit(**id).unwrap().order == aftermine_sim::Order::Build { site })
+            .count()
+    };
+    run_until(&mut state, 300, |state, _| on(state, next) > 0);
+    assert!(on(&state, next) > 0, "no builder moved on");
+    assert!(
+        !state.building(boxed).unwrap().built(),
+        "nobody moved on until the boxed site was built"
+    );
+    let crew = ids
+        .iter()
+        .filter(|id| state.unit(**id).unwrap().order == aftermine_sim::Order::Build { site: boxed })
+        .count();
+    assert!((1..6).contains(&crew), "{crew} stayed on the boxed site");
+}
+
+#[test]
+fn a_builder_standing_by_takes_a_place_that_frees() {
+    let (mut state, ids, sites) = boxed_site(None);
+    let site = sites[0];
+    for _ in 0..100 {
+        state.tick(&[]);
+    }
+    let working = |state: &State| -> Vec<_> {
+        ids.iter()
+            .copied()
+            .filter(|id| state.in_building_work_reach(state.unit(*id).unwrap(), site))
+            .collect()
+    };
+    let crew = working(&state);
+    assert!(crew.len() < ids.len(), "premise: some stand by");
+    let leaver = crew[0];
+    state.tick(&[command(orders::run([leaver], TilePos::new(12, 12)))]);
+    run_until(&mut state, 60, |state, _| {
+        working(state).iter().any(|id| !crew.contains(id))
+    });
+    assert!(
+        working(&state).iter().any(|id| !crew.contains(id)),
+        "nobody stepped into the freed place"
     );
 }

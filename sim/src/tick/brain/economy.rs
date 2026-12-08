@@ -145,6 +145,12 @@ pub(super) fn build(
             });
         }
         state.unit_mut(id).expect("caller checked").path = None;
+    } else if !state.unit(id).expect("caller checked").queue.is_empty()
+        && contact::crew_full(state, index, id, site)
+    {
+        // Every place on the site is worked: the builder moves on to its
+        // next order rather than standing by.
+        state.unit_mut(id).expect("caller checked").advance_queue();
     } else if !contact::approach_worker(state, index, id, site) {
         stall(state, id, Stall::Drop, StallReason::NoRoute, events);
     }
