@@ -57,3 +57,14 @@ fn the_view_with_the_most_opposed_units_wins() {
     assert!((fight.center.0 - 63).abs() <= VIEW.0 / 2, "{fight:?}");
     assert!((fight.center.1 - 40).abs() <= VIEW.1 / 2, "{fight:?}");
 }
+
+#[test]
+fn a_fight_shows_the_view_it_counted() {
+    let fight = Fight {
+        center: (40, 20),
+        opposed: 1,
+    };
+    assert!(fight.shows(TilePos::new(40 + VIEW.0 / 2, 20 - VIEW.1 / 2)));
+    assert!(!fight.shows(TilePos::new(41 + VIEW.0 / 2, 20)));
+    assert!(!fight.shows(TilePos::new(40, 21 + VIEW.1 / 2)));
+}

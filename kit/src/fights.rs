@@ -1,6 +1,7 @@
 //! Finds where a match's fighting is, to choose what a viewer is shown.
 
 use aftermine_sim::State;
+use chassis::grid::TilePos;
 use std::collections::BTreeMap;
 
 /// The ground one screen of a match holds, in tiles.
@@ -16,6 +17,18 @@ pub struct Fight {
     /// Armed units on the side with the second most in view: how many a
     /// fight there could actually bring against the largest side.
     pub opposed: u32,
+}
+
+impl Fight {
+    /// Whether `tile` lies in this fight's view.
+    #[must_use]
+    pub fn shows(&self, tile: TilePos) -> bool {
+        within(self.center, (tile.x, tile.y))
+    }
+}
+
+fn within(center: (i32, i32), tile: (i32, i32)) -> bool {
+    (tile.0 - center.0).abs() <= VIEW.0 / 2 && (tile.1 - center.1).abs() <= VIEW.1 / 2
 }
 
 /// The view with the most opposed armed units, or `None` when no view holds
@@ -37,7 +50,7 @@ pub fn fiercest(state: &State) -> Option<Fight> {
         for x in (0..map.width()).step_by(STEP as usize) {
             let mut teams = BTreeMap::new();
             for (ux, uy, team) in &armed {
-                if (ux - x).abs() <= VIEW.0 / 2 && (uy - y).abs() <= VIEW.1 / 2 {
+                if within((x, y), (*ux, *uy)) {
                     *teams.entry(*team).or_insert(0u32) += 1;
                 }
             }
