@@ -243,6 +243,31 @@ fn an_enemy_brackets_only_for_a_selection_that_can_attack_it() {
 }
 
 #[test]
+fn workers_harvest_bracketed_scrap_beneath_an_enemy() {
+    // An enemy flyer hovers over the scrap at (40, 20).
+    let mut game = scene(
+        &[(0, HARVESTER, 36, 20), (1, UnitKind::Buzzard, 40, 20)],
+        &[],
+    );
+    let harvester = unit_at(&game, 36, 20);
+    let node = chassis::grid::TilePos::new(40, 20);
+    let mut input = pad_input(&mut game);
+    game.presentation.selection.set_units(vec![harvester]);
+    // Off the scrap, inside the reticle's reach of it.
+    rest_on(&mut game, &mut input, vec2(39.7, 20.5));
+    assert_eq!(input.reticle.snap(), Some(Snap::Pile(node)));
+    press(&mut game, &mut input, PadButton::West);
+    assert_eq!(
+        only_command(&game),
+        Command::Harvest {
+            units: vec![harvester],
+            node,
+            queue: false,
+        }
+    );
+}
+
+#[test]
 fn workers_bracket_scrap_beside_the_reticle_and_act_on_it() {
     let mut game = scene(&[(0, HARVESTER, 36, 20), (0, SENTINEL, 30, 24)], &[]);
     let mut input = pad_input(&mut game);

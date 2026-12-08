@@ -463,10 +463,14 @@ pub(super) fn context_order(game: &mut Game, screen: Vec2, queue: bool, reach: O
     // as far as the player is concerned (the sim enforces this too). A
     // reticle reaches for an enemy only on behalf of a selection that can
     // attack it; one that can't names an enemy only right under the
-    // pointer, as a click does, and walks to it.
+    // pointer, as a click does, and walks to it, unless the pointer is on
+    // scrap its workers would harvest.
     let attacks = |domain| game.view().selection_attacks(domain);
-    let hostile = known_hostile_target_at(game, world, tile, reach, &attacks)
-        .or_else(|| known_hostile_target_at(game, world, tile, OrderReach::EXACT, &|_| true));
+    let hostile = known_hostile_target_at(game, world, tile, reach, &attacks).or_else(|| {
+        (!harvest)
+            .then(|| known_hostile_target_at(game, world, tile, OrderReach::EXACT, &|_| true))
+            .flatten()
+    });
     if let Some((target, at, _)) = hostile {
         game.issue(Command::Attack {
             units,
