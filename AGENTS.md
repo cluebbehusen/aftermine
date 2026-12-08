@@ -269,10 +269,11 @@ CPU screenshots prove schematic state, not presentation quality.
 
 ## Hashes, goldens, and versions
 
-Aftermine is pre-launch: saves, replays, settings and fixtures from other builds
-are not supported. Never add code that reads an older format, and never change a
-version number. [`docs/versioning.md`](docs/versioning.md) lists each version,
-what it gates, and what changes at launch.
+Aftermine is pre-launch: saves, replays and fixtures from other builds are not
+supported. Never add code that reads an older format, and never change a version
+number. Settings are the one exception: each setting that still reads is kept.
+[`docs/versioning.md`](docs/versioning.md) lists each version, what it gates,
+and what changes at launch.
 
 - Keep `driver/tests/goldens/state-hashes.json` as the cheap sim-drift tripwire.
   When a change moves its rows, inspect the drift, re-bless at the same version

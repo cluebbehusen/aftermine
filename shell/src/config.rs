@@ -2,20 +2,24 @@
 //! controller feel, accessibility, touch timing, and window size.
 //!
 //! Nothing here may affect a running match. The config versions
-//! independently of replays. Any read problem (missing file, old version,
-//! parse error) falls back to defaults silently: a bad config file must
-//! never keep the game from starting. The settings that follow the player
-//! also travel through iCloud; [`sync`] says which. Apple TV keeps the
-//! config in user defaults, the one local store it never clears, and
-//! every other platform in a file.
+//! independently of replays. Read problems fall back to defaults silently:
+//! a bad config file must never keep the game from starting. A missing or
+//! unparsable file, or one from another config version, loads as defaults;
+//! otherwise each setting loads on its own, and one the file lacks or that
+//! no longer reads takes its default while the rest stand. The settings
+//! that follow the player also travel through iCloud; [`sync`] says which.
+//! Apple TV keeps the config in user defaults, the one local store it never
+//! clears, and every other platform in a file.
 
 use crate::action::BindingMap;
 use crate::platform::{PLATFORM, Platform};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::path::PathBuf;
 
-/// Bumped when the shape changes incompatibly; mismatches reset to
-/// defaults rather than guessing.
+/// Bumped only when a saved value changes meaning, since a mismatch resets
+/// every setting and orphans the synced ones. Adding, removing or retyping a
+/// setting needs no bump: [`Config::from_text`] loads settings one at a time.
 const CONFIG_VERSION: u32 = 1;
 
 /// The names a player goes by until they give one, one per installation.
@@ -64,6 +68,7 @@ pub enum FrameRate {
 /// Settings volumes, 0..=1: each bus's output level after its processing,
 /// then the master's.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Volumes {
     /// Everything.
     pub master: f32,
@@ -107,6 +112,7 @@ impl Volumes {
 
 /// Camera feel knobs.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CameraPrefs {
     /// Keyboard pan speed multiplier.
     pub pan_speed: f32,
@@ -154,6 +160,7 @@ impl ReticleSnap {
 
 /// Controller feel, apart from the keys' and mouse's.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PadPrefs {
     /// Left-stick pan speed multiplier.
     pub stick_speed: f32,
@@ -194,6 +201,7 @@ impl PadPrefs {
 
 /// Touch gesture preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TouchPrefs {
     /// Two taps inside this window read as a double-tap.
     pub double_tap_ms: u32,
@@ -227,6 +235,7 @@ impl TouchPrefs {
 
 /// Strategic marker transition and size in logical screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MarkerPrefs {
     pub start: f32,
     pub end: f32,
@@ -299,7 +308,7 @@ pub struct Config {
     pub performance_display: PerformanceDisplay,
     /// How fast the shell draws.
     pub frame_rate: FrameRate,
-    /// Shape version; mismatch resets to defaults.
+    /// Format version; a mismatch resets every setting.
     pub version: u32,
     /// The active binding profile.
     pub bindings: BindingMap,
@@ -421,16 +430,23 @@ impl Config {
         Self::from_text(text.as_deref())
     }
 
-    /// The config `text` holds, or defaults when there is none, when it
-    /// does not parse, or when another config version wrote it.
+    /// The config `text` holds, or defaults when there is none, when it is
+    /// not a JSON object, or when another config version wrote it.
+    /// Otherwise each saved setting that still reads is kept and every other
+    /// setting takes its default, so a setting the file lacks or that this
+    /// build can no longer read never resets the rest.
     fn from_text(text: Option<&str>) -> Self {
-        let Some(text) = text else {
+        let Some(Ok(Value::Object(saved))) = text.map(serde_json::from_str::<Value>) else {
             return Self::default();
         };
-        match serde_json::from_str::<Self>(text) {
-            Ok(config) if config.version == CONFIG_VERSION => config.sanitized(),
-            _ => Self::default(),
+        if saved.get("version") != Some(&Value::from(CONFIG_VERSION)) {
+            return Self::default();
         }
+        let mut kept = serde_json::to_value(Self::default()).expect("config serializes");
+        keep_readable(&mut kept, &mut Vec::new(), saved);
+        Self::deserialize(&kept)
+            .expect("the kept settings read")
+            .sanitized()
     }
 
     /// Brings every field a hand edit, or another device, could have put
@@ -545,6 +561,37 @@ impl Config {
 
     fn text(&self) -> String {
         serde_json::to_string_pretty(self).expect("config serializes")
+    }
+}
+
+/// Copies into `kept`, a config as JSON, each of `saved`'s settings that
+/// still reads as part of the whole, where `saved` sits at `path` in it.
+/// Where both sides group settings, such as the volumes, each member is
+/// tried on its own. Every setting already in `kept` reads, so a candidate
+/// that fails fails on the setting just tried. A name `kept` lacks is a
+/// setting this build does not know, and is skipped.
+fn keep_readable(kept: &mut Value, path: &mut Vec<String>, saved: Map<String, Value>) {
+    for (name, value) in saved {
+        path.push(name);
+        let known = path
+            .iter()
+            .try_fold(&*kept, |value, name| value.get(name))
+            .map(Value::is_object);
+        match (known, value) {
+            (None, _) => {}
+            (Some(true), Value::Object(members)) => keep_readable(kept, path, members),
+            (Some(_), value) => {
+                let mut candidate = kept.clone();
+                *path
+                    .iter()
+                    .try_fold(&mut candidate, |value, name| value.get_mut(name))
+                    .expect("the setting is known") = value;
+                if Config::deserialize(&candidate).is_ok() {
+                    *kept = candidate;
+                }
+            }
+        }
+        path.pop();
     }
 }
 
