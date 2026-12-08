@@ -5,7 +5,6 @@
 [advisories]
 ignore = [
     { id = "RUSTSEC-2025-0035", reason = "macroquad's mutable-static soundness holes: known upstream, no fix planned, and the engine choice is deliberate. Exits with an engine change or an upstream fix." },
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained; it arrives via fontdue via macroquad and only shell text rendering touches it. Exits with macroquad." },
 ]
 
 [licenses]
