@@ -207,9 +207,12 @@ fn the_reticle_snaps_onto_a_unit_in_reach_and_slows_over_it() {
     game.presentation.camera.show(spot + vec2(0.3, 0.0), ZOOM);
     feed(&mut game, &mut input, &[press(PadButton::South)]);
     update_held(&mut game, &mut input, 0.0);
-    assert_eq!(input.reticle.snap(), Some(Picked::Unit(id, owner)));
+    assert_eq!(
+        input.reticle.snap(),
+        Some(Snap::Entity(Picked::Unit(id, owner)))
+    );
 
-    // Friction: the same push moves the camera half as far while snapped.
+    // Friction: the same push moves the camera 70% as far while snapped.
     feed(&mut game, &mut input, &[stick(Stick::Left, 0.0, 1.0)]);
     let before = game.presentation.camera.center;
     update_held(&mut game, &mut input, 0.01);
@@ -220,7 +223,7 @@ fn the_reticle_snaps_onto_a_unit_in_reach_and_slows_over_it() {
     let before = game.presentation.camera.center;
     update_held(&mut game, &mut input, 0.01);
     let fast = game.presentation.camera.center.y - before.y;
-    assert!((fast - 2.0 * slow).abs() < 1e-5, "{slow} {fast}");
+    assert!((slow - 0.7 * fast).abs() < 1e-5, "{slow} {fast}");
 
     // While the stick still moves the camera, the pad keeps the pointer.
     feed(
@@ -260,15 +263,18 @@ fn the_reticle_snaps_onto_a_structure_near_its_footprint_but_not_through_fog() {
         foundry.anchor.x as f32 + w as f32,
         foundry.anchor.y as f32 + h as f32 * 0.5,
     );
-    // A fifth of a tile past the footprint's right edge, inside the pad's
+    // A seventh of a tile past the footprint's right edge, inside the pad's
     // reach but past the mouse's.
-    let near = edge + vec2(0.2, 0.0);
+    let near = edge + vec2(0.15, 0.0);
     game.presentation.camera.show(near, zoom);
     let point = game.presentation.camera.viewport() * 0.5;
     assert_eq!(pick(&game, point, 1.0, Reach::MOUSE), None);
     feed(&mut game, &mut input, &[press(PadButton::South)]);
     update_held(&mut game, &mut input, 0.0);
-    assert_eq!(input.reticle.snap(), Some(Picked::Building(id, owner)));
+    assert_eq!(
+        input.reticle.snap(),
+        Some(Snap::Entity(Picked::Building(id, owner)))
+    );
 
     let enemy = game
         .state
@@ -289,9 +295,9 @@ fn each_snap_strength_reaches_and_slows_as_far_as_it_says() {
     // speed left while it rests on something. Off picks as the mouse does.
     let strengths = [
         (ReticleSnap::Off, 10.0, 1.0, false),
-        (ReticleSnap::Light, 16.0, 0.75, false),
-        (ReticleSnap::Standard, 24.0, 0.5, true),
-        (ReticleSnap::Strong, 32.0, 0.35, true),
+        (ReticleSnap::Light, 12.0, 0.85, false),
+        (ReticleSnap::Standard, 18.0, 0.7, false),
+        (ReticleSnap::Strong, 24.0, 0.5, true),
     ];
     assert_eq!(snap_feel(ReticleSnap::Off).0, Reach::MOUSE);
     let mut game = game();
@@ -328,7 +334,10 @@ fn each_snap_strength_reaches_and_slows_as_far_as_it_says() {
         game.presentation.camera.show(spot + vec2(0.3, 0.0), ZOOM);
         feed(&mut game, &mut input, &[stick(Stick::Left, 0.0, 1.0)]);
         update_held(&mut game, &mut input, 0.0);
-        assert_eq!(input.reticle.snap(), Some(Picked::Unit(id, owner)));
+        assert_eq!(
+            input.reticle.snap(),
+            Some(Snap::Entity(Picked::Unit(id, owner)))
+        );
         let before = game.presentation.camera.center;
         update_held(&mut game, &mut input, 0.01);
         let slow = game.presentation.camera.center.y - before.y;
@@ -477,10 +486,10 @@ fn a_new_match_starts_with_a_fresh_reticle() {
     let mut game = game();
     let mut input = InputState::new();
     drift_at_edge(&mut game, &mut input);
-    input.reticle.snap = Some(Picked::Unit(
+    input.reticle.snap = Some(Snap::Entity(Picked::Unit(
         own(&game, UnitKind::Sentinel).id,
         game.presentation.human,
-    ));
+    )));
     input.reset_session();
     assert_eq!(input.reticle, Reticle::default());
 }

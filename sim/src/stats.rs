@@ -563,6 +563,13 @@ impl UnitStats {
         self.weapons.iter().any(|w| w.targets.covers(domain))
     }
 
+    /// Whether an attack order on a target in `domain` has this kind
+    /// fight it: a weapon covers the domain, or a demolition charge,
+    /// which covers ground the way a weapon would.
+    pub fn can_attack(&self, domain: Domain) -> bool {
+        self.can_target(domain) || (self.demolition.is_some() && domain == Domain::Ground)
+    }
+
     /// The longest reach of any weapon covering the given domain, from the
     /// hull's centre.
     pub fn max_range_vs(&self, domain: Domain) -> Option<Fx> {

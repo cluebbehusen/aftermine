@@ -8,6 +8,7 @@
 use crate::game::{Game, world_vec};
 use crate::numeric;
 use aftermine_sim::{BuildingId, PlayerId, UnitId};
+use chassis::grid::TilePos;
 use macroquad::prelude::{Vec2, vec2};
 
 /// Own harvesters with nothing to do, in id order — the cycle key and
@@ -127,6 +128,13 @@ impl Reach {
         self.units * ui
     }
 
+    /// How far around a footprint it reaches, in world units at UI scale
+    /// `ui` and camera `zoom`: nothing past the footprint when it must land
+    /// on it.
+    pub(super) fn structures_in_world(self, ui: f32, zoom: f32) -> f32 {
+        self.structures.map_or(0.0, |px| px * ui / zoom)
+    }
+
     /// The same reach in world units at UI scale `ui` and camera `zoom`,
     /// for an order given at the pointer.
     pub(super) fn in_world(self, ui: f32, zoom: f32) -> super::orders::OrderReach {
@@ -153,6 +161,17 @@ pub(crate) enum Picked {
 /// press from the machine you command), else a selectable building
 /// under it.
 pub(super) fn pick(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<Picked> {
+    pick_where(game, screen, ui, reach, |_| true)
+}
+
+/// What [`pick`] picks among the entities `admit` accepts.
+pub(super) fn pick_where(
+    game: &Game,
+    screen: Vec2,
+    ui: f32,
+    reach: Reach,
+    admit: impl Fn(Picked) -> bool,
+) -> Option<Picked> {
     let world = game.presentation.camera.to_world(screen);
     let tile = numeric::tile_at(world);
     // Over known salvage only a unit's body counts: the slop that widens
@@ -163,7 +182,7 @@ pub(super) fn pick(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<P
         .state
         .units()
         .iter()
-        .filter(|u| selectable(game, u))
+        .filter(|u| selectable(game, u) && admit(Picked::Unit(u.id, u.player)))
         .filter_map(|u| {
             let p = world_vec(u.pos);
             let distance = p.distance(world);
@@ -190,7 +209,7 @@ pub(super) fn pick(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<P
     let under = game
         .state
         .buildings_at(tile)
-        .find(|b| selectable_building(game, b));
+        .find(|b| selectable_building(game, b) && admit(Picked::Building(b.id, b.player)));
     if let Some(b) = under {
         return Some(Picked::Building(b.id, b.player));
     }
@@ -203,7 +222,7 @@ pub(super) fn pick(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<P
     game.state
         .buildings()
         .iter()
-        .filter(|b| selectable_building(game, b))
+        .filter(|b| selectable_building(game, b) && admit(Picked::Building(b.id, b.player)))
         .filter_map(|b| {
             let (w, h) = b.kind.size();
             let min = vec2(b.anchor.x as f32, b.anchor.y as f32);
@@ -213,6 +232,34 @@ pub(super) fn pick(game: &Game, screen: Vec2, ui: f32, reach: Reach) -> Option<P
         })
         .min_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).expect("finite"))
         .map(|(_, _, b)| Picked::Building(b.id, b.player))
+}
+
+/// The scrap node nearest `world` whose tile lies within `reach` world
+/// units of it, as the viewer knows the ground: a lower row, then a lower
+/// column, wins a tie. A tile of battle wreck alone never counts.
+pub(super) fn scrap_near(game: &Game, world: Vec2, reach: f32) -> Option<TilePos> {
+    let view = game.view();
+    let map = game.state.map();
+    let low = numeric::tile_at(world - Vec2::splat(reach));
+    let high = numeric::tile_at(world + Vec2::splat(reach));
+    (low.y.max(0)..=high.y.min(map.height() - 1))
+        .flat_map(|y| (low.x.max(0)..=high.x.min(map.width() - 1)).map(move |x| TilePos::new(x, y)))
+        .filter(|&tile| {
+            matches!(
+                view.known_salvage(tile),
+                Some(crate::game::Salvage::Scrap(_))
+            )
+        })
+        .map(|tile| {
+            let min = vec2(tile.x as f32, tile.y as f32);
+            (world.clamp(min, min + Vec2::ONE).distance(world), tile)
+        })
+        .filter(|(distance, _)| *distance <= reach)
+        .min_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| (a.1.y, a.1.x).cmp(&(b.1.y, b.1.x)))
+        })
+        .map(|(_, tile)| tile)
 }
 
 /// Whether the HUD covers `screen` for a controller's press: its chrome,

@@ -296,7 +296,8 @@ pub(super) fn all_scout(game: &Game, units: &[aftermine_sim::UnitId]) -> bool {
 
 /// Right-click: order the selection by what's under the cursor — enemy →
 /// attack, scrap → harvest, ground → advance. A controller's X gives the
-/// same order with the reticle's `reach`. The sim re-validates everything;
+/// same order with the reticle's `reach`, which reaches for an enemy only
+/// when the selection can attack it. The sim re-validates everything;
 /// this is only intent.
 pub(super) fn context_order(game: &mut Game, screen: Vec2, queue: bool, reach: OrderReach) {
     let world = game.presentation.camera.to_world(screen);
@@ -459,8 +460,14 @@ pub(super) fn context_order(game: &mut Game, screen: Vec2, queue: bool, reach: O
         return;
     }
     // Fog rules what right-click may target: unseen enemies aren't there
-    // as far as the player is concerned (the sim enforces this too).
-    if let Some((target, at, _)) = known_hostile_target_at(game, world, tile, reach, &|_| true) {
+    // as far as the player is concerned (the sim enforces this too). A
+    // reticle reaches for an enemy only on behalf of a selection that can
+    // attack it; one that can't names an enemy only right under the
+    // pointer, as a click does, and walks to it.
+    let attacks = |domain| game.view().selection_attacks(domain);
+    let hostile = known_hostile_target_at(game, world, tile, reach, &attacks)
+        .or_else(|| known_hostile_target_at(game, world, tile, OrderReach::EXACT, &|_| true));
+    if let Some((target, at, _)) = hostile {
         game.issue(Command::Attack {
             units,
             target,
