@@ -191,7 +191,7 @@ impl DomainMask {
 }
 
 /// One weapon: its numbers and its firing rules.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct WeaponStats {
     /// Hit points removed per hit.
     pub damage: u32,
@@ -224,7 +224,7 @@ pub struct WeaponStats {
 }
 
 /// What a projectile weapon launches and how fast it flies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ProjectileStats {
     /// The payload's physical identity, which only presentation reads.
     pub payload: ProjectileKind,
@@ -245,7 +245,7 @@ pub enum ProjectileKind {
 }
 
 /// Gathering parameters for units that can harvest.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct HarvestStats {
     /// Scrap carried before a delivery trip is forced.
     pub capacity: u32,
@@ -254,7 +254,7 @@ pub struct HarvestStats {
 }
 
 /// Static parameters of a unit kind.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct UnitStats {
     /// Tool reach beyond the chassis for direct-contact weapons.
     pub contact_reach: Option<Fx>,
@@ -347,7 +347,7 @@ pub struct UnitStats {
 
 /// A drone bay: drones built one at a time, docked out of reach, and
 /// launched to fight around the host while it is under threat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct BayStats {
     /// Drones the host holds, docked, flying and ordered together.
     pub capacity: u8,
@@ -364,7 +364,7 @@ pub struct BayStats {
 /// A gun on a fixed pivot of its hull that traverses only inside its arc.
 /// Offsets and the arc are measured in the hull's frame: forward along the
 /// nose, starboard a quarter turn clockwise of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MountStats {
     /// Tiles the pivot sits ahead of the hull's centre.
     pub forward: Fx,
@@ -401,7 +401,7 @@ impl MountStats {
 }
 
 /// A hull's mounted guns and how its gunners and helm behave.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct MountedGuns {
     /// One mount per weapon slot, in slot order.
     pub mounts: &'static [MountStats],
@@ -416,7 +416,7 @@ pub struct MountedGuns {
 }
 
 /// How a damaged machine recovers hit points.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Mend {
     /// Field welds and Repair Bays restore it, billed from the bank.
     Repair,
@@ -427,7 +427,7 @@ pub enum Mend {
 }
 
 /// A kiln that turns wreck salvage into hit points.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct KilnStats {
     /// Hit points one unit of wreck restores; each bite takes one unit, every
     /// [`RULES.kiln_bite_period`](crate::stats::Rules::kiln_bite_period) ticks.
@@ -440,7 +440,7 @@ pub struct KilnStats {
 /// enemies it could engage now, so a unit with nothing better in reach still
 /// answers what it can, and every kind but a breacher takes a machine before
 /// a building.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum TargetPriority {
     /// Machines, and then buildings, that can hit it from where they stand
     /// come first. Within each group a victim in weapon reach ranks by how
@@ -456,7 +456,7 @@ pub enum TargetPriority {
 }
 
 /// Recoil spades a gun deploys before it may fire.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct BraceStats {
     /// Stationary, aligned ticks to deploy the spades fully; the gun
     /// fires only when they are.
@@ -471,7 +471,7 @@ pub struct BraceStats {
 }
 
 /// A planted gun's swing off its hull.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct PlantedTraverse {
     /// Compass steps the gun may stand off the hull either way; at most 127.
     pub arc: u8,
@@ -481,7 +481,7 @@ pub struct PlantedTraverse {
 
 /// A machine's radar: hostile units and buildings inside its ring but out
 /// of true sight appear to its team as contacts (a tile, no kind, no owner).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct RadarStats {
     /// Ring radius in tiles, measured from the machine's tile.
     pub radius: i32,
@@ -493,7 +493,7 @@ pub struct RadarStats {
 /// Point defense: each charge destroys one hostile projectile in flight
 /// whose fixed aim point and current flight position both lie within
 /// `radius`. Hitscan fire is untouched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct PointDefenseStats {
     /// Charges held when full.
     pub charges: u8,
@@ -505,7 +505,7 @@ pub struct PointDefenseStats {
 }
 
 /// A machine's own warhead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct DemolitionStats {
     /// How close the machine presses to its target before the charge
     /// fires, measured to the target's closest point.
@@ -582,7 +582,7 @@ impl UnitStats {
 }
 
 /// Static parameters of a building kind.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct BuildingStats {
     /// Hit points when fully built.
     pub max_hp: u32,
@@ -793,7 +793,7 @@ impl BuildingKind {
 }
 
 /// What a magazine building does with its rounds.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub enum Ordnance {
     /// Launches warheads at ordered tiles.
     Silo(SiloStats),
@@ -812,7 +812,7 @@ impl Ordnance {
 }
 
 /// A building's store of prepaid rounds, assembled one at a time.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct MagazineStats {
     /// Rounds it holds when full.
     pub capacity: u8,
@@ -825,7 +825,7 @@ pub struct MagazineStats {
 }
 
 /// A missile silo.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct SiloStats {
     /// Its stored warheads.
     pub magazine: MagazineStats,
@@ -837,7 +837,7 @@ pub struct SiloStats {
 }
 
 /// An interceptor battery.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct BatteryStats {
     /// Its stored interceptors.
     pub magazine: MagazineStats,
@@ -848,7 +848,7 @@ pub struct BatteryStats {
 
 /// A strategic warhead: unguided from launch, one falloff splash on
 /// impact for units and buildings alike.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct WarheadStats {
     /// Tiles per tick over the ground.
     pub speed: Fx,
@@ -893,7 +893,7 @@ impl BuildingStats {
 pub const CONSTRUCTION_STAGES: u8 = 3;
 
 /// Parameters of a buildable kind.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct ConstructionStats {
     /// Scrap price, deducted when the site is placed. Cancelling refunds
     /// `cost x hp / max_hp`, so enemy fire burns the refund.
@@ -907,7 +907,7 @@ pub struct ConstructionStats {
 
 /// A completed own building that training, construction or an upgrade
 /// needs: one of `kind` at `tier` or above.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Prerequisite {
     /// The building kind.
     pub kind: BuildingKind,
@@ -933,7 +933,7 @@ impl Prerequisite {
 }
 
 /// Ground damage from a large aircraft reaching its crash site.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CrashProfile {
     /// Damage to each hostile ground body in the blast.
     pub damage: u32,
@@ -2678,7 +2678,7 @@ impl BuildingKind {
 /// rates, radii, refunds, yields, caps and timings. They live in one
 /// struct so a fingerprint of it covers every one; engine limits, such as
 /// array sizes and search budgets, stay plain constants.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct Rules {
     /// Ticks, not necessarily consecutive, a team must hold a hostile warhead
     /// in sight or radar to track it: its line becomes known.

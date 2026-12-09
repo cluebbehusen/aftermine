@@ -280,9 +280,12 @@ today's stats. [`docs/versioning.md`](docs/versioning.md) lists each version,
 what it gates, and what changes at launch.
 
 - Keep `driver/tests/goldens/state-hashes.json` as the cheap sim-drift tripwire.
-  When a change moves its rows, inspect the drift, re-bless at the same version
-  with `BLESS=1 BLESS_SAME_VERSION=1 cargo test -p aftermine-driver --locked`,
-  and name the moved rows and the reason in the PR.
+  Its `stats#` rows fingerprint every unit and structure table and
+  `stats::RULES`, so a balance change moves one even when no staged fight uses
+  the number. When a change moves its rows, inspect the drift, re-bless at the
+  same version with
+  `BLESS=1 BLESS_SAME_VERSION=1 cargo test -p aftermine-driver --locked`, and
+  name the moved rows and the reason in the PR.
 - Fixtures driven only by `aftermine-opponent` live in their own file and
   re-bless with `BLESS=1` alone; report a ladder-smoke comparison against the
   base at handoff.

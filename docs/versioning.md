@@ -45,7 +45,8 @@ along `main` but can repeat across branches.
   the simulation's state can stop their checkpoints restoring. A shell test
   catches both; `aftermine-driver home-replays` records them again.
 - A moved state-hash row requires a new `SIM_VERSION`, and the bless gate's
-  refusal says so instead of offering the same-version override.
+  refusal says so instead of offering the same-version override. The `stats#`
+  rows move with any change to a unit or structure table or to `stats::RULES`.
 - Each format version moves with its file's shape, except the settings format,
   which moves only when a saved value changes meaning. The package version moves
   with each release.
