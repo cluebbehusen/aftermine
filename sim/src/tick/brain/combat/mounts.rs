@@ -318,10 +318,8 @@ fn swing(
     (wanted - next).abs() <= i16::from(FIRING_TOLERANCE)
 }
 
-/// An attack: the hull closes until both of its guns would reach the target
-/// nose-on, then turns nose-on and holds station so both guns bear, following
-/// a target that moves. A target close under the hull, which no turn brings
-/// into an arc, sends the hull forward a couple of tiles first.
+/// An attack: the hull stands off its target as [`engage`] does, and an
+/// attack no route closes stalls.
 pub(super) fn attack(
     state: &mut State,
     id: UnitId,
@@ -329,26 +327,44 @@ pub(super) fn attack(
     resume: Option<Resume>,
     events: &mut Vec<Event>,
 ) {
-    let unit = state.unit(id).expect("caller checked");
-    let (pos, heading, kind, tile) = (unit.pos, unit.heading, unit.kind, unit.tile());
-    let stats = kind.stats();
-    let guns = stats.mounts.expect("a mounted hull");
-    if !stats.can_target(view.domain) {
+    let kind = state.unit(id).expect("caller checked").kind;
+    if !kind.stats().can_target(view.domain) {
         complete(state, id, resume);
         return;
     }
     let excess = view
         .entity
         .map_or(Fx::ZERO, |target| target_excess(state, target));
+    if !engage(state, id, view, excess) {
+        stall_attack(state, id, resume, StallReason::NoRoute, events);
+    }
+}
+
+/// The facing a hull fighting a target at `centre_aim` takes: nose-on, or
+/// its own heading for a target under its centre.
+fn nose(pos: Vec2Fx, heading: u8, centre_aim: Vec2Fx) -> u8 {
+    if centre_aim == pos {
+        heading
+    } else {
+        chassis::compass::heading_of(centre_aim - pos)
+    }
+}
+
+/// The hull closes until both of its guns would reach the target nose-on,
+/// then turns nose-on and holds station so both guns bear, following a
+/// target that moves. A target close under the hull, which no turn brings
+/// into an arc, sends the hull forward a couple of tiles first. Returns
+/// false when no route closes in.
+fn engage(state: &mut State, id: UnitId, view: AttackView, excess: Fx) -> bool {
+    let unit = state.unit(id).expect("caller checked");
+    let (pos, heading, kind, tile) = (unit.pos, unit.heading, unit.kind, unit.tile());
+    let stats = kind.stats();
+    let guns = stats.mounts.expect("a mounted hull");
     let centre_aim = view.aim_from(pos);
     // Judged nose-on, the facing it is about to take: its guns stand so far
     // apart that one can reach from a facing where the other never will. A
     // peak that blocks one gun's line must not keep the hull closing.
-    let nose = if centre_aim == pos {
-        heading
-    } else {
-        chassis::compass::heading_of(centre_aim - pos)
-    };
+    let nose = nose(pos, heading, centre_aim);
     let stations = || {
         guns.mounts
             .iter()
@@ -368,7 +384,7 @@ pub(super) fn attack(
             centre_aim - pos,
             stats.cruise_turn_rate,
         );
-        return;
+        return true;
     }
     let goal = if reaches {
         TilePos::containing(pos + chassis::compass::dir(heading) * Fx::from_num(2))
@@ -382,20 +398,23 @@ pub(super) fn attack(
         .as_ref()
         .is_some_and(|path| path.goal == goal)
     {
-        return;
+        return true;
     }
     match route_for(state, kind, tile, goal) {
         Some(waypoints) => {
             state.unit_mut(id).expect("caller checked").path =
                 Some(PathFollow::to(goal, waypoints));
+            true
         }
-        None => stall_attack(state, id, resume, StallReason::NoRoute, events),
+        None => false,
     }
 }
 
-/// An attack-move: the hull flies as on a move until an enemy comes within
-/// some gun's reach that a turn could bring into an arc, then stops and
-/// faces it until nothing is left in reach, and flies on.
+/// An attack-move: the hull flies as on a move until some gun would reach an
+/// enemy with the hull nose-on to it, then fights its lead as an attack does,
+/// closing until both guns reach and holding there until nothing is left in
+/// reach, and flies on. Judging nose-on keeps the choice to a matter of
+/// where the hull is, so turning toward the lead never undoes it.
 pub(in crate::tick::brain) fn hunt(
     state: &mut State,
     index: &super::super::super::spatial::UnitIndex,
@@ -405,37 +424,33 @@ pub(in crate::tick::brain) fn hunt(
     events: &mut Vec<Event>,
 ) {
     let unit = state.unit(id).expect("caller checked");
-    let (pos, heading) = (unit.pos, unit.heading);
+    let (pos, heading, me) = (unit.pos, unit.heading, unit.player);
     let stats = unit.kind.stats();
     let guns = stats.mounts.expect("a mounted hull");
     let lead = sight
         .ranked(state, pos, heading)
         .into_iter()
-        .filter(|(candidate, centre_aim)| {
-            feedable(guns, pos, *centre_aim)
-                && guns
-                    .mounts
+        .find(|(candidate, centre_aim)| {
+            feedable(guns, pos, *centre_aim) && {
+                let nose = nose(pos, heading, *centre_aim);
+                guns.mounts
                     .iter()
                     .zip(stats.weapons)
                     .any(|(mount, weapon)| {
-                        let pivot = mount.pivot(pos, heading);
+                        let pivot = mount.pivot(pos, nose);
                         let aim = aim_point(state, candidate.target, pivot);
                         in_reach(weapon, pivot, aim, candidate.excess) && clear(state, pivot, aim)
                     })
+            }
         })
-        .map(|(_, centre_aim)| centre_aim)
-        .next();
+        .and_then(|(candidate, _)| {
+            state
+                .attack_view(me, candidate.target.into())
+                .map(|view| (view, candidate.excess))
+        });
     match lead {
-        Some(aim) => {
-            let unit = state.unit_mut(id).expect("caller checked");
-            unit.path = None;
-            super::super::super::movement::steer_bearing(
-                &mut unit.heading,
-                aim - pos,
-                stats.cruise_turn_rate,
-            );
-        }
-        None => walk(state, index, reach, id, events),
+        Some((view, excess)) if engage(state, id, view, excess) => {}
+        _ => walk(state, index, reach, id, events),
     }
 }
 
