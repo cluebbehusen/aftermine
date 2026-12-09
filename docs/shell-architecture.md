@@ -542,7 +542,7 @@ are read from its stats.
 Terrain art derives from map geometry alone. `GroundLayout` is computed once per
 match and kept, so revealed terrain never changes as fog lifts. Match setup
 builds it off the main thread when it picks the map, so the first frame does
-not; peaks and pits that mirror each other under the map's half-turn step as
+not. Peaks and pits that mirror each other under the map's half-turn step as
 mirror images. `GroundCache` bakes terrain into textures, and the direct path
 draws the same pixels; a zoom never redraws terrain, stretching the textures on
 hand over a low-resolution image of the whole map until fresh ones are ready.
