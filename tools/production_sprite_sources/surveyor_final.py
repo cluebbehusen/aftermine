@@ -136,19 +136,12 @@ def _reflector(deploy: float, sweep: int) -> Image.Image:
     )
 
 
-def _pack(image: Image.Image, rim: bool = True) -> Image.Image:
-    small = finish(image, rim=rim).resize((72, 72), Image.Resampling.LANCZOS)
-    out = Image.new("RGBA", (128, 128))
-    out.alpha_composite(small, (28, 28))
-    return out
-
-
 def render_surveyor(
     variant: str, move: int = 0, deploy: float = 0.0, sweep: int = 0
 ) -> Image.Image:
     image = _chassis(variant, move)
     image.alpha_composite(_reflector(deploy, sweep))
-    return _pack(image)
+    return finish(image)
 
 
 def install_surveyor(registry: dict[str, Image.Image], out: Path) -> None:
@@ -159,7 +152,7 @@ def install_surveyor(registry: dict[str, Image.Image], out: Path) -> None:
         tag = kit.variant_tag(variant)
         frames = {
             stem: render_surveyor(variant),
-            f"{rig}_hull{tag}": _pack(_chassis(variant, 0)),
+            f"{rig}_hull{tag}": finish(_chassis(variant, 0)),
         }
         # The rig draws the hull and the mount below, never a whole-body
         # frame past its rest, and its tracks roll beneath a still hull.
@@ -167,13 +160,13 @@ def install_surveyor(registry: dict[str, Image.Image], out: Path) -> None:
             kit.save_sprite(image, out, key)
             registry[key] = image
 
-    mounts = {"": _pack(_reflector(0, 0), rim=False)}
+    mounts = {"": finish(_reflector(0, 0), rim=False)}
     for frame in range(1, RADAR_UNFOLD_FRAMES + 1):
-        mounts[f"_action{frame}"] = _pack(
+        mounts[f"_action{frame}"] = finish(
             _reflector(frame / RADAR_UNFOLD_FRAMES, 0), rim=False
         )
     for frame in range(RADAR_SCAN_FRAMES):
-        mounts[f"_action{RADAR_UNFOLD_FRAMES + frame + 1}"] = _pack(
+        mounts[f"_action{RADAR_UNFOLD_FRAMES + frame + 1}"] = finish(
             _reflector(1.0, frame), rim=False
         )
     # The reflector is bare metal; only the chassis carries allegiance paint.
