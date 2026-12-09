@@ -539,12 +539,13 @@ far-zoom marker in exhaustive matches, so a new kind must state each part. Facts
 the simulation already states, such as which kinds fly, crash, scout or fight,
 are read from its stats.
 
-Terrain art derives from map geometry alone. `GroundLayout` is computed on a
-match's first draw and kept, so revealed terrain never changes as fog lifts;
-peaks and pits that mirror each other under the map's half-turn step as mirror
-images. `GroundCache` bakes terrain into textures, and the direct path draws the
-same pixels; a zoom never redraws terrain, stretching the textures on hand over
-a low-resolution image of the whole map until fresh ones are ready.
+Terrain art derives from map geometry alone. `GroundLayout` is computed once per
+match and kept, so revealed terrain never changes as fog lifts. Match setup
+builds it off the main thread when it picks the map, so the first frame does
+not; peaks and pits that mirror each other under the map's half-turn step as
+mirror images. `GroundCache` bakes terrain into textures, and the direct path
+draws the same pixels; a zoom never redraws terrain, stretching the textures on
+hand over a low-resolution image of the whole map until fresh ones are ready.
 
 Entity sprites read every page through one material and draw with macroquad's
 white texture, so neither a page change nor an untextured fill between sprites
