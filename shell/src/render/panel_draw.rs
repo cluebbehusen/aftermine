@@ -268,10 +268,10 @@ fn draw_rally_control(
     ] {
         let available = rect.w - 6.0 * scale;
         let mut font_size = size * scale;
-        let mut measured = measure_text(text, None, numeric::font_size(font_size), 1.0);
+        let mut measured = crate::typography::measure_body(text, numeric::font_size(font_size));
         while measured.width > available && font_size > crate::theme::Type::Caption.at(scale) {
             font_size -= 0.5 * scale;
-            measured = measure_text(text, None, numeric::font_size(font_size), 1.0);
+            measured = crate::typography::measure_body(text, numeric::font_size(font_size));
         }
         if measured.width <= available {
             draw_text(
@@ -353,7 +353,8 @@ fn draw_select_all(
     stroke_rect(rect, stroke.at(s), edge);
     let size = crate::theme::Type::Small.at(s);
     let baseline = rect.y + rect.h * 0.5 + size * 0.35;
-    let measure = |text: &str| measure_text(text, None, numeric::font_size(size), 1.0).width;
+    let measure =
+        |text: &str| crate::typography::measure_body(text, numeric::font_size(size)).width;
     let Some(family) = pad else {
         let label = all.label();
         let x = rect.x + (rect.w - measure(&label)) * 0.5;
@@ -743,11 +744,9 @@ fn draw_catalog(
         let names = card_title_lines(
             &card.title,
             |text| {
-                measure_text(
+                crate::typography::measure_body(
                     text,
-                    None,
                     numeric::font_size(crate::theme::Type::Body.at(s)),
-                    1.0,
                 )
                 .width
             },
@@ -779,11 +778,9 @@ fn draw_catalog(
                 },
             );
         }
-        let key_width = measure_text(
+        let key_width = crate::typography::measure_body(
             &card.hotkey,
-            None,
             numeric::font_size(crate::theme::Type::Caption.at(s)),
-            1.0,
         )
         .width;
         draw_text(
@@ -813,7 +810,7 @@ fn draw_palette_cell(
         width,
         crate::theme::Type::Caption,
     );
-    let measure = |text: &str| measure_text(text, None, numeric::font_size(size), 1.0);
+    let measure = |text: &str| crate::typography::measure_body(text, numeric::font_size(size));
     let names = card_title_lines(&card.title, |text| measure(text).width, width);
     let ascent = names
         .iter()
@@ -863,7 +860,8 @@ fn draw_palette_cell(
         );
     }
     let caption = crate::theme::Type::Caption.at(s);
-    let key_width = measure_text(&card.hotkey, None, numeric::font_size(caption), 1.0).width;
+    let key_width =
+        crate::typography::measure_body(&card.hotkey, numeric::font_size(caption)).width;
     draw_text(
         &card.hotkey,
         rect.x + rect.w - key_width - 5.0 * s,
@@ -879,7 +877,7 @@ fn draw_palette_cell(
 fn draw_autocast_tag(tile: Rect, state: crate::panel::AutocastState, scale: f32) {
     use crate::panel::AutocastState;
     let size = crate::theme::Type::Caption.at(scale);
-    let width = measure_text("AUTO", None, numeric::font_size(size), 1.0).width;
+    let width = crate::typography::measure_body("AUTO", numeric::font_size(size)).width;
     let color = match state {
         AutocastState::On => crate::theme::TEXT_ACCENT,
         AutocastState::Mixed => crate::theme::TEXT_SECONDARY,
@@ -1596,7 +1594,7 @@ pub(crate) fn draw_panel(
             &value,
             cards_x
                 - 12.0 * s
-                - measure_text(&value, None, numeric::font_size(measured.font), 1.0).width,
+                - crate::typography::measure_body(&value, numeric::font_size(measured.font)).width,
             y + 13.0 * s,
             measured.font,
             TEXT_PRIMARY,
@@ -1646,7 +1644,7 @@ pub(crate) fn draw_panel(
             },
         );
         let value_width =
-            measure_text(&line.value, None, numeric::font_size(measured.font), 1.0).width;
+            crate::typography::measure_body(&line.value, numeric::font_size(measured.font)).width;
         draw_text(
             &line.value,
             cards_x - 12.0 * s - value_width,
@@ -1710,10 +1708,10 @@ pub(crate) fn draw_panel(
             let face = roster_face(chip, small);
             let label = face.as_ref();
             let mut size = crate::theme::Type::Caption.at(s);
-            let mut dims = measure_text(label, None, numeric::font_size(size), 1.0);
+            let mut dims = crate::typography::measure_body(label, numeric::font_size(size));
             while dims.width > rect.w - 6.0 * s && size > 8.0 * s {
                 size -= 0.5 * s;
-                dims = measure_text(label, None, numeric::font_size(size), 1.0);
+                dims = crate::typography::measure_body(label, numeric::font_size(size));
             }
             draw_text(
                 label,
@@ -1781,20 +1779,16 @@ pub(crate) fn draw_panel(
         let icon_size = crate::theme::Type::Heading.at(s);
         let icon_gap = 6.0 * s;
         let footer_top = card.cost.map(|cost| {
-            let dims = measure_text(
-                cost.to_string(),
-                None,
+            let dims = crate::typography::measure_body(
+                &cost.to_string(),
                 numeric::font_size(crate::theme::Type::Body.at(s)),
-                1.0,
             );
             rect.y + rect.h - 5.0 * s - dims.offset_y - 3.0 * s
         });
         let hotkey = (!card.hotkey.is_empty()).then(|| {
-            let dims = measure_text(
+            let dims = crate::typography::measure_body(
                 &card.hotkey,
-                None,
                 numeric::font_size(crate::theme::Type::Small.at(s)),
-                1.0,
             );
             Rect::new(
                 rect.x + 4.0 * s,
@@ -1811,14 +1805,14 @@ pub(crate) fn draw_panel(
         let (names, ascent, title_height) = loop {
             let names = card_title_lines(
                 &card.title,
-                |text| measure_text(text, None, numeric::font_size(title_size), 1.0).width,
+                |text| crate::typography::measure_body(text, numeric::font_size(title_size)).width,
                 title_width,
             );
             let mut ascent = 0.0_f32;
             let mut descent = 0.0_f32;
             let mut width = 0.0_f32;
             for name in &names {
-                let dims = measure_text(name, None, numeric::font_size(title_size), 1.0);
+                let dims = crate::typography::measure_body(name, numeric::font_size(title_size));
                 ascent = ascent.max(dims.offset_y);
                 descent = descent.max(dims.height - dims.offset_y);
                 width = width.max(dims.width);
@@ -1846,7 +1840,7 @@ pub(crate) fn draw_panel(
         );
         let title_top = icon_y + icon_size + icon_gap;
         for (line_index, name) in names.iter().enumerate() {
-            let width = measure_text(name, None, numeric::font_size(title_size), 1.0).width;
+            let width = crate::typography::measure_body(name, numeric::font_size(title_size)).width;
             draw_text(
                 name,
                 rect.x + (rect.w - width) * 0.5,
@@ -1857,11 +1851,9 @@ pub(crate) fn draw_panel(
         }
         if let Some(cost) = card.cost {
             let label = format!("{cost}");
-            let dims = measure_text(
+            let dims = crate::typography::measure_body(
                 &label,
-                None,
                 numeric::font_size(crate::theme::Type::Body.at(s)),
-                1.0,
             );
             draw_text(
                 &label,
@@ -2091,11 +2083,9 @@ fn draw_dock(
         }
         if let Some(group) = group.filter(|_| !wide_group) {
             let label = format!("x{}", group.count);
-            let width = measure_text(
+            let width = crate::typography::measure_body(
                 &label,
-                None,
                 numeric::font_size(crate::theme::Type::Small.at(s)),
-                1.0,
             )
             .width
                 + 4.0 * s;
@@ -2311,7 +2301,7 @@ pub(crate) fn draw_card_tooltip(
     for d in &card.desc {
         for line in crate::render::wrap_words(
             d,
-            |t| measure_text(t, None, numeric::font_size(size), 1.0).width,
+            |t| crate::typography::measure_body(t, numeric::font_size(size)).width,
             wrap_w,
         ) {
             lines.push((line, TEXT_BODY));
@@ -2322,16 +2312,17 @@ pub(crate) fn draw_card_tooltip(
     }
     let text_width = lines
         .iter()
-        .map(|(l, _)| measure_text(l, None, numeric::font_size(size), 1.0).width)
+        .map(|(l, _)| crate::typography::measure_body(l, numeric::font_size(size)).width)
         .fold(0.0f32, f32::max);
     let mut columns = [0.0_f32; 2];
     if let Some(comparison) = comparison {
         for (column, header) in columns.iter_mut().zip(["Changes", "After upgrade"]) {
-            *column = measure_text(header, None, numeric::font_size(size), 1.0).width;
+            *column = crate::typography::measure_body(header, numeric::font_size(size)).width;
         }
         for row in &comparison.rows {
             for (column, text) in columns.iter_mut().zip([&row.label, &row.upgraded]) {
-                *column = column.max(measure_text(text, None, numeric::font_size(size), 1.0).width);
+                *column = column
+                    .max(crate::typography::measure_body(text, numeric::font_size(size)).width);
             }
         }
     }
