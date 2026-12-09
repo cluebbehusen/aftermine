@@ -375,7 +375,7 @@ fn a_builder_in_reach_works_where_it_stands_from_every_side_and_corner() {
         let size = kind.size();
         let (state, id, site) = paid_site(kind, anchor, json!([]));
         let clearance =
-            UnitKind::Harvester.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP;
+            UnitKind::Harvester.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap;
         let surface = state.work_surface(state.unit(id).unwrap(), state.building(site).unwrap());
         for side in around {
             let from = beside(anchor, size, side);
@@ -431,7 +431,7 @@ fn a_builder_chooses_again_when_new_ground_spoils_its_position() {
     let goal = TilePos::new(12, 11);
     let spoiled = state.contact_surface(state.building(site).unwrap()).stance(
         chassis::fx::Vec2Fx::new(Fx::lit("12.98"), Fx::lit("11.33")),
-        UnitKind::Harvester.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP,
+        UnitKind::Harvester.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap,
     );
     let mut state = walking(&state, id, goal.center(), vec![goal], Some(spoiled));
     let mut started = false;

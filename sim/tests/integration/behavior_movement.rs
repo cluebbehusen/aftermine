@@ -290,7 +290,7 @@ fn congestion_survives_nonconsecutive_unit_ids() {
 #[test]
 fn dense_stacks_respect_the_per_tick_displacement_cap() {
     // 100 units spawned on one tile. Per-pair clamping would let a unit in
-    // k overlaps drift k × COLLISION_MAX_STEP in a single tick, and
+    // k overlaps drift k × RULES.collision_max_step in a single tick, and
     // resetting the budget between relaxation passes would allow three
     // caps. One budget spans the whole tick.
     let units = (0..100)
@@ -299,7 +299,7 @@ fn dense_stacks_respect_the_per_tick_displacement_cap() {
     let mut state = arena(units).build().unwrap();
     let before: Vec<_> = state.units().iter().map(|u| (u.id, u.pos)).collect();
     state.tick(&[]);
-    let cap = aftermine_sim::stats::COLLISION_MAX_STEP;
+    let cap = aftermine_sim::stats::RULES.collision_max_step;
     let tolerance = chassis::fx::Fx::lit("0.0001");
     for (id, start) in before {
         let now = state.unit(id).unwrap().pos;

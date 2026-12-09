@@ -2,7 +2,7 @@ use crate::event::Event;
 use crate::ids::UnitId;
 use crate::map::Terrain;
 use crate::state::{AircraftCrash, Motor, State};
-use crate::stats::{AIRCRAFT_CRASH_TICKS, Domain};
+use crate::stats::{Domain, RULES};
 use chassis::fx::{Fx, Vec2Fx, sqrt};
 use chassis::grid::TilePos;
 
@@ -58,8 +58,8 @@ pub(super) fn schedule(state: &mut State) {
             continue;
         }
         let coast = unit.air_motion()
-            * Fx::from_num(AIRCRAFT_CRASH_TICKS)
-            * crate::stats::AIRCRAFT_CRASH_COAST;
+            * Fx::from_num(RULES.aircraft_crash_ticks)
+            * crate::stats::RULES.aircraft_crash_coast;
         state.aircraft_crashes.push(AircraftCrash {
             unit: unit.id,
             player: unit.player,
@@ -68,7 +68,7 @@ pub(super) fn schedule(state: &mut State) {
             launch: unit.pos,
             impact: state.map.clamp_to_envelope(unit.pos + coast),
             started: state.tick,
-            arrival: state.tick + AIRCRAFT_CRASH_TICKS,
+            arrival: state.tick + RULES.aircraft_crash_ticks,
         });
     }
 }

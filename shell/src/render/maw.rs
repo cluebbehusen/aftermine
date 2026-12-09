@@ -207,8 +207,8 @@ pub(super) fn draw_crew_places(
     sprites: &Sprites,
     rig: &CradleRig,
     (origin, dest, size): (Vec2, Vec2, (i32, i32)),
-    pads: [(i32, i32); aftermine_sim::stats::ASSEMBLY_CREW_CAP],
-    lit: [bool; aftermine_sim::stats::ASSEMBLY_CREW_CAP],
+    pads: [(i32, i32); aftermine_sim::stats::RULES.assembly_crew_cap],
+    lit: [bool; aftermine_sim::stats::RULES.assembly_crew_cap],
     zoom: f32,
 ) {
     let tile = dest.x / size.0 as f32;

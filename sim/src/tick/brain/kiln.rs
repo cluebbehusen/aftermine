@@ -3,7 +3,7 @@
 use super::PendingUnitHeal;
 use crate::ids::UnitId;
 use crate::state::State;
-use crate::stats::{KILN_BITE_PERIOD, Mend};
+use crate::stats::{Mend, RULES};
 use chassis::grid::TilePos;
 
 impl State {
@@ -39,7 +39,7 @@ impl State {
     }
 }
 
-/// Every [`KILN_BITE_PERIOD`] ticks, every wounded kiln machine bites one
+/// Every [`RULES.kiln_bite_period`](crate::stats::Rules::kiln_bite_period) ticks, every wounded kiln machine bites one
 /// unit of wreck from [`State::kiln_fuel`] and buffers the heal it buys.
 /// The wreck leaves the salvage pool at once, so a machine the volley kills
 /// still consumed it, as a welder's prepaid scrap is spent. Machines bite in
@@ -48,7 +48,7 @@ impl State {
 /// parity would never alternate.
 pub(super) fn feed(state: &mut State, heals: &mut Vec<PendingUnitHeal>) {
     let tick = state.current_tick();
-    if !tick.is_multiple_of(KILN_BITE_PERIOD) {
+    if !tick.is_multiple_of(RULES.kiln_bite_period) {
         return;
     }
     let mut eaters: Vec<(UnitId, u32)> = state
@@ -59,7 +59,7 @@ pub(super) fn feed(state: &mut State, heals: &mut Vec<PendingUnitHeal>) {
             Mend::Repair | Mend::Dock => None,
         })
         .collect();
-    if (tick / KILN_BITE_PERIOD) % 2 == 1 {
+    if (tick / RULES.kiln_bite_period) % 2 == 1 {
         eaters.reverse();
     }
     for (id, hp_per_wreck) in eaters {

@@ -322,7 +322,7 @@ pub struct UnitStats {
     /// The ground blast a large airframe makes when it crashes.
     pub crash: Option<CrashProfile>,
     /// Reveals hostile Scuttle Charges within
-    /// [`CHARGE_SCOUT_DETECT_RADIUS`] tiles.
+    /// [`RULES.charge_scout_detect_radius`](crate::stats::Rules::charge_scout_detect_radius) tiles.
     pub charge_detection: bool,
     /// Takes the Scout order. Only ground kinds scout, since the caution
     /// that order applies reads ground threats.
@@ -430,7 +430,7 @@ pub enum Mend {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KilnStats {
     /// Hit points one unit of wreck restores; each bite takes one unit, every
-    /// [`KILN_BITE_PERIOD`] ticks.
+    /// [`RULES.kiln_bite_period`](crate::stats::Rules::kiln_bite_period) ticks.
     pub hp_per_wreck: u32,
     /// How far past the tiles under its hull the intake reaches.
     pub reach: i32,
@@ -528,11 +528,11 @@ impl UnitStats {
     }
 
     /// The ring inside which a turn-limited flier accepts a waypoint or
-    /// goal: [`Self::turn_radius`] plus [`BOMBER_ACCEPT_SLACK`]. Anything
+    /// goal: [`Self::turn_radius`] plus [`RULES.bomber_accept_slack`](crate::stats::Rules::bomber_accept_slack). Anything
     /// smaller is an orbit the aircraft can fly forever without crossing the
     /// ring. Only meaningful when `turn_rate > 0`.
     pub fn turn_acceptance(&self) -> Fx {
-        self.turn_radius() + BOMBER_ACCEPT_SLACK
+        self.turn_radius() + RULES.bomber_accept_slack
     }
 }
 
@@ -681,12 +681,12 @@ impl BuildingKind {
     }
 
     /// Scrap a weld on a building at `tier` bills against: the active
-    /// tier's construction price, or [`FOUNDRY_REPAIR_PRICE`] for the
+    /// tier's construction price, or [`RULES.foundry_repair_price`](crate::stats::Rules::foundry_repair_price) for the
     /// Foundry, whose construction price would inflate the bill for the
     /// victory structure.
     pub fn repair_basis(self, tier: u8) -> u32 {
         if self == BuildingKind::Foundry {
-            return FOUNDRY_REPAIR_PRICE;
+            return RULES.foundry_repair_price;
         }
         self.tier_stats(tier).construction.cost
     }
@@ -714,7 +714,7 @@ impl BuildingKind {
     }
 
     /// Whether lifting a building of this kind off `tier` also needs a
-    /// completed own Foundry within [`EXTRACTOR_SUPPORT_RADIUS`] when the
+    /// completed own Foundry within [`RULES.extractor_support_radius`](crate::stats::Rules::extractor_support_radius) when the
     /// upgrade starts. Each extra Deep Bore therefore means an expansion.
     pub const fn upgrade_needs_foundry_support(self, tier: u8) -> bool {
         matches!(self, BuildingKind::Extractor) && tier == 0
@@ -881,15 +881,6 @@ impl WarheadStats {
     }
 }
 
-/// Ticks, not necessarily consecutive, a team must hold a hostile warhead
-/// in sight or radar to track it: its line becomes known.
-pub const WARHEAD_TRACK_TICKS: u8 = 30;
-
-/// Further ticks in sight or radar, after tracking, before the team's
-/// batteries can lock on and stop it. They cover an interceptor's climb,
-/// so a warhead tracked late still meets its interceptor in the air.
-pub const WARHEAD_LOCK_TICKS: u8 = 30;
-
 impl BuildingStats {
     /// Whether this kind fires on its own.
     pub const fn can_fight(&self) -> bool {
@@ -940,13 +931,6 @@ impl Prerequisite {
         self.kind.tier_name(self.tier)
     }
 }
-
-/// Time between an airborne casualty and its ground impact.
-pub const AIRCRAFT_CRASH_TICKS: crate::Tick = 13;
-
-/// The share of its last motion a falling airframe keeps over the whole
-/// fall.
-pub const AIRCRAFT_CRASH_COAST: Fx = Fx::lit("0.8");
 
 /// Ground damage from a large aircraft reaching its crash site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2047,7 +2031,7 @@ const DRONE: UnitStats = UnitStats {
         building_damage: None,
         projectile: None,
     }],
-    aggro_range: DRONE_LEASH,
+    aggro_range: RULES.drone_leash,
     harvest: None,
     vision: 5,
     requires: &[],
@@ -2681,7 +2665,7 @@ impl BuildingKind {
     /// The tiles an assembly crew works from, as offsets from the anchor:
     /// two off the north face and two off the south, at its corners, one
     /// per crew place. `None` for a kind without a crew.
-    pub const fn crew_pads(self) -> Option<[(i32, i32); ASSEMBLY_CREW_CAP]> {
+    pub const fn crew_pads(self) -> Option<[(i32, i32); RULES.assembly_crew_cap]> {
         if self.assembles().is_none() {
             return None;
         }
@@ -2690,141 +2674,561 @@ impl BuildingKind {
     }
 }
 
-/// Scrap contained in a freshly parsed node tile.
-pub const SCRAP_NODE_AMOUNT: u32 = 400;
+/// The numbers that shape play outside the unit and structure tables:
+/// rates, radii, refunds, yields, caps and timings. They live in one
+/// struct so a fingerprint of it covers every one; engine limits, such as
+/// array sizes and search budgets, stay plain constants.
+#[derive(Debug, Clone, Copy)]
+pub struct Rules {
+    /// Ticks, not necessarily consecutive, a team must hold a hostile warhead
+    /// in sight or radar to track it: its line becomes known.
+    pub warhead_track_ticks: u8,
+    /// Further ticks in sight or radar, after tracking, before the team's
+    /// batteries can lock on and stop it. They cover an interceptor's climb,
+    /// so a warhead tracked late still meets its interceptor in the air.
+    pub warhead_lock_ticks: u8,
+    /// Time between an airborne casualty and its ground impact.
+    pub aircraft_crash_ticks: crate::Tick,
+    /// The share of its last motion a falling airframe keeps over the whole
+    /// fall.
+    pub aircraft_crash_coast: Fx,
+    /// Scrap contained in a freshly parsed node tile.
+    pub scrap_node_amount: u32,
+    /// Numerator of the fraction of a destroyed entity's price left on the
+    /// field as wreck salvage.
+    pub wreck_value_num: u32,
+    /// Denominator of the wreck-value fraction.
+    pub wreck_value_den: u32,
+    /// Ticks between global wreck-decay steps (every wreck tile loses one
+    /// salvage per step). Battlefield scrap outlasts the battle by minutes but
+    /// is never a permanent bank.
+    pub wreck_decay_ticks: u64,
+    /// Ticks per scrap credited by each built Reclaimer. Slow enough to serve as
+    /// insurance and a stalemate valve rather than an opening.
+    pub reclaimer_period: u64,
+    /// Ticks per scrap credited by each completed Foundry: the income floor.
+    ///
+    /// Exhausted nodes, lost Reclaimers, and camped salvage can slow a seat but
+    /// never leave it with no income. Credit is per Foundry, but the rate is low
+    /// enough that this income alone is not a reason to expand.
+    pub foundry_drip_period: u64,
+    /// First completed tick eligible for the Foundry income floor. The warm-up
+    /// keeps it from becoming free opening economy.
+    pub foundry_drip_start_tick: u64,
+    /// Ticks per emergency scrap credited by a surviving Foundry after its
+    /// owner's last harvesting machine is gone. Each real deposit arms one finite
+    /// recovery entitlement; spending or cancelling that package cannot refill
+    /// it.
+    pub foundry_recovery_period: u64,
+    /// Release gate for turn-limited bombers: the target must sit inside
+    /// the forward cone, `dot(heading, to_target) >= |to_target| * CONE`.
+    /// 0.92 is a half-angle of about 23 degrees: wide enough that a clean pass
+    /// releases, narrow enough that a bomber circling its target must
+    /// straighten out first.
+    pub bomber_cone_dot: Fx,
+    /// The furthest ahead, in ticks, a projectile weapon leads a moving target.
+    pub max_lead_ticks: u64,
+    /// The furthest ring searched for chase stand-ins; it covers the longest
+    /// anti-air reach (range 5 lands exactly on ring 5's axis tiles).
+    pub chase_stand_radius: i32,
+    /// Acceptance slack added to a turn-limited flier's computed turn
+    /// radius: the ring inside which a waypoint or goal counts as reached.
+    /// An acceptance ring smaller than the turn radius is an orbit trap the
+    /// aircraft can circle forever.
+    pub bomber_accept_slack: Fx,
+    /// Ticks an idle turn-limited flier orbits before setting itself down.
+    pub auto_land_idle_ticks: u16,
+    /// Ticks between auto-land ground scans after a probe finds nowhere to
+    /// set down. The scan walks every tile in the radius with full run-in
+    /// geometry, so a crowded or sealed pocket must not pay it every tick.
+    /// Chosen to divide `u16::MAX - RULES.auto_land_idle_ticks`: `settled`
+    /// saturates, and a saturated orbiter falls back to probing every tick
+    /// rather than never probing again.
+    pub auto_land_retry_ticks: u16,
+    /// How close to the tile center a landing pass must come to touch down.
+    pub landing_touchdown: Fx,
+    /// Run-in initial-point distances tried farthest first for attack passes.
+    pub run_in_distances: [i64; 2],
+    /// Run-in initial-point distances tried nearest first for landings that
+    /// cannot be flown straight in; the entry fix twice as far out is what
+    /// lines the approach up, so the shorter procedure wins when it fits.
+    pub landing_run_in_distances: [i64; 2],
+    /// Tiles searched around a blocked landing tile for another place to set
+    /// down.
+    pub landing_replan_radius: i32,
+    /// Tiles searched around an idle flier for somewhere to land on its own.
+    pub auto_land_scan_radius: i32,
+    /// How close to its destination a turn-limited flier hands a ground-goal
+    /// order over to a landing on that tile. Matches the longest run-in so the
+    /// approach is planned with room to line up.
+    pub landing_handoff_reach: Fx,
+    /// How close a boarding machine must stand to a small transport's centre
+    /// before the sling takes it; a wider hull reaches by its
+    /// [`hull_excess`] more (see [`load_reach`]).
+    pub load_reach: Fx,
+    /// Ring-scan radius when a transport sets its cargo down: the farthest
+    /// tile from the drop point a disgorged machine may appear on.
+    pub unload_scan_radius: i32,
+    /// A hostile ground machine inside this radius of a buried charge sets
+    /// it off.
+    pub charge_trigger_radius: Fx,
+    /// Damage a detonating charge deals to every hostile ground machine in
+    /// its blast ring.
+    pub charge_damage: u32,
+    /// The charge's blast ring.
+    pub charge_blast_radius: Fx,
+    /// A machine with [`UnitStats::charge_detection`] within this many tiles
+    /// reveals buried charges to its team.
+    pub charge_scout_detect_radius: i32,
+    /// A built base-tier Array reveals buried charges inside this closer
+    /// ring (euclidean, like radar contacts). The Deep Array upgrade buys the
+    /// wider `RULES.charge_array_detect_radius`, and scouts remain the mobile
+    /// detection channel.
+    pub charge_base_array_detect_radius: i32,
+    /// A built Deep Array (Array tier 1) reveals buried charges inside this
+    /// ring (euclidean, like radar contacts).
+    pub charge_array_detect_radius: i32,
+    /// Ticks per scrap credited by a tier-one Reclaimer (the Refinery).
+    pub refinery_period: u64,
+    /// Maximum footprint-to-footprint tile distance at which a completed own
+    /// Foundry supports an Extractor.
+    pub extractor_support_radius: i32,
+    /// Remote Extractors pay one scrap every half second: 120 a minute.
+    pub extractor_remote_yield: (u32, u64),
+    /// Extractors supported by at least one nearby completed own Foundry pay
+    /// three scrap every second: 180 a minute. Additional Foundries do not stack.
+    pub extractor_supported_yield: (u32, u64),
+    /// Remote Deep Bores (Extractor tier 1) pay three times a remote Extractor:
+    /// 360 a minute.
+    pub deep_bore_remote_yield: (u32, u64),
+    /// Supported Deep Bores pay three times a supported Extractor: 540 a minute.
+    pub deep_bore_supported_yield: (u32, u64),
+    /// Ticks between one-hp decay steps on an abandoned tier-zero construction
+    /// site.
+    pub site_decay_period: u64,
+    /// Per-mille of a building's cost billed per hp welded (against `max_hp`).
+    /// The three economy verbs price strictly build > repair > salvage: welding
+    /// always costs more than salvage refunds, so repair followed by salvage
+    /// loses scrap, and repair is cheaper than replacement but never free.
+    pub repair_cost_permille: u64,
+    /// Per-mille of a building's cost refunded per hp drained by salvage
+    /// (against `max_hp`). A full-health salvage banks cost * permille / 1000.
+    pub salvage_refund_permille: u64,
+    /// Per-mille of a unit's cost a retirement at a Crucible refunds at full
+    /// health, scaled linearly by remaining hp. Units price like buildings:
+    /// below [`RULES.repair_cost_permille`](Rules::repair_cost_permille) per hp, so welding a machine up and then
+    /// retiring it always loses scrap.
+    pub retire_refund_permille: u64,
+    /// Ticks a unit stands at a Crucible being dismantled. Long enough to read,
+    /// and to leave fire time to win, so a dying machine cannot cash out.
+    pub retire_ticks: u32,
+    /// How near a Crucible's footprint a retiring unit stands or hovers to be
+    /// dismantled, in tiles. A doorstep tile is within it.
+    pub retire_reach: Fx,
+    /// Reach of the Repair Bay's aura, in tiles from the nearest point of its
+    /// footprint. Shorter than every siege weapon's reach, so the counter to a
+    /// healed defense is firing from outside it.
+    pub repair_bay_radius: Fx,
+    /// Ticks between Repair Bay aura pulses.
+    pub repair_bay_period: u64,
+    /// Machines one Repair Bay services at once, most wounded first.
+    pub repair_bay_patients: usize,
+    /// Ticks a machine must go undamaged before a Repair Bay heals it fast.
+    pub repair_bay_calm_ticks: u64,
+    /// Per mille of max hp per second a Repair Bay restores to a machine that
+    /// has gone [`RULES.repair_bay_calm_ticks`](Rules::repair_bay_calm_ticks) undamaged: half a Breaker back in
+    /// about 20 s. Never slower than [`RULES.repair_bay_step`](Rules::repair_bay_step) per pulse.
+    pub repair_bay_fast_permille_per_second: u64,
+    /// Reach of the Crucible's smelter, in tiles from the nearest point of its
+    /// footprint.
+    pub crucible_smelt_radius: Fx,
+    /// Ticks between smelter pulses; each pulse melts one wreck unit into one
+    /// scrap. The rate stays below a dedicated harvester working the same field.
+    pub crucible_smelt_period: u64,
+    /// Ticks between kiln bites. Every kiln bites on the same pulse, so their
+    /// order can alternate pulse by pulse.
+    pub kiln_bite_period: u64,
+    /// Hp each aura pulse offers a patient under fire, and each damaged
+    /// structure in the ring: well below one Turret's damage rate, so an aura
+    /// never out-heals focused fire.
+    pub repair_bay_step: u32,
+    /// Welding ramp for Foundry repair, used instead of its build time.
+    pub foundry_repair_ticks: u32,
+    /// Billing basis for Foundry repair, used instead of its construction cost.
+    /// A full repair is expensive without making the victory structure
+    /// impossible to restore during a siege.
+    pub foundry_repair_price: u32,
+    /// Scrap in a rich node (the `S` map legend).
+    pub rich_scrap_node_amount: u32,
+    /// Maximum queued units per Foundry.
+    pub queue_cap: usize,
+    /// Chebyshev radius of a Harvester's work zone around the source the
+    /// player clicked. Seven spans the widest deliberately connected deposit
+    /// on the shipped map shelf, while a fixed anchor prevents hop-by-hop drift
+    /// into another patch.
+    pub harvest_zone_radius: i32,
+    /// Chebyshev radius around a Harvester that danger drove from its work
+    /// zone in which it looks for a safe source before working on regardless:
+    /// it bounds the search, and twelve reaches across the harvest lines around
+    /// a shipped base.
+    pub harvest_escape_radius: i32,
+    /// Chassis overhang into the empty margin of a work target's tile footprint.
+    pub work_footprint_overhang: Fx,
+    /// Clearance between a working chassis center and a footprint's outer margin.
+    pub work_footprint_gap: Fx,
+    /// Clearance beyond the combined hull radii when approaching a field-repair patient.
+    pub work_approach_gap: Fx,
+    /// Tool reach beyond the hull, including a small contact tolerance.
+    pub work_reach: Fx,
+    /// An uninterrupted half-second release before cargo enters the bank.
+    pub unload_ticks: u8,
+    /// A radar blip only makes salvage unsafe when it is this close to a
+    /// candidate source. Contacts carry no identity or range, so a distant
+    /// blip must not withdraw an otherwise healthy work zone.
+    pub harvest_radar_danger_radius: i32,
+    /// How long a hit from an unseen attacker keeps the allied victim's tile
+    /// unsafe for autonomous salvage work. The memory contains that impact tile
+    /// and the compass point the fire came from, never the hidden attacker's
+    /// identity or position. It outlasts the
+    /// slowest artillery cooldown (Avalanche, 6 s), so sustained fire from out of
+    /// sight keeps the memory alive while a stopped barrage releases workers soon
+    /// after.
+    pub harvest_incident_memory_ticks: crate::Tick,
+    /// Radius around a recent allied impact or loss that autonomous Harvest
+    /// treats as unsafe while the incident memory is live.
+    pub harvest_incident_danger_radius: i32,
+    /// How long a team remembers where a hostile shell it saw land came down.
+    /// Like [`RULES.harvest_incident_memory_ticks`](Rules::harvest_incident_memory_ticks) it outlasts the slowest artillery
+    /// cooldown (Avalanche, 6 s), so a gun firing steadily from out of sight
+    /// stays known between its shells while a stopped barrage is soon forgotten.
+    pub shell_impact_memory_ticks: crate::Tick,
+    /// How long a team remembers a direct round it saw come out of the fog. It
+    /// outlasts every direct-fire reload, the Piledriver's 5 s the longest, so a
+    /// gun firing steadily from out of sight stays known between its rounds.
+    pub fog_shot_memory_ticks: crate::Tick,
+    /// How long a team remembers where it saw one of its shells shot down by a
+    /// point defender it could not see. Like [`RULES.shell_impact_memory_ticks`](Rules::shell_impact_memory_ticks) it
+    /// outlasts the slowest artillery cooldown, so a defender downing steady fire
+    /// stays known between shells.
+    pub downed_shell_memory_ticks: crate::Tick,
+    /// Mobile ground threats are treated as dangerous this many tiles beyond
+    /// their current weapon reach. It gives a visible raider's approach time
+    /// weight while sight is live; incident memory is the separate, deliberately
+    /// less informative signal that remains after sight is lost.
+    pub harvest_mobile_danger_margin: Fx,
+    /// Remembered hostile emplacements are static, so their conservative
+    /// danger margin can stay tighter than a mobile threat's.
+    pub harvest_static_danger_margin: Fx,
+    /// When a ground group's explored tile goal is impassable, the group spreads
+    /// around the nearest passable tile within this radius. With none, it heads
+    /// for the tile itself and ends as close as it can get.
+    pub goal_snap_radius: i32,
+    /// The wider ring an air goal on a peak snaps within: flyers clear every
+    /// tile but peaks, so their nearest open sky can sit farther out.
+    pub air_goal_snap_radius: i32,
+    /// Bodies of one seat may close to this fraction of their combined radii
+    /// where one of them works or strikes in contact and neither fires from
+    /// range, so crews and cutters pack round a node or structure tighter than
+    /// bodies space anywhere else.
+    pub contact_compression: Fx,
+    /// How far from its body a neighbor's destination may lie and still count
+    /// as a claim on that position.
+    pub arrival_window: Fx,
+    /// Clearance beyond a unit's diameter that a waiting position keeps from
+    /// the contested one.
+    pub waiting_clearance: Fx,
+    /// Relaxation passes of collision resolution per tick. More passes settle
+    /// dense crowds faster; each pass is a full pairwise sweep.
+    pub collision_iterations: u32,
+    /// How close to a waypoint counts as "reached" when another waypoint
+    /// follows (final waypoints are still landed exactly). Prevents the
+    /// push-off/re-seek oscillation that makes crowds grind.
+    pub waypoint_accept: Fx,
+    /// Heading error, in compass steps, beyond which a rolling ground chassis
+    /// brakes and pivots in place instead of steering through the bend. 96
+    /// steps is 135 degrees: right-angle corners are driven as arcs; a reversal
+    /// stops first.
+    pub ground_pivot_threshold: u8,
+    /// Heading error, in compass steps, inside which a ground chassis is on its
+    /// bearing: it rolls from rest and tracks its target point directly.
+    pub ground_aligned_steps: u8,
+    /// Ticks a ground motor takes from rest to full speed.
+    pub ground_accel_ticks: u8,
+    /// Ticks a ground motor takes from full speed to rest.
+    pub ground_brake_ticks: u8,
+    /// Running ticks of contact cancelling most of a ground body's intended
+    /// progress before it drops its route and its brain plans again from where
+    /// the body actually is. Long enough that a slide past a neighbor is not a
+    /// replan; short enough that shoving a parked worker never lasts a second.
+    pub stall_replan_ticks: u8,
+    /// Ticks a Harvester walks a route through known danger before searching
+    /// for a safe one again: one on its ordered route after a failed search for
+    /// a safe detour, and one with no safe way to a drop-off. Either searches at
+    /// once when danger first blocks it; only the repeat waits.
+    pub harvest_danger_retry_ticks: u64,
+    /// The near slice of the lookahead that always reacts immediately: a threat
+    /// inside these route tiles replans this tick. Only a flag beyond this zone
+    /// defers to the staggered replan window, [`RULES.harvest_replan_period`](Rules::harvest_replan_period).
+    pub harvest_danger_react_zone: usize,
+    /// A worker whose retained route fails the danger lookahead only in the far
+    /// zone does not re-plan every tick while the threat lingers; that would run
+    /// a full multi-candidate A* per worker per tick and jitter the fleet
+    /// between near-equal detours. Far-zone replans stagger on this period,
+    /// keyed by owner-local unit rank so a fleet never re-plans in unison
+    /// without making cross-seat production ids a tactical input; near-zone
+    /// threats never wait.
+    pub harvest_replan_period: u64,
+    /// Ticks of caution one Scout leg may spend holding, retreating or detouring
+    /// around a danger flag before the scout gives that leg up.
+    pub scout_hold_ticks: u32,
+    /// Chebyshev tiles around a known hostile charge a Scout route keeps clear
+    /// of. One ring is not enough: the ground follower cuts corners within a
+    /// tile of the planned path, closer than [`RULES.charge_trigger_radius`](Rules::charge_trigger_radius).
+    pub scout_charge_avoid_radius: i32,
+    /// Chebyshev reach of the search for safe ground when a scout finds itself
+    /// in danger. It covers the widest known envelope: an Avalanche's reach plus
+    /// [`RULES.harvest_mobile_danger_margin`](Rules::harvest_mobile_danger_margin).
+    pub scout_retreat_radius: i32,
+    /// Within this range of a shared goal, touching an already-arrived
+    /// neighbor counts as arriving — crowds settle instead of churning on the
+    /// click point.
+    pub arrival_near: Fx,
+    /// How far from an unreachable goal's endpoint a parked crowd may extend and
+    /// still end a walk that touches it. Endpoints sit on the edge of reachable
+    /// ground, where [`RULES.arrival_near`](Rules::arrival_near) alone leaves room for only a few bodies.
+    pub crowd_chain_reach: Fx,
+    /// Workers whose labor counts on one assembly cradle at once. Without a
+    /// cap a mass of Excavators would finish an experimental before anyone
+    /// could answer it.
+    pub assembly_crew_cap: usize,
+    /// Workers that weld one structure on their own at once, from idle posts:
+    /// a rule, not a computation bound. More come only by an ordered repair or
+    /// a patrol, so a fight at a structure draws no crowd of idle welders.
+    pub tend_crew_cap: usize,
+    /// The widest body whose centre tile stands for all of it. A body this size
+    /// may overhang the ground around that tile, as every machine up to the
+    /// Breaker does; only a wider body's hull claims tiles beyond it.
+    pub small_body_radius: Fx,
+    /// A machine a crusher's front goes over: a ground body of a radius under
+    /// this.
+    pub crushed_radius: Fx,
+    /// How far past touching a small machine still counts as under a crusher's
+    /// front.
+    pub crush_slack: Fx,
+    /// Damage a wide cutter's front deals each tick to every small hostile
+    /// machine under it: a Sentinel lasts about a second.
+    pub crush_damage: u32,
+    /// A new construction site, or a placed structure before work starts,
+    /// stands at its max hp divided by this.
+    pub site_start_hp_divisor: u32,
+    /// Furthest collision resolution may displace one unit in a whole tick,
+    /// across every relaxation pass. This stays below the visible-jolt limit
+    /// while leaving enough separation headroom for dense armies to flow.
+    pub collision_max_step: Fx,
+    /// Overlap two bodies may rest at without a correction. A correction lands
+    /// a pair exactly at its spacing, and fixed-point rounding leaves the next
+    /// check a hair inside it; without this allowance parked crowds would be
+    /// pushed apart by nothing on every pass of every tick.
+    pub collision_slop: Fx,
+    /// The slide blend for a moving unit's collision correction. A pure push
+    /// along the contact normal is exactly undone by a head-on pair's path
+    /// following, freezing the pair, so a mover's correction is
+    /// `RADIAL_SHARE * away + LATERAL_SHARE * sideways`, the sideways half
+    /// picked toward the mover's own travel. Both constants are exactly
+    /// representable in Q32.32 and their squares sum to 0.98828125 < 1, so the
+    /// blended direction never exceeds unit length and [`RULES.collision_max_step`](Rules::collision_max_step)
+    /// holds. The radial share must stay well below half the closing rate or
+    /// the freeze returns; the lateral share converts a grind into a pass-by.
+    pub slide_radial_share: Fx,
+    /// See [`RULES.slide_radial_share`](Rules::slide_radial_share).
+    pub slide_lateral_share: Fx,
+    /// How far from its anchor a self-acquired chase may reach before the
+    /// guard breaks off and walks home, in tiles. Must stay at least the
+    /// Bombard's weapon range: a shorter tether would let siege pieces shell a
+    /// guard that turns back before ever answering.
+    pub leash_radius: Fx,
+    /// Ticks a self-acquired chase may continue beyond the leash radius after
+    /// the fight was joined (a shot fired or answered, each refreshing the
+    /// window): enough to finish a wounded runner, not enough for a cross-map
+    /// dive. Bait that never came in reach grants none, so a kited guard
+    /// breaks at the radius line.
+    pub leash_patience: u16,
+    /// Ticks a returned guard stands at its post before re-acquiring. Without
+    /// it, an enemy dancing at the aggro edge strips a picket in an endless
+    /// acquire/return cycle.
+    pub leash_reacquire_cooldown: u16,
+    /// Ticks of standing idle before a machine counts as stationed; only a
+    /// stationed machine's self-acquired fights tether. A unit cycling
+    /// through idle mid-battle (its target fell, the next is a tick away)
+    /// re-acquires unleashed; otherwise unit-id ordering can decide which
+    /// side's advancing army is tethered first. A unit trained with no rally
+    /// starts stationed.
+    pub leash_station_ticks: u16,
+    /// Ticks between the looks a unit fighting a victim it chose itself takes
+    /// for a better one. Every unit looks on the same ticks, so mirrored armies
+    /// look alike.
+    pub target_recheck_ticks: crate::Tick,
+    /// How far from the escorted unit an escort looks for a fight, in tiles,
+    /// capped by its own aggro range. Welders mend escort-party members within
+    /// the same distance of it.
+    pub escort_engage_radius: Fx,
+    /// How near a seen enemy aircraft comes to a host before its drones launch,
+    /// in tiles.
+    pub launch_radius: Fx,
+    /// How far beyond its host's edge a drone takes a fight, in tiles.
+    pub drone_leash: Fx,
+    /// The radius of the ring drones hold around their host with nothing to
+    /// fight, in tiles.
+    pub drone_orbit: Fx,
+    /// Ticks a host's drones stay out after the last threat, about 3 s.
+    pub recall_ticks: u16,
+    /// How far from the escorted unit an escort's victim may stray before the
+    /// escort breaks off, firing included, and returns to its slot. Wider than
+    /// [`RULES.escort_engage_radius`](Rules::escort_engage_radius) so a fight it just picked never ends on the next
+    /// tick.
+    pub escort_break_radius: Fx,
+}
 
-/// Numerator of the fraction of a destroyed entity's price left on the
-/// field as wreck salvage.
-pub const WRECK_VALUE_NUM: u32 = 45;
-/// Denominator of the wreck-value fraction.
-pub const WRECK_VALUE_DEN: u32 = 100;
+/// The hp a construction site of `max_hp` starts at.
+pub const fn site_start_hp(max_hp: u32) -> u32 {
+    max_hp / RULES.site_start_hp_divisor
+}
 
-/// Ticks between global wreck-decay steps (every wreck tile loses one
-/// salvage per step). Battlefield scrap outlasts the battle by minutes but
-/// is never a permanent bank.
-pub const WRECK_DECAY_TICKS: u64 = 300;
-
-/// Ticks per scrap credited by each built Reclaimer. Slow enough to serve as
-/// insurance and a stalemate valve rather than an opening.
-pub const RECLAIMER_PERIOD: u64 = 40;
-
-/// Ticks per scrap credited by each completed Foundry: the income floor.
-///
-/// Exhausted nodes, lost Reclaimers, and camped salvage can slow a seat but
-/// never leave it with no income. Credit is per Foundry, but the rate is low
-/// enough that this income alone is not a reason to expand.
-pub const FOUNDRY_DRIP_PERIOD: u64 = 60;
-
-/// First completed tick eligible for the Foundry income floor. The warm-up
-/// keeps it from becoming free opening economy.
-pub const FOUNDRY_DRIP_START_TICK: u64 = 2_400;
-
-/// Ticks per emergency scrap credited by a surviving Foundry after its
-/// owner's last harvesting machine is gone. Each real deposit arms one finite
-/// recovery entitlement; spending or cancelling that package cannot refill
-/// it.
-pub const FOUNDRY_RECOVERY_PERIOD: u64 = 10;
+/// The rules this build plays by.
+pub const RULES: Rules = Rules {
+    warhead_track_ticks: 30,
+    warhead_lock_ticks: 30,
+    aircraft_crash_ticks: 13,
+    aircraft_crash_coast: Fx::lit("0.8"),
+    scrap_node_amount: 400,
+    wreck_value_num: 45,
+    wreck_value_den: 100,
+    wreck_decay_ticks: 300,
+    reclaimer_period: 40,
+    foundry_drip_period: 60,
+    foundry_drip_start_tick: 2_400,
+    foundry_recovery_period: 10,
+    bomber_cone_dot: Fx::lit("0.92"),
+    max_lead_ticks: 96,
+    chase_stand_radius: 5,
+    bomber_accept_slack: Fx::lit("0.4"),
+    auto_land_idle_ticks: 60,
+    auto_land_retry_ticks: 15,
+    landing_touchdown: Fx::lit("0.35"),
+    run_in_distances: [7, 5],
+    landing_run_in_distances: [5, 7],
+    landing_replan_radius: 3,
+    auto_land_scan_radius: 4,
+    landing_handoff_reach: Fx::lit("7"),
+    load_reach: Fx::lit("1.5"),
+    unload_scan_radius: 4,
+    charge_trigger_radius: Fx::lit("0.8"),
+    charge_damage: 60,
+    charge_blast_radius: Fx::lit("1.5"),
+    charge_scout_detect_radius: 4,
+    charge_base_array_detect_radius: 12,
+    charge_array_detect_radius: 22,
+    refinery_period: 10,
+    extractor_support_radius: 8,
+    extractor_remote_yield: (1, 10),
+    extractor_supported_yield: (3, 20),
+    deep_bore_remote_yield: (3, 10),
+    deep_bore_supported_yield: (9, 20),
+    site_decay_period: 8,
+    repair_cost_permille: 850,
+    salvage_refund_permille: 800,
+    retire_refund_permille: 500,
+    retire_ticks: 60,
+    retire_reach: Fx::lit("1.5"),
+    repair_bay_radius: Fx::lit("4.0"),
+    repair_bay_period: 8,
+    repair_bay_patients: 4,
+    repair_bay_calm_ticks: 60,
+    repair_bay_fast_permille_per_second: 30,
+    crucible_smelt_radius: Fx::lit("6.0"),
+    crucible_smelt_period: 40,
+    kiln_bite_period: 4,
+    repair_bay_step: 1,
+    foundry_repair_ticks: 400,
+    foundry_repair_price: 100,
+    rich_scrap_node_amount: 800,
+    queue_cap: 8,
+    harvest_zone_radius: 7,
+    harvest_escape_radius: 12,
+    work_footprint_overhang: Fx::lit("0.42"),
+    work_footprint_gap: Fx::lit("0.03"),
+    work_approach_gap: Fx::lit("0.10"),
+    work_reach: Fx::lit("0.15"),
+    unload_ticks: 10,
+    harvest_radar_danger_radius: 4,
+    harvest_incident_memory_ticks: 8 * crate::TICKS_PER_SECOND as crate::Tick,
+    harvest_incident_danger_radius: 4,
+    shell_impact_memory_ticks: 8 * crate::TICKS_PER_SECOND as crate::Tick,
+    fog_shot_memory_ticks: 8 * crate::TICKS_PER_SECOND as crate::Tick,
+    downed_shell_memory_ticks: 8 * crate::TICKS_PER_SECOND as crate::Tick,
+    harvest_mobile_danger_margin: Fx::lit("3"),
+    harvest_static_danger_margin: Fx::lit("1"),
+    goal_snap_radius: 3,
+    air_goal_snap_radius: 3 + 3,
+    contact_compression: Fx::lit("0.65"),
+    arrival_window: Fx::lit("1.25"),
+    waiting_clearance: Fx::lit("0.20"),
+    collision_iterations: 3,
+    waypoint_accept: Fx::lit("0.35"),
+    ground_pivot_threshold: 96,
+    ground_aligned_steps: 8,
+    ground_accel_ticks: 6,
+    ground_brake_ticks: 3,
+    stall_replan_ticks: 12,
+    harvest_danger_retry_ticks: 16,
+    harvest_danger_react_zone: 3,
+    harvest_replan_period: 4,
+    scout_hold_ticks: 160,
+    scout_charge_avoid_radius: 2,
+    scout_retreat_radius: 18,
+    arrival_near: Fx::lit("1.5"),
+    crowd_chain_reach: Fx::lit("16"),
+    assembly_crew_cap: 4,
+    tend_crew_cap: 4,
+    small_body_radius: Fx::lit("0.55"),
+    crushed_radius: Fx::lit("0.5"),
+    crush_slack: Fx::lit("0.1"),
+    crush_damage: 25,
+    site_start_hp_divisor: 5,
+    collision_max_step: Fx::lit("0.155"),
+    collision_slop: Fx::lit("0.00390625"),
+    slide_radial_share: Fx::lit("0.5"),
+    slide_lateral_share: Fx::lit("0.859375"),
+    leash_radius: Fx::lit("10"),
+    leash_patience: 60,
+    leash_reacquire_cooldown: 60,
+    leash_station_ticks: 40,
+    target_recheck_ticks: 10,
+    escort_engage_radius: Fx::lit("7"),
+    launch_radius: Fx::lit("6"),
+    drone_leash: Fx::lit("4"),
+    drone_orbit: Fx::lit("1.7"),
+    recall_ticks: 60,
+    escort_break_radius: Fx::lit("10"),
+};
 
 /// Maximum symmetric emergency entitlement available to a stranded seat:
 /// one cheap screen plus its replacement Harvester. A seat with a paid
 /// ground screen captures only the Harvester-sized deficit.
 pub const FOUNDRY_RECOVERY_RESERVE: u32 = SENTINEL.cost + HARVESTER.cost;
 
-/// Release gate for turn-limited bombers: the target must sit inside
-/// the forward cone, `dot(heading, to_target) >= |to_target| * CONE`.
-/// 0.92 is a half-angle of about 23 degrees: wide enough that a clean pass
-/// releases, narrow enough that a bomber circling its target must
-/// straighten out first.
-pub const BOMBER_CONE_DOT: Fx = Fx::lit("0.92");
-
-/// The furthest ahead, in ticks, a projectile weapon leads a moving target.
-pub const MAX_LEAD_TICKS: u64 = 96;
-
-/// The furthest ring searched for chase stand-ins; it covers the longest
-/// anti-air reach (range 5 lands exactly on ring 5's axis tiles).
-pub const CHASE_STAND_RADIUS: i32 = 5;
-
-/// Acceptance slack added to a turn-limited flier's computed turn
-/// radius: the ring inside which a waypoint or goal counts as reached.
-/// An acceptance ring smaller than the turn radius is an orbit trap the
-/// aircraft can circle forever.
-pub const BOMBER_ACCEPT_SLACK: Fx = Fx::lit("0.4");
-/// Ticks an idle turn-limited flier orbits before setting itself down.
-pub const AUTO_LAND_IDLE_TICKS: u16 = 60;
-/// Ticks between auto-land ground scans after a probe finds nowhere to
-/// set down. The scan walks every tile in the radius with full run-in
-/// geometry, so a crowded or sealed pocket must not pay it every tick.
-/// Chosen to divide `u16::MAX - AUTO_LAND_IDLE_TICKS`: `settled`
-/// saturates, and a saturated orbiter falls back to probing every tick
-/// rather than never probing again.
-pub const AUTO_LAND_RETRY_TICKS: u16 = 15;
-/// How close to the tile center a landing pass must come to touch down.
-pub const LANDING_TOUCHDOWN: Fx = Fx::lit("0.35");
-/// Run-in initial-point distances tried farthest first for attack passes.
-pub const RUN_IN_DISTANCES: [i64; 2] = [7, 5];
-/// Run-in initial-point distances tried nearest first for landings that
-/// cannot be flown straight in; the entry fix twice as far out is what
-/// lines the approach up, so the shorter procedure wins when it fits.
-pub const LANDING_RUN_IN_DISTANCES: [i64; 2] = [5, 7];
-/// Tiles searched around a blocked landing tile for another place to set
-/// down.
-pub const LANDING_REPLAN_RADIUS: i32 = 3;
-/// Tiles searched around an idle flier for somewhere to land on its own.
-pub const AUTO_LAND_SCAN_RADIUS: i32 = 4;
-/// How close to its destination a turn-limited flier hands a ground-goal
-/// order over to a landing on that tile. Matches the longest run-in so the
-/// approach is planned with room to line up.
-pub const LANDING_HANDOFF_REACH: Fx = Fx::lit("7");
-
-/// How close a boarding machine must stand to a small transport's centre
-/// before the sling takes it; a wider hull reaches by its
-/// [`hull_excess`] more (see [`load_reach`]).
-pub const LOAD_REACH: Fx = Fx::lit("1.5");
-
 /// How close a boarding machine must stand to `carrier`'s centre: a riders'
 /// hatch reaches as far past a wide hull as a small one's past its own.
 pub fn load_reach(carrier: &UnitStats) -> Fx {
-    LOAD_REACH + hull_excess(carrier.radius)
+    RULES.load_reach + hull_excess(carrier.radius)
 }
-
-/// Ring-scan radius when a transport sets its cargo down: the farthest
-/// tile from the drop point a disgorged machine may appear on.
-pub const UNLOAD_SCAN_RADIUS: i32 = 4;
-
-/// A hostile ground machine inside this radius of a buried charge sets
-/// it off.
-pub const CHARGE_TRIGGER_RADIUS: Fx = Fx::lit("0.8");
-
-/// Damage a detonating charge deals to every hostile ground machine in
-/// its blast ring.
-pub const CHARGE_DAMAGE: u32 = 60;
-
-/// The charge's blast ring.
-pub const CHARGE_BLAST_RADIUS: Fx = Fx::lit("1.5");
-
-/// A machine with [`UnitStats::charge_detection`] within this many tiles
-/// reveals buried charges to its team.
-pub const CHARGE_SCOUT_DETECT_RADIUS: i32 = 4;
-
-/// A built base-tier Array reveals buried charges inside this closer
-/// ring (euclidean, like radar contacts). The Deep Array upgrade buys the
-/// wider `CHARGE_ARRAY_DETECT_RADIUS`, and scouts remain the mobile
-/// detection channel.
-pub const CHARGE_BASE_ARRAY_DETECT_RADIUS: i32 = 12;
-
-/// A built Deep Array (Array tier 1) reveals buried charges inside this
-/// ring (euclidean, like radar contacts).
-pub const CHARGE_ARRAY_DETECT_RADIUS: i32 = 22;
-
-/// Ticks per scrap credited by a tier-one Reclaimer (the Refinery).
-pub const REFINERY_PERIOD: u64 = 10;
 
 /// Ticks per scrap a built Reclaimer of `tier` credits.
 pub const fn reclaimer_period(tier: u8) -> u64 {
     if tier == 0 {
-        RECLAIMER_PERIOD
+        RULES.reclaimer_period
     } else {
-        REFINERY_PERIOD
+        RULES.refinery_period
     }
 }
 
@@ -2838,39 +3242,11 @@ pub fn passive_scrap_per_minute(tier: u8) -> u32 {
 /// or the Deep Array's wider one.
 pub const fn charge_detect_radius(tier: u8) -> i32 {
     if tier == 0 {
-        CHARGE_BASE_ARRAY_DETECT_RADIUS
+        RULES.charge_base_array_detect_radius
     } else {
-        CHARGE_ARRAY_DETECT_RADIUS
+        RULES.charge_array_detect_radius
     }
 }
-
-/// Maximum footprint-to-footprint tile distance at which a completed own
-/// Foundry supports an Extractor.
-pub const EXTRACTOR_SUPPORT_RADIUS: i32 = 8;
-
-/// Remote Extractors pay one scrap every half second: 120 a minute.
-pub const EXTRACTOR_REMOTE_YIELD: (u32, u64) = (1, 10);
-
-/// Extractors supported by at least one nearby completed own Foundry pay
-/// three scrap every second: 180 a minute. Additional Foundries do not stack.
-pub const EXTRACTOR_SUPPORTED_YIELD: (u32, u64) = (3, 20);
-
-/// Remote Deep Bores (Extractor tier 1) pay three times a remote Extractor:
-/// 360 a minute.
-pub const DEEP_BORE_REMOTE_YIELD: (u32, u64) = (3, 10);
-
-/// Supported Deep Bores pay three times a supported Extractor: 540 a minute.
-pub const DEEP_BORE_SUPPORTED_YIELD: (u32, u64) = (9, 20);
-
-/// Ticks between one-hp decay steps on an abandoned tier-zero construction
-/// site.
-pub const SITE_DECAY_PERIOD: u64 = 8;
-
-/// Per-mille of a building's cost billed per hp welded (against `max_hp`).
-/// The three economy verbs price strictly build > repair > salvage: welding
-/// always costs more than salvage refunds, so repair followed by salvage
-/// loses scrap, and repair is cheaper than replacement but never free.
-pub const REPAIR_COST_PERMILLE: u64 = 850;
 
 /// Scrap charged for the next unit-repair tick at the given repair progress.
 /// Uses cumulative rounding so consecutive ticks agree with authoritative billing.
@@ -2878,7 +3254,7 @@ pub fn unit_repair_debit(kind: UnitKind, progress: u32) -> u32 {
     let stats = kind.stats();
     let owed = |ticks: u32| {
         let welded = u64::from(stats.max_hp) * u64::from(ticks) / u64::from(stats.train_ticks);
-        welded * u64::from(stats.cost) * REPAIR_COST_PERMILLE / u64::from(stats.max_hp)
+        welded * u64::from(stats.cost) * RULES.repair_cost_permille / u64::from(stats.max_hp)
     };
     u32::try_from(owed(progress + 1).div_ceil(1000) - owed(progress).div_ceil(1000))
         .expect("one unit-repair tick debit fits u32")
@@ -2897,81 +3273,14 @@ pub fn next_paid_unit_repair_debit(kind: UnitKind, progress: u32) -> u32 {
         .unwrap_or(0)
 }
 
-/// Per-mille of a building's cost refunded per hp drained by salvage
-/// (against `max_hp`). A full-health salvage banks cost * permille / 1000.
-pub const SALVAGE_REFUND_PERMILLE: u64 = 800;
-
-/// Per-mille of a unit's cost a retirement at a Crucible refunds at full
-/// health, scaled linearly by remaining hp. Units price like buildings:
-/// below [`REPAIR_COST_PERMILLE`] per hp, so welding a machine up and then
-/// retiring it always loses scrap.
-pub const RETIRE_REFUND_PERMILLE: u64 = 500;
-
-/// Ticks a unit stands at a Crucible being dismantled. Long enough to read,
-/// and to leave fire time to win, so a dying machine cannot cash out.
-pub const RETIRE_TICKS: u32 = 60;
-
-/// How near a Crucible's footprint a retiring unit stands or hovers to be
-/// dismantled, in tiles. A doorstep tile is within it.
-pub const RETIRE_REACH: Fx = Fx::lit("1.5");
-
 /// Scrap a retirement refunds for a `kind` machine at `hp`.
 pub fn retire_refund(kind: UnitKind, hp: u32) -> u32 {
     let stats = kind.stats();
-    let millis = u64::from(stats.cost) * RETIRE_REFUND_PERMILLE * u64::from(hp.min(stats.max_hp))
-        / u64::from(stats.max_hp);
+    let millis =
+        u64::from(stats.cost) * RULES.retire_refund_permille * u64::from(hp.min(stats.max_hp))
+            / u64::from(stats.max_hp);
     u32::try_from(millis / 1000).expect("a refund never exceeds the unit's cost")
 }
-
-/// Reach of the Repair Bay's aura, in tiles from the nearest point of its
-/// footprint. Shorter than every siege weapon's reach, so the counter to a
-/// healed defense is firing from outside it.
-pub const REPAIR_BAY_RADIUS: Fx = Fx::lit("4.0");
-
-/// Ticks between Repair Bay aura pulses.
-pub const REPAIR_BAY_PERIOD: u64 = 8;
-
-/// Machines one Repair Bay services at once, most wounded first.
-pub const REPAIR_BAY_PATIENTS: usize = 4;
-
-/// Ticks a machine must go undamaged before a Repair Bay heals it fast.
-pub const REPAIR_BAY_CALM_TICKS: u64 = 60;
-
-/// Per mille of max hp per second a Repair Bay restores to a machine that
-/// has gone [`REPAIR_BAY_CALM_TICKS`] undamaged: half a Breaker back in
-/// about 20 s. Never slower than [`REPAIR_BAY_STEP`] per pulse.
-pub const REPAIR_BAY_FAST_PERMILLE_PER_SECOND: u64 = 30;
-
-/// Reach of the Crucible's smelter, in tiles from the nearest point of its
-/// footprint.
-pub const CRUCIBLE_SMELT_RADIUS: Fx = Fx::lit("6.0");
-
-/// Ticks between smelter pulses; each pulse melts one wreck unit into one
-/// scrap. The rate stays below a dedicated harvester working the same field.
-pub const CRUCIBLE_SMELT_PERIOD: u64 = 40;
-
-/// Ticks between kiln bites. Every kiln bites on the same pulse, so their
-/// order can alternate pulse by pulse.
-pub const KILN_BITE_PERIOD: u64 = 4;
-
-/// Hp each aura pulse offers a patient under fire, and each damaged
-/// structure in the ring: well below one Turret's damage rate, so an aura
-/// never out-heals focused fire.
-pub const REPAIR_BAY_STEP: u32 = 1;
-
-/// Welding ramp for Foundry repair, used instead of its build time.
-pub const FOUNDRY_REPAIR_TICKS: u32 = 400;
-
-/// Billing basis for Foundry repair, used instead of its construction cost.
-/// A full repair is expensive without making the victory structure
-/// impossible to restore during a siege.
-pub const FOUNDRY_REPAIR_PRICE: u32 = 100;
-
-/// Scrap in a rich node (the `S` map legend).
-pub const RICH_SCRAP_NODE_AMOUNT: u32 = 800;
-
-/// Maximum queued units per Foundry.
-pub const QUEUE_CAP: usize = 8;
 
 /// Maximum orders (and patrol waypoints) queued per unit. Bounds what a
 /// hostile append stream can make a unit remember.
@@ -2980,66 +3289,10 @@ pub const ORDER_QUEUE_CAP: usize = 32;
 /// A* expansion budget per query — bounds worst-case pathfinding work.
 pub const PATH_EXPANSION_CAP: u32 = 20_000;
 
-/// Chebyshev radius of a Harvester's work zone around the source the
-/// player clicked. Seven spans the widest deliberately connected deposit
-/// on the shipped map shelf, while a fixed anchor prevents hop-by-hop drift
-/// into another patch.
-pub const HARVEST_ZONE_RADIUS: i32 = 7;
-
-/// Chebyshev radius around a Harvester that danger drove from its work
-/// zone in which it looks for a safe source before working on regardless:
-/// it bounds the search, and twelve reaches across the harvest lines around
-/// a shipped base.
-pub const HARVEST_ESCAPE_RADIUS: i32 = 12;
-
-/// Chassis overhang into the empty margin of a work target's tile footprint.
-pub const WORK_FOOTPRINT_OVERHANG: Fx = Fx::lit("0.42");
-
-/// Clearance between a working chassis center and a footprint's outer margin.
-pub const WORK_FOOTPRINT_GAP: Fx = Fx::lit("0.03");
-
-/// Clearance beyond the combined hull radii when approaching a field-repair patient.
-pub const WORK_APPROACH_GAP: Fx = Fx::lit("0.10");
-
-/// Tool reach beyond the hull, including a small contact tolerance.
-pub const WORK_REACH: Fx = Fx::lit("0.15");
-
-/// An uninterrupted half-second release before cargo enters the bank.
-pub const UNLOAD_TICKS: u8 = 10;
-
-/// A radar blip only makes salvage unsafe when it is this close to a
-/// candidate source. Contacts carry no identity or range, so a distant
-/// blip must not withdraw an otherwise healthy work zone.
-pub const HARVEST_RADAR_DANGER_RADIUS: i32 = 4;
-
-/// How long a hit from an unseen attacker keeps the allied victim's tile
-/// unsafe for autonomous salvage work. The memory contains that impact tile
-/// and the compass point the fire came from, never the hidden attacker's
-/// identity or position. It outlasts the
-/// slowest artillery cooldown (Avalanche, 6 s), so sustained fire from out of
-/// sight keeps the memory alive while a stopped barrage releases workers soon
-/// after.
-pub const HARVEST_INCIDENT_MEMORY_TICKS: crate::Tick = 8 * crate::TICKS_PER_SECOND as crate::Tick;
-
-/// Radius around a recent allied impact or loss that autonomous Harvest
-/// treats as unsafe while the incident memory is live.
-pub const HARVEST_INCIDENT_DANGER_RADIUS: i32 = 4;
-
 /// Maximum recent allied impact sites retained per team. Incidents at one
 /// tile from one compass point coalesce, and the oldest expiry is evicted
 /// first at the ceiling.
 pub const HARVEST_INCIDENT_CAP: usize = 64;
-
-/// How long a team remembers where a hostile shell it saw land came down.
-/// Like [`HARVEST_INCIDENT_MEMORY_TICKS`] it outlasts the slowest artillery
-/// cooldown (Avalanche, 6 s), so a gun firing steadily from out of sight
-/// stays known between its shells while a stopped barrage is soon forgotten.
-pub const SHELL_IMPACT_MEMORY_TICKS: crate::Tick = 8 * crate::TICKS_PER_SECOND as crate::Tick;
-
-/// How long a team remembers a direct round it saw come out of the fog. It
-/// outlasts every direct-fire reload, the Piledriver's 5 s the longest, so a
-/// gun firing steadily from out of sight stays known between its rounds.
-pub const FOG_SHOT_MEMORY_TICKS: crate::Tick = 8 * crate::TICKS_PER_SECOND as crate::Tick;
 
 /// Maximum rounds out of the fog retained per team, bounding the memory a
 /// firefight can grow. Rounds alike in entry, impact, bearing and shooter
@@ -3051,49 +3304,10 @@ pub const FOG_SHOT_CAP: usize = 64;
 /// coalesce, and the oldest expiry is evicted first at the ceiling.
 pub const SHELL_IMPACT_CAP: usize = 64;
 
-/// How long a team remembers where it saw one of its shells shot down by a
-/// point defender it could not see. Like [`SHELL_IMPACT_MEMORY_TICKS`] it
-/// outlasts the slowest artillery cooldown, so a defender downing steady fire
-/// stays known between shells.
-pub const DOWNED_SHELL_MEMORY_TICKS: crate::Tick = 8 * crate::TICKS_PER_SECOND as crate::Tick;
-
 /// Maximum downed shells retained per team. Shells downed on one tile from
 /// one compass point coalesce, and the oldest expiry is evicted first at the
 /// ceiling.
 pub const DOWNED_SHELL_CAP: usize = 64;
-
-/// Mobile ground threats are treated as dangerous this many tiles beyond
-/// their current weapon reach. It gives a visible raider's approach time
-/// weight while sight is live; incident memory is the separate, deliberately
-/// less informative signal that remains after sight is lost.
-pub const HARVEST_MOBILE_DANGER_MARGIN: Fx = Fx::lit("3");
-
-/// Remembered hostile emplacements are static, so their conservative
-/// danger margin can stay tighter than a mobile threat's.
-pub const HARVEST_STATIC_DANGER_MARGIN: Fx = Fx::lit("1");
-
-/// When a ground group's explored tile goal is impassable, the group spreads
-/// around the nearest passable tile within this radius. With none, it heads
-/// for the tile itself and ends as close as it can get.
-pub const GOAL_SNAP_RADIUS: i32 = 3;
-
-/// The wider ring an air goal on a peak snaps within: flyers clear every
-/// tile but peaks, so their nearest open sky can sit farther out.
-pub const AIR_GOAL_SNAP_RADIUS: i32 = GOAL_SNAP_RADIUS + 3;
-
-/// Bodies of one seat may close to this fraction of their combined radii
-/// where one of them works or strikes in contact and neither fires from
-/// range, so crews and cutters pack round a node or structure tighter than
-/// bodies space anywhere else.
-pub const CONTACT_COMPRESSION: Fx = Fx::lit("0.65");
-
-/// How far from its body a neighbor's destination may lie and still count
-/// as a claim on that position.
-pub const ARRIVAL_WINDOW: Fx = Fx::lit("1.25");
-
-/// Clearance beyond a unit's diameter that a waiting position keeps from
-/// the contested one.
-pub const WAITING_CLEARANCE: Fx = Fx::lit("0.20");
 
 /// How far the footprint-eviction pre-pass ring-scans for a walkable
 /// escape tile. Any real escape starts on an adjacent open tile (A*
@@ -3101,79 +3315,14 @@ pub const WAITING_CLEARANCE: Fx = Fx::lit("0.20");
 /// corner-cut geometry around the footprint.
 pub const EVICT_SCAN_RADIUS: i32 = 3;
 
-/// Relaxation passes of collision resolution per tick. More passes settle
-/// dense crowds faster; each pass is a full pairwise sweep.
-pub const COLLISION_ITERATIONS: u32 = 3;
-
-/// How close to a waypoint counts as "reached" when another waypoint
-/// follows (final waypoints are still landed exactly). Prevents the
-/// push-off/re-seek oscillation that makes crowds grind.
-pub const WAYPOINT_ACCEPT: Fx = Fx::lit("0.35");
-
-/// Heading error, in compass steps, beyond which a rolling ground chassis
-/// brakes and pivots in place instead of steering through the bend. 96
-/// steps is 135 degrees: right-angle corners are driven as arcs; a reversal
-/// stops first.
-pub const GROUND_PIVOT_THRESHOLD: u8 = 96;
-
-/// Heading error, in compass steps, inside which a ground chassis is on its
-/// bearing: it rolls from rest and tracks its target point directly.
-pub const GROUND_ALIGNED_STEPS: u8 = 8;
-
-/// Ticks a ground motor takes from rest to full speed.
-pub const GROUND_ACCEL_TICKS: u8 = 6;
-
-/// Ticks a ground motor takes from full speed to rest.
-pub const GROUND_BRAKE_TICKS: u8 = 3;
-
-/// Running ticks of contact cancelling most of a ground body's intended
-/// progress before it drops its route and its brain plans again from where
-/// the body actually is. Long enough that a slide past a neighbor is not a
-/// replan; short enough that shoving a parked worker never lasts a second.
-pub const STALL_REPLAN_TICKS: u8 = 12;
-
-/// Ticks a Harvester walks a route through known danger before searching
-/// for a safe one again: one on its ordered route after a failed search for
-/// a safe detour, and one with no safe way to a drop-off. Either searches at
-/// once when danger first blocks it; only the repeat waits.
-pub const HARVEST_DANGER_RETRY_TICKS: u64 = 16;
-
 /// Existing routes re-check only this near segment each tick. A Harvester
 /// needs 64 ticks to traverse eight clear cardinal tiles, so this is
 /// ample deterministic warning without turning every worker tick into a
 /// full path-length by threat-count scan.
 pub const HARVEST_DANGER_LOOKAHEAD: usize = 8;
 
-/// The near slice of the lookahead that always reacts immediately: a threat
-/// inside these route tiles replans this tick. Only a flag beyond this zone
-/// defers to the staggered replan window, [`HARVEST_REPLAN_PERIOD`].
-pub const HARVEST_DANGER_REACT_ZONE: usize = 3;
-
-/// A worker whose retained route fails the danger lookahead only in the far
-/// zone does not re-plan every tick while the threat lingers; that would run
-/// a full multi-candidate A* per worker per tick and jitter the fleet
-/// between near-equal detours. Far-zone replans stagger on this period,
-/// keyed by owner-local unit rank so a fleet never re-plans in unison
-/// without making cross-seat production ids a tactical input; near-zone
-/// threats never wait.
-pub const HARVEST_REPLAN_PERIOD: u64 = 4;
-
 /// Ticks between repeated `DangerHold` reports for one waiting scout.
 pub const DANGER_HOLD_REPORT_PERIOD: u64 = 100;
-
-/// Ticks of caution one Scout leg may spend holding, retreating or detouring
-/// around a danger flag before the scout gives that leg up.
-pub const SCOUT_HOLD_TICKS: u32 = 160;
-
-/// Chebyshev tiles around a known hostile charge a Scout route keeps clear
-/// of. One ring is not enough: the ground follower cuts corners within a
-/// tile of the planned path, closer than [`CHARGE_TRIGGER_RADIUS`].
-pub const SCOUT_CHARGE_AVOID_RADIUS: i32 = 2;
-
-/// Chebyshev reach of the search for safe ground when a scout finds itself
-/// in danger. It covers the widest known envelope: an Avalanche's reach plus
-/// [`HARVEST_MOBILE_DANGER_MARGIN`].
-pub const SCOUT_RETREAT_RADIUS: i32 = 18;
 
 /// Searches one Scout plan may let hit the expansion cap before it settles
 /// for holding.
@@ -3185,45 +3334,12 @@ pub const SCOUT_ROUTE_ATTEMPTS: usize = 4;
 /// by tick as the body advances.
 pub const ROUTE_LOOKAHEAD: usize = 6;
 
-/// Within this range of a shared goal, touching an already-arrived
-/// neighbor counts as arriving — crowds settle instead of churning on the
-/// click point.
-pub const ARRIVAL_NEAR: Fx = Fx::lit("1.5");
-
-/// How far from an unreachable goal's endpoint a parked crowd may extend and
-/// still end a walk that touches it. Endpoints sit on the edge of reachable
-/// ground, where [`ARRIVAL_NEAR`] alone leaves room for only a few bodies.
-pub const CROWD_CHAIN_REACH: Fx = Fx::lit("16");
-
-/// Workers whose labor counts on one assembly cradle at once. Without a
-/// cap a mass of Excavators would finish an experimental before anyone
-/// could answer it.
-pub const ASSEMBLY_CREW_CAP: usize = 4;
-
-/// Workers that weld one structure on their own at once, from idle posts:
-/// a rule, not a computation bound. More come only by an ordered repair or
-/// a patrol, so a fight at a structure draws no crowd of idle welders.
-pub const TEND_CREW_CAP: usize = 4;
-
-/// The widest body whose centre tile stands for all of it. A body this size
-/// may overhang the ground around that tile, as every machine up to the
-/// Breaker does; only a wider body's hull claims tiles beyond it.
-pub const SMALL_BODY_RADIUS: Fx = Fx::lit("0.55");
-
-/// How far a body of `radius` reaches past [`SMALL_BODY_RADIUS`]: exactly
+/// How far a body of `radius` reaches past [`RULES.small_body_radius`](crate::stats::Rules::small_body_radius): exactly
 /// zero for every small body, so rules written in terms of it leave small
 /// bodies exactly as they were.
 pub fn hull_excess(radius: Fx) -> Fx {
-    (radius - SMALL_BODY_RADIUS).max(Fx::ZERO)
+    (radius - RULES.small_body_radius).max(Fx::ZERO)
 }
-
-/// A machine a crusher's front goes over: a ground body of a radius under
-/// this.
-pub const CRUSHED_RADIUS: Fx = Fx::lit("0.5");
-
-/// How far past touching a small machine still counts as under a crusher's
-/// front.
-pub const CRUSH_SLACK: Fx = Fx::lit("0.1");
 
 impl UnitKind {
     /// Whether this kind cuts with a drum across the front of a hull
@@ -3237,14 +3353,14 @@ impl UnitKind {
 
     /// Whether a crusher's front goes over this kind on the ground.
     pub fn crushable(self) -> bool {
-        self.stats().radius < CRUSHED_RADIUS
+        self.stats().radius < RULES.crushed_radius
     }
 }
 
 /// How near the centre of a `victim` must come to a `crusher`'s centre,
 /// ahead of it, to be under its front.
 pub fn crush_touch(crusher: UnitKind, victim: UnitKind) -> Fx {
-    crusher.stats().radius + victim.stats().radius + CRUSH_SLACK
+    crusher.stats().radius + victim.stats().radius + RULES.crush_slack
 }
 
 /// The widest collision radius any unit kind has.
@@ -3274,7 +3390,7 @@ const _: () = {
             let mut u = 0;
             while u < produces.len() {
                 assert!(
-                    produces[u].stats().radius.to_bits() <= SMALL_BODY_RADIUS.to_bits(),
+                    produces[u].stats().radius.to_bits() <= RULES.small_body_radius.to_bits(),
                     "a producer trains a hull wider than spawning makes room for"
                 );
                 u += 1;
@@ -3295,7 +3411,7 @@ const _: () = {
         while w < weapons.len() {
             assert!(
                 weapons[w].projectile.is_some()
-                    || (weapons[w].cooldown_ticks as crate::Tick) < FOG_SHOT_MEMORY_TICKS,
+                    || (weapons[w].cooldown_ticks as crate::Tick) < RULES.fog_shot_memory_ticks,
                 "a direct-fire reload outlasts the memory of its rounds"
             );
             w += 1;
@@ -3312,7 +3428,7 @@ const _: () = {
             while w < weapons.len() {
                 assert!(
                     weapons[w].projectile.is_some()
-                        || (weapons[w].cooldown_ticks as crate::Tick) < FOG_SHOT_MEMORY_TICKS,
+                        || (weapons[w].cooldown_ticks as crate::Tick) < RULES.fog_shot_memory_ticks,
                     "a direct-fire reload outlasts the memory of its rounds"
                 );
                 w += 1;
@@ -3371,86 +3487,6 @@ const _: () = {
 
 /// The widest [`hull_excess`] any unit kind has.
 pub const MAX_HULL_EXCESS: Fx = {
-    let excess = MAX_UNIT_RADIUS.to_bits() - SMALL_BODY_RADIUS.to_bits();
+    let excess = MAX_UNIT_RADIUS.to_bits() - RULES.small_body_radius.to_bits();
     Fx::from_bits(if excess > 0 { excess } else { 0 })
 };
-
-/// Furthest collision resolution may displace one unit in a whole tick,
-/// across every relaxation pass. This stays below the visible-jolt limit
-/// while leaving enough separation headroom for dense armies to flow.
-pub const COLLISION_MAX_STEP: Fx = Fx::lit("0.155");
-
-/// Overlap two bodies may rest at without a correction. A correction lands
-/// a pair exactly at its spacing, and fixed-point rounding leaves the next
-/// check a hair inside it; without this allowance parked crowds would be
-/// pushed apart by nothing on every pass of every tick.
-pub const COLLISION_SLOP: Fx = Fx::lit("0.00390625");
-
-/// The slide blend for a moving unit's collision correction. A pure push
-/// along the contact normal is exactly undone by a head-on pair's path
-/// following, freezing the pair, so a mover's correction is
-/// `RADIAL_SHARE * away + LATERAL_SHARE * sideways`, the sideways half
-/// picked toward the mover's own travel. Both constants are exactly
-/// representable in Q32.32 and their squares sum to 0.98828125 < 1, so the
-/// blended direction never exceeds unit length and [`COLLISION_MAX_STEP`]
-/// holds. The radial share must stay well below half the closing rate or
-/// the freeze returns; the lateral share converts a grind into a pass-by.
-pub const SLIDE_RADIAL_SHARE: Fx = Fx::lit("0.5");
-/// See [`SLIDE_RADIAL_SHARE`].
-pub const SLIDE_LATERAL_SHARE: Fx = Fx::lit("0.859375");
-
-/// How far from its anchor a self-acquired chase may reach before the
-/// guard breaks off and walks home, in tiles. Must stay at least the
-/// Bombard's weapon range: a shorter tether would let siege pieces shell a
-/// guard that turns back before ever answering.
-pub const LEASH_RADIUS: Fx = Fx::lit("10");
-
-/// Ticks a self-acquired chase may continue beyond the leash radius after
-/// the fight was joined (a shot fired or answered, each refreshing the
-/// window): enough to finish a wounded runner, not enough for a cross-map
-/// dive. Bait that never came in reach grants none, so a kited guard
-/// breaks at the radius line.
-pub const LEASH_PATIENCE: u16 = 60;
-
-/// Ticks a returned guard stands at its post before re-acquiring. Without
-/// it, an enemy dancing at the aggro edge strips a picket in an endless
-/// acquire/return cycle.
-pub const LEASH_REACQUIRE_COOLDOWN: u16 = 60;
-
-/// Ticks of standing idle before a machine counts as stationed; only a
-/// stationed machine's self-acquired fights tether. A unit cycling
-/// through idle mid-battle (its target fell, the next is a tick away)
-/// re-acquires unleashed; otherwise unit-id ordering can decide which
-/// side's advancing army is tethered first. A unit trained with no rally
-/// starts stationed.
-pub const LEASH_STATION_TICKS: u16 = 40;
-
-/// Ticks between the looks a unit fighting a victim it chose itself takes
-/// for a better one. Every unit looks on the same ticks, so mirrored armies
-/// look alike.
-pub const TARGET_RECHECK_TICKS: crate::Tick = 10;
-
-/// How far from the escorted unit an escort looks for a fight, in tiles,
-/// capped by its own aggro range. Welders mend escort-party members within
-/// the same distance of it.
-pub const ESCORT_ENGAGE_RADIUS: Fx = Fx::lit("7");
-
-/// How near a seen enemy aircraft comes to a host before its drones launch,
-/// in tiles.
-pub const LAUNCH_RADIUS: Fx = Fx::lit("6");
-
-/// How far beyond its host's edge a drone takes a fight, in tiles.
-pub const DRONE_LEASH: Fx = Fx::lit("4");
-
-/// The radius of the ring drones hold around their host with nothing to
-/// fight, in tiles.
-pub const DRONE_ORBIT: Fx = Fx::lit("1.7");
-
-/// Ticks a host's drones stay out after the last threat, about 3 s.
-pub const RECALL_TICKS: u16 = 60;
-
-/// How far from the escorted unit an escort's victim may stray before the
-/// escort breaks off, firing included, and returns to its slot. Wider than
-/// [`ESCORT_ENGAGE_RADIUS`] so a fight it just picked never ends on the next
-/// tick.
-pub const ESCORT_BREAK_RADIUS: Fx = Fx::lit("10");

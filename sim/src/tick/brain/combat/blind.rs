@@ -74,7 +74,7 @@ fn predicted_aim(
     let mut flight = shell_flight(from, aim, projectile.speed);
     for _ in 0..8 {
         let predicted =
-            current + view.velocity * Fx::from_num(flight.min(crate::stats::MAX_LEAD_TICKS));
+            current + view.velocity * Fx::from_num(flight.min(crate::stats::RULES.max_lead_ticks));
         let next = weapon.splash.map_or(predicted, |radius| {
             aim_at_near_splash_edge(current, predicted, radius)
         });
@@ -331,7 +331,8 @@ pub(in crate::tick::brain) fn attack_known(
     // itself. An escorted unit that has left play sends the escort back to
     // its slot too.
     if let Some(Resume::Accompany(escorted)) = resume {
-        let bound = crate::stats::ESCORT_BREAK_RADIUS * crate::stats::ESCORT_BREAK_RADIUS;
+        let bound =
+            crate::stats::RULES.escort_break_radius * crate::stats::RULES.escort_break_radius;
         let aim = view.aim_from(pos);
         let shooter = ShotEnd::new(pos, kind.stats().domain);
         let victim = ShotEnd::new(aim, view.domain).on(view.footing());
@@ -378,7 +379,7 @@ pub(in crate::tick::brain) fn attack_known(
             repick(state, index, reach, id, resume, hits).filter(|&next| next != current)
         } else if state
             .current_tick()
-            .is_multiple_of(crate::stats::TARGET_RECHECK_TICKS)
+            .is_multiple_of(crate::stats::RULES.target_recheck_ticks)
         {
             repick(state, index, reach, id, resume, hits)
                 .filter(|&next| next != current && outranks(state, id, next, current))

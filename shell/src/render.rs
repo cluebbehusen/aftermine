@@ -134,7 +134,7 @@ use world::{draw_fog, draw_scorches};
 
 use crate::game::{EffectKind, Scene};
 use crate::input::InputState;
-use aftermine_sim::stats::SCRAP_NODE_AMOUNT;
+use aftermine_sim::stats::RULES;
 use chassis::grid::TilePos;
 use macroquad::prelude::*;
 
@@ -1483,7 +1483,7 @@ fn draw_unit_pass(
         // The gold dismantling meter, like a building's teardown bar, and
         // like it shown only for the viewer's own machines.
         if unit.player == game.presentation.human && unit.retiring() && unit.progress > 0 {
-            let fraction = unit.progress as f32 / aftermine_sim::stats::RETIRE_TICKS as f32;
+            let fraction = unit.progress as f32 / aftermine_sim::stats::RULES.retire_ticks as f32;
             let (x, y) = (
                 screen.x - w * 0.5,
                 screen.y + zoom * (draw_scale * 0.5 + 0.05),

@@ -13,8 +13,9 @@ fn last_worker_wreck_survives_provisional_site_cleanup_and_refund() {
             .unwrap()
             .id;
         let tile = state.unit(worker).unwrap().tile();
-        let value = state.unit(worker).unwrap().kind.stats().cost * crate::stats::WRECK_VALUE_NUM
-            / crate::stats::WRECK_VALUE_DEN;
+        let value = state.unit(worker).unwrap().kind.stats().cost
+            * crate::stats::RULES.wreck_value_num
+            / crate::stats::RULES.wreck_value_den;
         let site = if provisional {
             state.place_provisional_site(PlayerId(0), BuildingKind::Turret, tile)
         } else {

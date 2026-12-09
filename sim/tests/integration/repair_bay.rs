@@ -110,7 +110,7 @@ fn wound(state: &mut State, patient: UnitId, raider: UnitId, floor: u32) -> u32 
 fn aura_bill(kind: UnitKind, from: u32, to: u32) -> u32 {
     let stats = kind.stats();
     let millis = |hp: u32| -> u64 {
-        u64::from(hp) * u64::from(stats.cost) * aftermine_sim::stats::REPAIR_COST_PERMILLE
+        u64::from(hp) * u64::from(stats.cost) * aftermine_sim::stats::RULES.repair_cost_permille
             / u64::from(stats.max_hp)
     };
     u32::try_from(millis(to).div_ceil(1000) - millis(from).div_ceil(1000)).unwrap()
@@ -119,12 +119,12 @@ fn aura_bill(kind: UnitKind, from: u32, to: u32) -> u32 {
 fn building_aura_bill(kind: BuildingKind, tier: u8, from: u32, to: u32) -> u32 {
     let stats = kind.tier_stats(tier);
     let basis = if kind == BuildingKind::Foundry {
-        aftermine_sim::stats::FOUNDRY_REPAIR_PRICE
+        aftermine_sim::stats::RULES.foundry_repair_price
     } else {
         stats.construction.cost
     };
     let millis = |hp: u32| -> u64 {
-        u64::from(hp) * u64::from(basis) * aftermine_sim::stats::REPAIR_COST_PERMILLE
+        u64::from(hp) * u64::from(basis) * aftermine_sim::stats::RULES.repair_cost_permille
             / u64::from(stats.max_hp)
     };
     u32::try_from(millis(to).div_ceil(1000) - millis(from).div_ceil(1000)).unwrap()
@@ -264,7 +264,7 @@ fn the_aura_heals_the_ring_to_whole_and_bills_the_welders_exact_price() {
     let salvage_value = u32::try_from(
         u64::from(healed)
             * u64::from(UnitKind::Harvester.stats().cost)
-            * aftermine_sim::stats::SALVAGE_REFUND_PERMILLE
+            * aftermine_sim::stats::RULES.salvage_refund_permille
             / (1000 * u64::from(max)),
     )
     .unwrap();
@@ -328,18 +328,18 @@ fn overlapping_bays_heal_a_shared_patient_once_and_bill_it_exactly() {
     });
     run_until(&mut state, 32, |s, _| {
         s.current_tick()
-            .is_multiple_of(aftermine_sim::stats::REPAIR_BAY_PERIOD)
+            .is_multiple_of(aftermine_sim::stats::RULES.repair_bay_period)
     });
     // One full pulse window inside both auras heals one Bay's step.
     let h0 = state.unit(patient).unwrap().hp;
     let max = UnitKind::Harvester.stats().max_hp;
-    if h0 + 2 * aftermine_sim::stats::REPAIR_BAY_STEP <= max {
-        for _ in 0..aftermine_sim::stats::REPAIR_BAY_PERIOD {
+    if h0 + 2 * aftermine_sim::stats::RULES.repair_bay_step <= max {
+        for _ in 0..aftermine_sim::stats::RULES.repair_bay_period {
             state.tick(&[]);
         }
         assert_eq!(
             state.unit(patient).unwrap().hp,
-            h0 + aftermine_sim::stats::REPAIR_BAY_STEP,
+            h0 + aftermine_sim::stats::RULES.repair_bay_step,
             "the second aura must not stack on a taken patient"
         );
     }
@@ -802,7 +802,8 @@ fn the_aura_ignores_its_source_foreign_structures_and_unfinished_sites() {
     );
     let bay_hurt = BuildingKind::RepairBay.base_stats().max_hp - 20;
     let turret_hurt = BuildingKind::Turret.base_stats().max_hp - 20;
-    let foundation_hp = BuildingKind::Turret.base_stats().max_hp / 5;
+    let foundation_hp =
+        aftermine_sim::stats::site_start_hp(BuildingKind::Turret.base_stats().max_hp);
     state = forge_buildings(
         state,
         &[
@@ -1107,7 +1108,7 @@ fn to_next_pulse(state: &mut State) {
     state.tick(&[]);
     while !state
         .current_tick()
-        .is_multiple_of(aftermine_sim::stats::REPAIR_BAY_PERIOD)
+        .is_multiple_of(aftermine_sim::stats::RULES.repair_bay_period)
     {
         state.tick(&[]);
     }
@@ -1174,7 +1175,7 @@ fn a_calm_breaker_heals_fast_and_one_just_hit_waits_out_the_slow_rate() {
         vec![(breaker, aftermine_sim::state::RepairPace::Slow)]
     );
     let slow = state.unit(breaker).unwrap().hp - half;
-    assert_eq!(slow, aftermine_sim::stats::REPAIR_BAY_STEP);
+    assert_eq!(slow, aftermine_sim::stats::RULES.repair_bay_step);
     // Half a Breaker back in about 20 s, the calm wait included.
     let deadline = hit_at + 20 * u64::from(aftermine_sim::TICKS_PER_SECOND);
     run_until(&mut state, 600, |s, _| s.unit(breaker).unwrap().hp == max);
@@ -1184,7 +1185,7 @@ fn a_calm_breaker_heals_fast_and_one_just_hit_waits_out_the_slow_rate() {
         state.current_tick()
     );
     assert!(
-        state.current_tick() >= hit_at + aftermine_sim::stats::REPAIR_BAY_CALM_TICKS,
+        state.current_tick() >= hit_at + aftermine_sim::stats::RULES.repair_bay_calm_ticks,
         "the calm wait came first"
     );
 }

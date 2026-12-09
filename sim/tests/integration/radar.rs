@@ -5,7 +5,7 @@ use crate::common;
 use common::{air_blip, building, building_id, cmd, ground_blip, open_arena, orders, unit};
 
 use aftermine_sim::scenario::{BuildingSpec, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, Domain, HARVEST_RADAR_DANGER_RADIUS, UnitKind};
+use aftermine_sim::stats::{BuildingKind, Domain, RULES, UnitKind};
 use aftermine_sim::{Order, PlayerId, RadarContact, State, UnitId};
 use chassis::grid::TilePos;
 
@@ -66,7 +66,8 @@ fn a_surveyor_unfolds_its_radar_after_standing_still_and_folds_to_drive() {
     assert_eq!(contacts(&state), [ground_blip(hidden)], "the ring is up");
     for contact in contacts(&state) {
         assert!(
-            contact.tile.chebyshev(state.unit(scout).unwrap().tile()) > HARVEST_RADAR_DANGER_RADIUS,
+            contact.tile.chebyshev(state.unit(scout).unwrap().tile())
+                > RULES.harvest_radar_danger_radius,
             "a scout's own contacts lie beyond its danger ring"
         );
     }

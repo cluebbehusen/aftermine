@@ -364,7 +364,7 @@ impl UnitAnimationFacts {
                     0.5
                 } else {
                     (f32::from(elapsed) + clock.tick_fraction)
-                        / f32::from(aftermine_sim::stats::UNLOAD_TICKS)
+                        / f32::from(aftermine_sim::stats::RULES.unload_ticks)
                 },
             },
             UnitWorkFact::Harvesting(target, progress) => UnitWorkState::Harvesting {

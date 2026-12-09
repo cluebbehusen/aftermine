@@ -84,7 +84,7 @@ fn stance_positions(
             b.anchor,
             b.kind.size(),
             clearance(unit),
-            unit.kind.stats().radius * crate::stats::CONTACT_COMPRESSION,
+            unit.kind.stats().radius * crate::stats::RULES.contact_compression,
         )
     })
     .into_iter()
@@ -442,7 +442,7 @@ pub(in crate::tick) fn nearest(
 
 pub(in crate::tick) fn clearance(unit: &crate::Unit) -> Fx {
     unit.kind.stats().contact_reach.map_or_else(
-        || unit.kind.stats().radius + crate::stats::WORK_FOOTPRINT_GAP,
+        || unit.kind.stats().radius + crate::stats::RULES.work_footprint_gap,
         |reach| unit.kind.stats().radius + reach - const { Fx::lit("0.05") },
     )
 }

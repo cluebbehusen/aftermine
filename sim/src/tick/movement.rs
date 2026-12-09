@@ -28,10 +28,7 @@ use crate::state::{GroundTerrain, Motor, Order, ParkedBodies, PathFollow, State}
 use chassis::fx::{Fx, Vec2Fx, sqrt};
 use chassis::grid::TilePos;
 
-use crate::stats::{
-    COLLISION_ITERATIONS, COLLISION_MAX_STEP, COLLISION_SLOP, SLIDE_LATERAL_SHARE,
-    SLIDE_RADIAL_SHARE, WAYPOINT_ACCEPT,
-};
+use crate::stats::RULES;
 
 pub(super) fn steer_ground_heading(unit: &mut crate::state::Unit, direction: Vec2Fx) -> bool {
     let rate = unit.kind.ground_turn_rate();
@@ -240,7 +237,7 @@ fn passed_intermediate_waypoint(pos: Vec2Fx, waypoint: TilePos, next: TilePos, r
     let center = waypoint.center();
     let offset = pos - center;
     let onward = next.center() - center;
-    let reach = radius.max(WAYPOINT_ACCEPT) + COLLISION_MAX_STEP;
+    let reach = radius.max(RULES.waypoint_accept) + RULES.collision_max_step;
     offset.length_sq() <= reach * reach && offset.x * onward.x + offset.y * onward.y > Fx::ZERO
 }
 
@@ -372,7 +369,7 @@ pub(super) fn half_turn_reversed(state: &State, from: TilePos, heading: u8) -> b
 /// Whether a building footprint covers any tile `unit` claims.
 fn unit_on_claimed_ground(state: &State, unit: &crate::state::Unit) -> bool {
     let terrain = state.ground_terrain();
-    if unit.kind.stats().radius <= crate::stats::SMALL_BODY_RADIUS {
+    if unit.kind.stats().radius <= crate::stats::RULES.small_body_radius {
         return terrain.building_blocks(unit.tile());
     }
     unit.body_tiles().any(|t| terrain.building_blocks(t))
@@ -504,7 +501,7 @@ pub(super) fn raise_radars(state: &mut State, travel: &[Vec2Fx], refused: &[bool
 
 /// After collisions: a ground body whose contact cancelled most of its
 /// intended progress toward its waypoint, or whose motor refused the step
-/// outright, for [`crate::stats::STALL_REPLAN_TICKS`] running ticks drops
+/// outright, for [`crate::stats::Rules::stall_replan_ticks`] running ticks drops
 /// its route, so its brain plans again from where the body actually is.
 /// `travel`, `refused` and `driven` are this tick's propulsion, motor
 /// refusals and post-propulsion positions, indexed like `state.units`.
@@ -547,7 +544,7 @@ pub(super) fn note_stalls(
             continue;
         }
         *stall_ticks += 1;
-        if *stall_ticks >= crate::stats::STALL_REPLAN_TICKS {
+        if *stall_ticks >= crate::stats::RULES.stall_replan_ticks {
             unit.path = None;
             *stall_ticks = 0;
         }
@@ -573,7 +570,7 @@ pub(super) fn forget_stalls_without_routes(state: &mut State) {
 /// step its route asked for (both indexed like `state.units`) — the
 /// collision resolver reads travel to slide movers around each other
 /// instead of grinding them head-on. Intermediate waypoints are accepted
-/// within [`WAYPOINT_ACCEPT`], or after a nearby collision deflection has
+/// within [`RULES.waypoint_accept`](crate::stats::Rules::waypoint_accept), or after a nearby collision deflection has
 /// carried the body across the onward plane, so a unit does not turn back
 /// toward a center it already passed. Final waypoints are landed exactly.
 pub(super) fn run(state: &mut State) -> (Vec<Vec2Fx>, Vec<bool>) {
@@ -665,7 +662,7 @@ pub(super) fn run(state: &mut State) -> (Vec<Vec2Fx>, Vec<bool>) {
             let dist = unit.pos.dist(center);
             if let Some(&next_wp) = path.waypoints.get(path.next as usize + 1) {
                 let next_point = ground::path_point(path, path.next as usize + 1);
-                if (dist <= WAYPOINT_ACCEPT
+                if (dist <= RULES.waypoint_accept
                     || passed_intermediate_waypoint(unit.pos, waypoint, next_wp, stats.radius))
                     && sky_open(TilePos::containing(next_point))
                     && !chassis::path::line_blocked(unit.pos, next_point, sky_open)
@@ -1030,7 +1027,7 @@ pub(super) fn resolve_collisions(
     let posts = posts(state, &pairs);
     let drop_offs = super::brain::DropOffs::standing(state);
     let mut spent = vec![Fx::ZERO; state.units.len()];
-    for _ in 0..COLLISION_ITERATIONS {
+    for _ in 0..RULES.collision_iterations {
         if !relaxation_pass(
             state,
             &drop_offs,
@@ -1091,11 +1088,11 @@ fn correction_dirs(away: Vec2Fx, travel: Vec2Fx, partner_head_on: bool) -> [Opti
         let lat = travel.x * perp.x + travel.y * perp.y;
         if lat >= Fx::ZERO { perp } else { -perp }
     };
-    let blended = away * SLIDE_RADIAL_SHARE + side * SLIDE_LATERAL_SHARE;
+    let blended = away * RULES.slide_radial_share + side * RULES.slide_lateral_share;
     if partner_head_on {
         [Some(blended), Some(away), None]
     } else {
-        let flipped = away * SLIDE_RADIAL_SHARE - side * SLIDE_LATERAL_SHARE;
+        let flipped = away * RULES.slide_radial_share - side * RULES.slide_lateral_share;
         [Some(blended), Some(flipped), Some(away)]
     }
 }
@@ -1199,7 +1196,7 @@ fn collision_pair_position(state: &State, i: usize, j: usize) -> (Vec2Fx, Vec2Fx
 /// passes. Bodies of different layers never do, and neither does a drone
 /// with its host: drones launch from the host's center and dock back into
 /// it, so their contact would shove the host. A ground body moves no
-/// farther than [`COLLISION_MAX_STEP`] in a tick, so a ground pair farther
+/// farther than [`RULES.collision_max_step`](crate::stats::Rules::collision_max_step) in a tick, so a ground pair farther
 /// apart than its full spacing plus both bodies' travel never does either.
 /// Air corrections clamp to the flight envelope, which can carry a body
 /// farther, so air pairs always stay.
@@ -1210,13 +1207,13 @@ fn may_touch_this_tick(a: &Body, b: &Body) -> bool {
     if a.domain == crate::stats::Domain::Air {
         return true;
     }
-    let reach = a.radius + b.radius + COLLISION_MAX_STEP * 2 + const { Fx::lit("0.015625") };
+    let reach = a.radius + b.radius + RULES.collision_max_step * 2 + const { Fx::lit("0.015625") };
     a.pos.dist_sq(b.pos) < reach * reach
 }
 
-/// Whether a pair overlaps beyond [`COLLISION_SLOP`] right now.
+/// Whether a pair overlaps beyond [`RULES.collision_slop`](crate::stats::Rules::collision_slop) right now.
 fn pressing(a: &Body, b: &Body) -> bool {
-    let rest = a.radius + b.radius - COLLISION_SLOP;
+    let rest = a.radius + b.radius - RULES.collision_slop;
     a.domain == b.domain && a.pos.dist_sq(b.pos) < rest * rest
 }
 
@@ -1248,7 +1245,7 @@ struct Body {
 /// about a tile, so 3x3 tile neighborhoods serve; a hull wider than a tile
 /// scans as far as it could reach. A pair that only comes into range
 /// through this tick's corrections waits for the next tick. `None`
-/// means no pair overlaps beyond [`COLLISION_SLOP`], so no pass could move
+/// means no pair overlaps beyond [`RULES.collision_slop`](crate::stats::Rules::collision_slop), so no pass could move
 /// anything and nothing is sorted; likewise only groups of linked pairs with
 /// such an overlap are kept.
 fn collision_pairs(
@@ -1308,7 +1305,7 @@ fn collision_pairs(
         if crate::stats::hull_excess(body.radius) > Fx::ZERO {
             let window = (body.radius
                 + crate::stats::MAX_UNIT_RADIUS
-                + COLLISION_MAX_STEP * 2
+                + RULES.collision_max_step * 2
                 + const { Fx::lit("0.015625") })
             .ceil()
             .to_num::<i32>();
@@ -1423,7 +1420,7 @@ fn push_shares(
 }
 
 /// One pass over the tick's candidate pairs; returns whether any pair
-/// overlapped beyond [`COLLISION_SLOP`].
+/// overlapped beyond [`RULES.collision_slop`](crate::stats::Rules::collision_slop).
 ///
 /// Corrections apply immediately, pair by pair, in deterministic order
 /// (Gauss–Seidel, not Jacobi). Accumulating all pushes first admits frozen
@@ -1474,7 +1471,7 @@ fn relaxation_pass(
         }
         let min_dist =
             super::crowding::spacing((&state.units[i], posts[i]), (&state.units[j], posts[j]));
-        let rest = min_dist - COLLISION_SLOP;
+        let rest = min_dist - RULES.collision_slop;
         if dist_sq >= rest * rest {
             continue;
         }
@@ -1525,7 +1522,7 @@ fn relaxation_pass(
             if held {
                 overlap
             } else {
-                COLLISION_MAX_STEP - spent
+                RULES.collision_max_step - spent
             }
         };
         let step_j = (overlap * share_j).min(budget(spent[j], holds_i));

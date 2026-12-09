@@ -7,10 +7,7 @@ use common::{building, building_id, cmd, orders, players, run_until, unit};
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{
-    BuildingKind, CHARGE_ARRAY_DETECT_RADIUS, CHARGE_BASE_ARRAY_DETECT_RADIUS,
-    CHARGE_SCOUT_DETECT_RADIUS,
-};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Command, Event, Order, PlayerId, Scenario, State, Target, UnitKind};
 use chassis::grid::TilePos;
 
@@ -77,7 +74,7 @@ fn hidden_charge_reports_damage_to_its_victim_for_lethal_and_nonlethal_blasts() 
             state.unit(victim).map_or(0, |u| u.hp),
             kind.stats()
                 .max_hp
-                .saturating_sub(aftermine_sim::stats::CHARGE_DAMAGE)
+                .saturating_sub(aftermine_sim::stats::RULES.charge_damage)
         );
         if let Some(survivor) = state.unit(victim) {
             assert_eq!(survivor.damaged_at, Some(0), "the blast stamps its tick");
@@ -166,8 +163,8 @@ fn every_charge_detecting_scout_reveals_charges_within_its_radius() {
     // Each scout stands on open ground in plain sight of two charges: one
     // exactly on its detection radius and one a tile past it.
     let charge = |dx: i32| TilePos::new(6 + dx, 4);
-    let inside = charge(CHARGE_SCOUT_DETECT_RADIUS);
-    let outside = charge(CHARGE_SCOUT_DETECT_RADIUS + 1);
+    let inside = charge(RULES.charge_scout_detect_radius);
+    let outside = charge(RULES.charge_scout_detect_radius + 1);
     let scouts: Vec<UnitKind> = UnitKind::ALL
         .into_iter()
         .filter(|kind| kind.stats().charge_detection)
@@ -220,7 +217,7 @@ fn the_base_mast_sweeps_its_own_ring_for_charges() {
     // spotter holding plain sight of both tiles. The mast's own sight of
     // 9 reaches neither, so detection is doing all the work.
     let mast = TilePos::new(5, 4);
-    let inside = TilePos::new(mast.x + CHARGE_BASE_ARRAY_DETECT_RADIUS, mast.y);
+    let inside = TilePos::new(mast.x + RULES.charge_base_array_detect_radius, mast.y);
     let outside = TilePos::new(inside.x + 1, mast.y);
     let mut state = arena(
         radar_map(),
@@ -236,7 +233,8 @@ fn the_base_mast_sweeps_its_own_ring_for_charges() {
     state.tick(&[]);
     assert!(
         apparent(&state, 0, inside),
-        "the base ring reaches exactly {CHARGE_BASE_ARRAY_DETECT_RADIUS} tiles"
+        "the base ring reaches exactly {} tiles",
+        RULES.charge_base_array_detect_radius
     );
     assert!(
         !apparent(&state, 0, outside),
@@ -254,7 +252,7 @@ fn a_mast_under_construction_detects_nothing() {
     // A pile of parts has no sensors — the same rule that keeps sites
     // out of the vision pass.
     let mast = TilePos::new(5, 4);
-    let charge = TilePos::new(mast.x + CHARGE_BASE_ARRAY_DETECT_RADIUS, mast.y);
+    let charge = TilePos::new(mast.x + RULES.charge_base_array_detect_radius, mast.y);
     let mut state = arena(
         radar_map(),
         vec![
@@ -308,7 +306,7 @@ fn the_deep_array_upgrade_buys_the_wide_ring() {
     // The upgrade's product is reach: the same mine, unchanged, sits
     // past the base ring and inside the deep one.
     let mast = TilePos::new(5, 4);
-    let far = TilePos::new(mast.x + CHARGE_ARRAY_DETECT_RADIUS, mast.y);
+    let far = TilePos::new(mast.x + RULES.charge_array_detect_radius, mast.y);
     let mut state = arena(
         radar_map(),
         vec![
@@ -329,7 +327,8 @@ fn the_deep_array_upgrade_buys_the_wide_ring() {
     state.tick(&[]);
     assert!(
         !apparent(&state, 0, far),
-        "{CHARGE_ARRAY_DETECT_RADIUS} tiles is past the base mast's reach"
+        "{} tiles is past the base mast's reach",
+        RULES.charge_array_detect_radius
     );
 
     state.tick(&[cmd(0, Command::UpgradeBuilding { building: mast_id })]);
@@ -392,7 +391,7 @@ fn a_charge_detonates_under_hostile_treads() {
     let hp = state.unit(warden).unwrap().hp;
     assert_eq!(
         hp,
-        UnitKind::Warden.stats().max_hp - aftermine_sim::stats::CHARGE_DAMAGE,
+        UnitKind::Warden.stats().max_hp - aftermine_sim::stats::RULES.charge_damage,
         "the blast takes exactly its damage"
     );
     assert!(

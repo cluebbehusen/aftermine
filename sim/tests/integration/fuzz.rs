@@ -1106,7 +1106,7 @@ fn exercise_assembly_reach(state: &mut State) {
         .collect();
     workers.sort_unstable();
     let workers: Vec<_> = workers.into_iter().map(|(_, id)| id).collect();
-    assert!(workers.len() > aftermine_sim::stats::ASSEMBLY_CREW_CAP);
+    assert!(workers.len() > aftermine_sim::stats::RULES.assembly_crew_cap);
     let raise = |units: &[aftermine_sim::UnitId]| PlayerCommand {
         player: PlayerId(0),
         command: Command::Build {
@@ -1117,7 +1117,7 @@ fn exercise_assembly_reach(state: &mut State) {
             defer: false,
         },
     };
-    let (crew, spare) = workers.split_at(aftermine_sim::stats::ASSEMBLY_CREW_CAP);
+    let (crew, spare) = workers.split_at(aftermine_sim::stats::RULES.assembly_crew_cap);
     let report = state.tick(&[raise(crew)]);
     assert!(
         !report
@@ -1193,7 +1193,7 @@ fn exercise_drone_reach(state: &mut State) {
         .find(|u| u["id"] == json!(roc))
         .unwrap();
     row["bay"]["docked"] = json!(2);
-    row["bay"]["alert"] = json!(aftermine_sim::stats::RECALL_TICKS);
+    row["bay"]["alert"] = json!(aftermine_sim::stats::RULES.recall_ticks);
     *state = serde_json::from_value(value).unwrap();
     let (mut launched, mut docked) = (false, false);
     for _ in 0..600 {

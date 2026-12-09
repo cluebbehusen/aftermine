@@ -24,7 +24,7 @@ fn parses_legend_and_anchors() {
     assert!(!map.terrain_passable(TilePos::new(0, 0)));
     assert!(map.terrain_passable(TilePos::new(1, 0)));
     assert!(!map.terrain_passable(TilePos::new(2, 0)), "scrap blocks");
-    assert_eq!(map.scrap_at(TilePos::new(2, 0)), SCRAP_NODE_AMOUNT);
+    assert_eq!(map.scrap_at(TilePos::new(2, 0)), RULES.scrap_node_amount);
     // Anchor tiles are plain ground.
     assert!(map.terrain_passable(TilePos::new(1, 1)));
     assert_eq!(
@@ -40,7 +40,7 @@ fn parses_legend_and_anchors() {
 fn depleted_node_becomes_passable() {
     let (mut map, _) = Map::parse(&["s"]).unwrap();
     let pos = TilePos::new(0, 0);
-    for left in (0..SCRAP_NODE_AMOUNT).rev() {
+    for left in (0..RULES.scrap_node_amount).rev() {
         assert_eq!(map.extract_scrap(pos), Some(left));
     }
     assert_eq!(map.extract_scrap(pos), None);

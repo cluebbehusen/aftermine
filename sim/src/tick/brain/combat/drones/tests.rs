@@ -43,7 +43,7 @@ fn pick(order: [(i32, i32); 2], mirrored: bool) -> TilePos {
         &index,
         roc.player,
         roc.pos,
-        crate::stats::LAUNCH_RADIUS,
+        crate::stats::RULES.launch_radius,
         (roc.pos, roc.heading),
     )
     .expect("premise: both Skyhooks are near and seen");

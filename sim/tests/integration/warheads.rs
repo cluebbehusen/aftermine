@@ -7,7 +7,7 @@ use crate::common::*;
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{PlayerSpec, Scenario, UnitSpec};
 use aftermine_sim::state::Warhead;
-use aftermine_sim::stats::{BuildingKind, WARHEAD, WARHEAD_LOCK_TICKS, WARHEAD_TRACK_TICKS};
+use aftermine_sim::stats::{BuildingKind, RULES, WARHEAD};
 use aftermine_sim::{BuildingId, Command, Event, PlayerId, State, UnitKind};
 use chassis::grid::TilePos;
 use serde_json::json;
@@ -133,7 +133,9 @@ fn a_spire_needs_a_crucible_and_a_finished_deep_bore() {
             .unwrap();
         bore["tier"] = json!(1);
         bore["phase"] = phase;
-        bore["hp"] = json!(BuildingKind::Extractor.tier_stats(1).max_hp / 5);
+        bore["hp"] = json!(aftermine_sim::stats::site_start_hp(
+            BuildingKind::Extractor.tier_stats(1).max_hp
+        ));
         serde_json::from_value(d).unwrap()
     };
     let west = PlayerId(0);
@@ -632,7 +634,7 @@ fn a_team_tracks_warheads_by_sight_or_radar_and_keeps_its_exposure() {
     let track = |state: &State| state.vision(east).warheads().first().copied();
     run_until(&mut state, 400, |s, _| track(s).is_some_and(|t| !t.in_view));
     let first = track(&state).unwrap().exposure;
-    assert!(first > 0 && first < WARHEAD_TRACK_TICKS);
+    assert!(first > 0 && first < RULES.warhead_track_ticks);
     run_until(&mut state, 400, |s, _| track(s).is_some_and(|t| t.in_view));
     run_until(&mut state, 400, |s, _| track(s).is_some_and(|t| !t.in_view));
     let second = track(&state).unwrap();
@@ -777,7 +779,7 @@ fn a_warhead_first_seen_inside_the_ring_is_stopped_once_locked_on() {
     );
     assert_eq!(
         state.current_tick() - 1,
-        seen + u64::from(WARHEAD_TRACK_TICKS) + u64::from(WARHEAD_LOCK_TICKS),
+        seen + u64::from(RULES.warhead_track_ticks) + u64::from(RULES.warhead_lock_ticks),
         "the battery fires the tick after its team locks on"
     );
 }
@@ -1156,7 +1158,7 @@ fn a_hostile_warhead_shows_on_radar_its_line_once_tracked_and_its_own_team_forec
     let own = state.known_warheads(west);
     assert!(!own[0].hostile && own[0].line.is_some());
 
-    run(&mut state, u64::from(WARHEAD_TRACK_TICKS));
+    run(&mut state, u64::from(RULES.warhead_track_ticks));
     let tracked = state.known_warheads(east);
     assert_eq!(
         tracked[0].line.map(|line| line.impact),
@@ -1284,7 +1286,7 @@ fn a_completed_track_reveals_the_silo_it_came_from() {
         s.vision(east)
             .warheads()
             .first()
-            .is_some_and(|track| track.exposure + 1 == WARHEAD_TRACK_TICKS)
+            .is_some_and(|track| track.exposure + 1 == RULES.warhead_track_ticks)
     });
     assert_eq!(
         silo(&state),

@@ -149,7 +149,7 @@ fn remembered_scrap_freezes_when_sight_is_lost() {
     let (scout, miner) = (state.units()[0].id, state.units()[1].id);
     let node = TilePos::new(11, 4);
     let me = PlayerId(0);
-    let full = aftermine_sim::stats::SCRAP_NODE_AMOUNT;
+    let full = aftermine_sim::stats::RULES.scrap_node_amount;
 
     state.tick(&[cmd(0, orders::run([scout], TilePos::new(9, 4)))]);
     run_until(&mut state, 300, |s, _| {

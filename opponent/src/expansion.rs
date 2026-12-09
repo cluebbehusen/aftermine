@@ -236,10 +236,10 @@ pub(crate) fn payback(gain: u64, price: u64, greed: u8) -> u32 {
 /// Scrap an Extractor at `tier` earns over `ticks`, `supported` or remote.
 pub(crate) fn yields(tier: u8, supported: bool, ticks: u64) -> u64 {
     let (amount, period) = match (tier > 0, supported) {
-        (false, false) => stats::EXTRACTOR_REMOTE_YIELD,
-        (false, true) => stats::EXTRACTOR_SUPPORTED_YIELD,
-        (true, false) => stats::DEEP_BORE_REMOTE_YIELD,
-        (true, true) => stats::DEEP_BORE_SUPPORTED_YIELD,
+        (false, false) => stats::RULES.extractor_remote_yield,
+        (false, true) => stats::RULES.extractor_supported_yield,
+        (true, false) => stats::RULES.deep_bore_remote_yield,
+        (true, true) => stats::RULES.deep_bore_supported_yield,
     };
     u64::from(amount) * ticks / period
 }

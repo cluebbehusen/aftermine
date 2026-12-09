@@ -339,8 +339,8 @@ pub(crate) fn wide_open_map() -> Vec<String> {
 }
 
 pub(crate) fn drip_credits(state: &aftermine_sim::State) -> u32 {
-    let period = aftermine_sim::stats::FOUNDRY_DRIP_PERIOD;
-    let start = aftermine_sim::stats::FOUNDRY_DRIP_START_TICK;
+    let period = aftermine_sim::stats::RULES.foundry_drip_period;
+    let start = aftermine_sim::stats::RULES.foundry_drip_start_tick;
     let credits_by = |tick: u64| {
         if tick < start {
             0

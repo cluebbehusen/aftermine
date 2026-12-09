@@ -6,7 +6,7 @@ use crate::frame::{centre_of, doubled, footprint_centre};
 use crate::workers;
 use aftermine_sim::BuildingKind;
 use aftermine_sim::observation::UnitObs;
-use aftermine_sim::stats::REPAIR_BAY_RADIUS;
+use aftermine_sim::stats::RULES;
 use chassis::grid::TilePos;
 
 /// Scrap of missing health a Repair Bay's aura must reach to be worth
@@ -147,7 +147,7 @@ impl Span {
     pub(crate) fn aura(self, other: Span) -> bool {
         let apart = |a: (i64, i64), b: (i64, i64)| (a.0 - b.1).max(b.0 - a.1).max(0);
         let (dx, dy) = (apart(self.x, other.x), apart(self.y, other.y));
-        let reach = (REPAIR_BAY_RADIUS + REPAIR_BAY_RADIUS).to_num::<i64>();
+        let reach = (RULES.repair_bay_radius + RULES.repair_bay_radius).to_num::<i64>();
         dx * dx + dy * dy <= reach * reach
     }
 }

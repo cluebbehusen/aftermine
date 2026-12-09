@@ -601,7 +601,7 @@ fn a_condor_hands_off_only_once_its_click_is_explored() {
     let click = TilePos::new(36, 6);
     assert!(!explored(&state, 0, click));
     state.tick(&[cmd(0, orders::run([condor], click))]);
-    let reach = aftermine_sim::stats::LANDING_HANDOFF_REACH;
+    let reach = aftermine_sim::stats::RULES.landing_handoff_reach;
     let mut pending_in_reach = 0;
     let mut was_pending = true;
     run_until(&mut state, 800, |state, _| {

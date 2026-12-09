@@ -2,11 +2,7 @@
 
 use super::*;
 use crate::game::Scene;
-use aftermine_sim::stats::{
-    BuildingKind, CHARGE_BLAST_RADIUS, CHARGE_DAMAGE, CHARGE_SCOUT_DETECT_RADIUS,
-    CHARGE_TRIGGER_RADIUS, CRUCIBLE_SMELT_RADIUS, Domain, FOUNDRY_DRIP_START_TICK,
-    REPAIR_BAY_PERIOD, REPAIR_BAY_RADIUS, REPAIR_BAY_STEP, WeaponStats, charge_detect_radius,
-};
+use aftermine_sim::stats::{BuildingKind, Domain, RULES, WeaponStats, charge_detect_radius};
 
 /// An Extractor's income rows while it produces nothing.
 const NOT_PRODUCING: &str = "\u{2013}";
@@ -101,7 +97,7 @@ impl SelectionInfo {
                 format!(
                     "{}/{}",
                     game.state.cradle_crew(b.id).len(),
-                    aftermine_sim::stats::ASSEMBLY_CREW_CAP
+                    aftermine_sim::stats::RULES.assembly_crew_cap
                 ),
                 Some(StatIcon::Verb(VerbIcon::Build)),
             );
@@ -133,19 +129,19 @@ impl SelectionInfo {
     fn repair_bay_rows(&mut self) {
         self.row(
             "Repair radius",
-            format!("{:.1} tiles", REPAIR_BAY_RADIUS.to_num::<f32>()),
+            format!("{:.1} tiles", RULES.repair_bay_radius.to_num::<f32>()),
             Some(StatIcon::Capability(CapabilityIcon::Repair)),
         );
         self.row(
             "Repairs at once",
-            aftermine_sim::stats::REPAIR_BAY_PATIENTS.to_string(),
+            aftermine_sim::stats::RULES.repair_bay_patients.to_string(),
             None,
         );
         self.row(
             "Repair rate",
             format!(
                 "{:.0}% hp/s",
-                aftermine_sim::stats::REPAIR_BAY_FAST_PERMILLE_PER_SECOND as f32 / 10.0
+                aftermine_sim::stats::RULES.repair_bay_fast_permille_per_second as f32 / 10.0
             ),
             None,
         );
@@ -153,8 +149,8 @@ impl SelectionInfo {
             "Under fire",
             format!(
                 "{:.1} hp/s",
-                REPAIR_BAY_STEP as f32 * aftermine_sim::TICKS_PER_SECOND as f32
-                    / REPAIR_BAY_PERIOD as f32
+                RULES.repair_bay_step as f32 * aftermine_sim::TICKS_PER_SECOND as f32
+                    / RULES.repair_bay_period as f32
             ),
             None,
         );
@@ -462,7 +458,8 @@ pub(crate) fn selection_info(game: &Scene<'_>, panel: &Panel) -> SelectionInfo {
             } else if matches!(b.kind, BuildingKind::Foundry | BuildingKind::Reclaimer) {
                 let income = building_income(game, b);
                 if b.built() && b.kind == BuildingKind::Foundry && income == 0 {
-                    let remaining = FOUNDRY_DRIP_START_TICK
+                    let remaining = RULES
+                        .foundry_drip_start_tick
                         .saturating_sub(game.state.current_tick())
                         .div_ceil(u64::from(aftermine_sim::TICKS_PER_SECOND));
                     info.row(
@@ -499,23 +496,23 @@ pub(crate) fn selection_info(game: &Scene<'_>, panel: &Panel) -> SelectionInfo {
             BuildingKind::MawCradle | BuildingKind::RocCradle => info.cradle_rows(game, b),
             BuildingKind::Crucible => info.row(
                 "Smelt reach",
-                format!("{:.1} tiles", CRUCIBLE_SMELT_RADIUS.to_num::<f32>()),
+                format!("{:.1} tiles", RULES.crucible_smelt_radius.to_num::<f32>()),
                 Some(Verb(VerbIcon::Harvest)),
             ),
             BuildingKind::ScuttleCharge => {
                 info.row(
                     "Ground blast",
-                    format!("{CHARGE_DAMAGE} damage"),
+                    format!("{} damage", RULES.charge_damage),
                     Some(Cap(CapabilityIcon::Weapon)),
                 );
                 info.row(
                     "Blast radius",
-                    format!("{:.1} tiles", CHARGE_BLAST_RADIUS.to_num::<f32>()),
+                    format!("{:.1} tiles", RULES.charge_blast_radius.to_num::<f32>()),
                     None,
                 );
                 info.row(
                     "Trigger",
-                    format!("{:.1} tiles", CHARGE_TRIGGER_RADIUS.to_num::<f32>()),
+                    format!("{:.1} tiles", RULES.charge_trigger_radius.to_num::<f32>()),
                     None,
                 );
             }
@@ -554,7 +551,7 @@ pub(crate) fn selection_info(game: &Scene<'_>, panel: &Panel) -> SelectionInfo {
         if crate::look::scout(u.kind) {
             info.row(
                 "Charge detection",
-                format!("{CHARGE_SCOUT_DETECT_RADIUS} tiles"),
+                format!("{} tiles", RULES.charge_scout_detect_radius),
                 Some(Cap(CapabilityIcon::Radar)),
             );
         }

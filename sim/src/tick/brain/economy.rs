@@ -9,7 +9,7 @@ use super::{PendingHpGain, Stall, stall};
 use crate::event::{Event, StallReason};
 use crate::ids::{BuildingId, PlayerId, Target, UnitId};
 use crate::state::{Order, PathFollow, State};
-use crate::stats::{HARVEST_ESCAPE_RADIUS, HARVEST_ZONE_RADIUS};
+use crate::stats::RULES;
 use crate::tick::crowding;
 use crate::tick::spatial::UnitIndex;
 use crate::vision::GroundSalvageDanger;
@@ -50,7 +50,7 @@ pub(super) fn advance_upgrades(state: &mut State, builds: &mut Vec<PendingHpGain
         let (player, kind) = (building.player, building.kind);
         let stats = building.stats();
         let build_ticks = stats.construction.build_ticks;
-        let start_hp = stats.max_hp / 5;
+        let start_hp = crate::stats::site_start_hp(stats.max_hp);
         let ramp = stats.max_hp - start_hp;
         let (progress, advanced) = state
             .building_mut(site)
@@ -103,7 +103,7 @@ pub(super) fn build(
     let build_ticks = stats.construction.build_ticks;
     let unit = state.unit(id).expect("caller checked");
     if !b.provisional() && unit.work_stopped() && state.in_building_work_reach(unit, site) {
-        let start_hp = stats.max_hp / 5;
+        let start_hp = crate::stats::site_start_hp(stats.max_hp);
         let ramp = stats.max_hp - start_hp;
         // An Excavator's crew-tick counts double: same ramp, half the wall
         // clock, telescoping like a second builder.
@@ -224,7 +224,7 @@ pub(super) fn repair(
 
 /// How a building takes a weld: hp climbs from a fifth of the active
 /// tier's maximum along a ramp, billed per hp at
-/// [`crate::stats::REPAIR_COST_PERMILLE`] of a price basis. Repair crews and
+/// [`crate::stats::Rules::repair_cost_permille`] of a price basis. Repair crews and
 /// tending welders pay alike.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct BuildingWeld {
@@ -243,12 +243,12 @@ impl BuildingWeld {
         // which uses its own ramp so its build time does not set the pace
         // of repairing the victory structure.
         let ramp_ticks = if kind == crate::stats::BuildingKind::Foundry {
-            crate::stats::FOUNDRY_REPAIR_TICKS
+            crate::stats::RULES.foundry_repair_ticks
         } else {
             stats.construction.build_ticks
         };
         let basis = kind.repair_basis(tier);
-        let start_hp = stats.max_hp / 5;
+        let start_hp = crate::stats::site_start_hp(stats.max_hp);
         Self {
             ramp: stats.max_hp - start_hp,
             ramp_ticks,
@@ -267,7 +267,7 @@ impl BuildingWeld {
     fn debit(self, p: u32) -> u64 {
         let owed_millis = |ticks: u32| -> u64 {
             let welded = u64::from(self.ramp) * u64::from(ticks) / u64::from(self.ramp_ticks);
-            welded * u64::from(self.basis) * crate::stats::REPAIR_COST_PERMILLE
+            welded * u64::from(self.basis) * crate::stats::RULES.repair_cost_permille
                 / u64::from(self.max_hp)
         };
         owed_millis(p + 1).div_ceil(1000) - owed_millis(p).div_ceil(1000)
@@ -325,7 +325,7 @@ pub(super) fn weld_building(
 
 /// Weld a wounded own ground machine: chase it to body contact, then
 /// feed it hp along its training ramp, billed per hp at
-/// [`crate::stats::REPAIR_COST_PERMILLE`] of proportional cost through
+/// [`crate::stats::Rules::repair_cost_permille`] of proportional cost through
 /// the same prepaid milli-scrap meter buildings use. The torch holds only
 /// while both bodies stand still inside body-aware tool reach: a walking
 /// patient is chased, not welded. Heals buffer like every hp gain and
@@ -615,8 +615,9 @@ pub(super) fn patient_approaches(
     welder: &crate::state::Unit,
     patient: &crate::state::Unit,
 ) -> [(TilePos, Vec2Fx); 8] {
-    let gap =
-        welder.kind.stats().radius + patient.kind.stats().radius + crate::stats::WORK_APPROACH_GAP;
+    let gap = welder.kind.stats().radius
+        + patient.kind.stats().radius
+        + crate::stats::RULES.work_approach_gap;
     let toward = welder
         .path
         .as_ref()
@@ -663,7 +664,7 @@ pub(super) fn salvage(
     let ramp_ticks = stats.construction.build_ticks;
     let unit = state.unit(id).expect("caller checked");
     if unit.work_stopped() && state.in_building_work_reach(unit, building) {
-        let start_hp = stats.max_hp / 5;
+        let start_hp = crate::stats::site_start_hp(stats.max_hp);
         let ramp = stats.max_hp - start_hp;
         let unit = state.unit_mut(id).expect("caller checked");
         unit.path = None;
@@ -781,7 +782,7 @@ fn danger_replan_window(state: &State, id: UnitId) -> bool {
         state.units.iter().map(|unit| (unit.id, unit.player)),
     );
     (state.tick + u64::try_from(rank).expect("unit rank fits u64"))
-        .is_multiple_of(crate::stats::HARVEST_REPLAN_PERIOD)
+        .is_multiple_of(crate::stats::RULES.harvest_replan_period)
 }
 
 /// Whether the retained route may be kept this tick: clear routes and
@@ -796,7 +797,8 @@ pub(super) fn keep_flagged_route(
     match first_flagged_waypoint(path, safe) {
         None => true,
         Some(index) => {
-            index >= crate::stats::HARVEST_DANGER_REACT_ZONE && !danger_replan_window(state, id)
+            index >= crate::stats::RULES.harvest_danger_react_zone
+                && !danger_replan_window(state, id)
         }
     }
 }
@@ -875,7 +877,7 @@ fn replacement_source(
         state,
         danger,
         id,
-        (anchor, HARVEST_ZONE_RADIUS),
+        (anchor, RULES.harvest_zone_radius),
         |pos| exclude == Some(pos),
         |source| source_route_len(state, index, danger, id, source),
     )
@@ -990,7 +992,7 @@ fn crossing_route_len(
         (1, 1),
         crate::geometry::work_approach_distance(unit.kind.stats().radius)
             + const { Fx::lit("0.06") },
-        unit.kind.stats().radius * crate::stats::CONTACT_COMPRESSION,
+        unit.kind.stats().radius * crate::stats::RULES.contact_compression,
     )
     .into_iter()
     .map(|point| crowding::Position {
@@ -1131,7 +1133,7 @@ fn approach_authoritative_source(
         let tick = state.tick;
         let worker = state.unit_mut(id).expect("caller checked");
         worker.worker_mut().danger_retry_at = (detour.is_none() && danger_only)
-            .then_some(tick + crate::stats::HARVEST_DANGER_RETRY_TICKS);
+            .then_some(tick + crate::stats::RULES.harvest_danger_retry_ticks);
         if let Some(path) = detour {
             worker.path = Some(path);
         }
@@ -1214,7 +1216,7 @@ fn source_route_avoiding_danger(
         (1, 1),
         crate::geometry::work_approach_distance(unit.kind.stats().radius)
             + const { Fx::lit("0.06") },
-        unit.kind.stats().radius * crate::stats::CONTACT_COMPRESSION,
+        unit.kind.stats().radius * crate::stats::RULES.contact_compression,
     )
     .into_iter()
     .map(|point| crowding::Position {
@@ -1447,7 +1449,7 @@ fn try_drop_offs(
             let worker = state.unit_mut(id).expect("caller checked");
             worker.path = Some(path);
             worker.worker_mut().danger_retry_at =
-                Some(tick + crate::stats::HARVEST_DANGER_RETRY_TICKS);
+                Some(tick + crate::stats::RULES.harvest_danger_retry_ticks);
             return true;
         }
     }
@@ -1512,7 +1514,7 @@ fn known_rect_route(
         anchor,
         size,
         contact::clearance(unit),
-        unit.kind.stats().radius * crate::stats::CONTACT_COMPRESSION,
+        unit.kind.stats().radius * crate::stats::RULES.contact_compression,
     )
     .into_iter()
     .filter_map(|entry| {
@@ -1638,7 +1640,7 @@ fn leave_source(
             state,
             danger,
             id,
-            (from, HARVEST_ESCAPE_RADIUS),
+            (from, RULES.harvest_escape_radius),
             |pos| pos == node,
             |source| crossing_route_len(state, danger, id, source),
         )
@@ -1712,7 +1714,7 @@ fn unload_cargo(
         };
     }
     release.elapsed += 1;
-    if release.elapsed < crate::stats::UNLOAD_TICKS {
+    if release.elapsed < crate::stats::RULES.unload_ticks {
         return false;
     }
     deposit_cargo(state, id, foundry, events);

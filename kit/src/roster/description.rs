@@ -54,7 +54,11 @@ pub fn building_description(kind: BuildingKind) -> String {
 
 fn unit_text(kind: UnitKind) -> Text {
     let stats = kind.stats();
-    let reveal = || [aftermine_sim::stats::CHARGE_SCOUT_DETECT_RADIUS.to_string()];
+    let reveal = || {
+        [aftermine_sim::stats::RULES
+            .charge_scout_detect_radius
+            .to_string()]
+    };
     match kind {
         UnitKind::Harvester => {
             Text::plain("Collects scrap and brings it to a Foundry. It also builds and repairs.")

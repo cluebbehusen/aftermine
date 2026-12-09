@@ -125,7 +125,7 @@ const MOVEMENT_BOUND: Fx = {
         }
         i += 1;
     }
-    Fx::from_bits(fastest + crate::stats::COLLISION_MAX_STEP.to_bits())
+    Fx::from_bits(fastest + crate::stats::RULES.collision_max_step.to_bits())
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

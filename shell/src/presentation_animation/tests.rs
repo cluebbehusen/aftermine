@@ -1076,7 +1076,7 @@ fn repair_bay_moves_only_after_an_accepted_unit_or_building_repair_event() {
 
 #[test]
 fn repair_pulse_outlasts_the_repair_period_so_arms_hold_during_continuous_repair() {
-    assert!(REPAIR_PULSE_TICKS > aftermine_sim::stats::REPAIR_BAY_PERIOD as f32);
+    assert!(REPAIR_PULSE_TICKS > aftermine_sim::stats::RULES.repair_bay_period as f32);
 }
 
 #[test]

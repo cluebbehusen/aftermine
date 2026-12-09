@@ -34,11 +34,11 @@ impl State {
         }
         for crash in &mut self.aircraft_crashes {
             if let Some((started, arrival)) =
-                refit_flight(tick, crash.arrival, stats::AIRCRAFT_CRASH_TICKS)
+                refit_flight(tick, crash.arrival, stats::RULES.aircraft_crash_ticks)
             {
                 (crash.started, crash.arrival) = (started, arrival);
             }
-            let reach = crash.kind.stats().speed * Fx::from_num(stats::AIRCRAFT_CRASH_TICKS);
+            let reach = crash.kind.stats().speed * Fx::from_num(stats::RULES.aircraft_crash_ticks);
             let path = crash.impact - crash.launch;
             if path.length_sq() > reach * reach {
                 let pulled = crash.launch + path * (reach / path.length());
@@ -85,7 +85,7 @@ impl State {
             } else {
                 bay.progress.min(limit.build_ticks.saturating_sub(1))
             };
-            bay.alert = bay.alert.min(stats::RECALL_TICKS);
+            bay.alert = bay.alert.min(stats::RULES.recall_ticks);
         }
     }
 }
@@ -117,15 +117,15 @@ fn conform_unit(unit: &mut Unit, tick: Tick) {
             .carrying
             .min(stats.harvest.map_or(0, |harvest| harvest.capacity));
         if let Some(release) = &mut worker.unloading {
-            release.elapsed = release.elapsed.min(stats::UNLOAD_TICKS - 1);
+            release.elapsed = release.elapsed.min(stats::RULES.unload_ticks - 1);
         }
-        let retry = tick.saturating_add(stats::HARVEST_DANGER_RETRY_TICKS);
+        let retry = tick.saturating_add(stats::RULES.harvest_danger_retry_ticks);
         worker.danger_retry_at = worker.danger_retry_at.map(|at| at.min(retry));
     }
     match &mut unit.motor {
         Motor::Ground { speed, stall_ticks } => {
             *speed = (*speed).min(stats.speed);
-            *stall_ticks = (*stall_ticks).min(stats::STALL_REPLAN_TICKS - 1);
+            *stall_ticks = (*stall_ticks).min(stats::RULES.stall_replan_ticks - 1);
         }
         Motor::Braced { ticks, traverse } => {
             if let Some(brace) = stats.brace {
@@ -146,14 +146,14 @@ fn conform_unit(unit: &mut Unit, tick: Tick) {
         *motion = Vec2Fx::ZERO;
     }
     if let Some(leash) = &mut unit.leash {
-        leash.patience = leash.patience.min(stats::LEASH_PATIENCE);
-        leash.cooldown = leash.cooldown.min(stats::LEASH_REACQUIRE_COOLDOWN);
+        leash.patience = leash.patience.min(stats::RULES.leash_patience);
+        leash.cooldown = leash.cooldown.min(stats::RULES.leash_reacquire_cooldown);
     }
     unit.radar_deploy = unit
         .radar_deploy
         .min(stats.radar.map_or(0, |radar| radar.deploy_ticks));
     if unit.retiring() {
-        unit.progress = unit.progress.min(stats::RETIRE_TICKS - 1);
+        unit.progress = unit.progress.min(stats::RULES.retire_ticks - 1);
     }
     unit.queue.truncate(stats::ORDER_QUEUE_CAP);
     for rider in &mut unit.cargo {
@@ -203,7 +203,7 @@ fn conform_building(building: &mut Building) {
     let stats = building.stats();
     building.hp = building.hp.min(stats.max_hp);
     match &mut building.phase {
-        BuildingPhase::Provisional => building.hp = stats.max_hp / 5,
+        BuildingPhase::Provisional => building.hp = crate::stats::site_start_hp(stats.max_hp),
         BuildingPhase::Site { progress } => {
             *progress = (*progress).min(stats.construction.build_ticks);
         }

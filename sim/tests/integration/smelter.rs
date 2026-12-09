@@ -8,7 +8,7 @@ use chassis::grid::as_index;
 use common::open_arena;
 
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, CRUCIBLE_SMELT_PERIOD};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{PlayerId, Scenario, State, UnitKind};
 use chassis::grid::TilePos;
 
@@ -118,7 +118,7 @@ fn the_smelter_melts_ring_fuel_and_leaves_the_far_field() {
     // also step inside the window; the far wreck isolates its rate so
     // the smelter's exact draw stays provable.
     let start = state.current_tick();
-    let until = (start / CRUCIBLE_SMELT_PERIOD + 5) * CRUCIBLE_SMELT_PERIOD;
+    let until = (start / RULES.crucible_smelt_period + 5) * RULES.crucible_smelt_period;
     while state.current_tick() < until {
         state.tick(&[]);
     }
@@ -215,7 +215,11 @@ fn mirrored_crucibles_smelt_mirrored_wreck_tiles() {
     let mut state: State = serde_json::from_value(doc).unwrap();
     // One pulse: a second would take the other, now richer, tile on both
     // sides and hide which tile each crucible burned first.
-    assert!(state.current_tick().is_multiple_of(CRUCIBLE_SMELT_PERIOD));
+    assert!(
+        state
+            .current_tick()
+            .is_multiple_of(RULES.crucible_smelt_period)
+    );
     state.tick(&[]);
     assert_eq!(
         state.player(PlayerId(0)).scrap,
@@ -309,7 +313,11 @@ fn a_centered_crucible_smelts_in_its_owners_home_frame() {
             doc["map"]["grid"]["cells"][index]["wreck"] = serde_json::json!(5);
         }
         let mut state: State = serde_json::from_value(doc).unwrap();
-        assert!(state.current_tick().is_multiple_of(CRUCIBLE_SMELT_PERIOD));
+        assert!(
+            state
+                .current_tick()
+                .is_multiple_of(RULES.crucible_smelt_period)
+        );
         state.tick(&[]);
         assert!(
             state.player(PlayerId(owner)).scrap > 0,

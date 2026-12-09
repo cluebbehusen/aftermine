@@ -471,7 +471,8 @@ fn large_airframe(kind: aftermine_sim::UnitKind) -> bool {
     kind.stats().crash.is_some()
 }
 
-const CRASH_TIME: f32 = aftermine_sim::stats::AIRCRAFT_CRASH_TICKS as f32 * crate::game::TICK_DT;
+const CRASH_TIME: f32 =
+    aftermine_sim::stats::RULES.aircraft_crash_ticks as f32 * crate::game::TICK_DT;
 
 #[derive(Clone, Copy, Debug)]
 struct CrashPose {

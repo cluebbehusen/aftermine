@@ -711,7 +711,8 @@ fn showcase_state() -> State {
             _ => Vec::new(),
         };
         if !crew_withdrew
-            && (state.map().scrap_at(WORKED_NODE) <= aftermine_sim::stats::SCRAP_NODE_AMOUNT / 3
+            && (state.map().scrap_at(WORKED_NODE)
+                <= aftermine_sim::stats::RULES.scrap_node_amount / 3
                 || tick == CREW_STEPS_OFF)
         {
             let workers = cast
@@ -767,7 +768,7 @@ fn launch_drones(state: &State, roc: UnitId) -> State {
     for row in staged["units"].as_array_mut().unwrap() {
         if row["id"] == serde_json::json!(roc) {
             row["bay"]["docked"] = serde_json::json!(2);
-            row["bay"]["alert"] = serde_json::json!(aftermine_sim::stats::RECALL_TICKS);
+            row["bay"]["alert"] = serde_json::json!(aftermine_sim::stats::RULES.recall_ticks);
         }
     }
     let mut state: State = serde_json::from_value(staged).unwrap();
@@ -821,16 +822,16 @@ fn showcase_covers_every_rendered_feature() {
         "no rubble: the cosmetic-ground branch goes unrendered"
     );
     assert!(
-        tiles().any(|t| t.scrap > aftermine_sim::stats::SCRAP_NODE_AMOUNT),
+        tiles().any(|t| t.scrap > aftermine_sim::stats::RULES.scrap_node_amount),
         "no rich node"
     );
     assert!(
-        tiles().any(|t| t.scrap == aftermine_sim::stats::SCRAP_NODE_AMOUNT),
+        tiles().any(|t| t.scrap == aftermine_sim::stats::RULES.scrap_node_amount),
         "no untouched node"
     );
     let worked = state.map().scrap_at(WORKED_NODE);
     assert!(
-        worked > 0 && worked * 2 <= aftermine_sim::stats::SCRAP_NODE_AMOUNT,
+        worked > 0 && worked * 2 <= aftermine_sim::stats::RULES.scrap_node_amount,
         "the worked node holds {worked}, outside the renderer's depleted tint"
     );
     assert!(

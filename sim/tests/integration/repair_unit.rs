@@ -614,7 +614,7 @@ fn a_stationary_builder_at_a_revealed_scaffold_is_weldable() {
             .unwrap();
         let patient_pos = state.contact_surface(site).stance(
             anchor.offset(-1, 0).center(),
-            UnitKind::Harvester.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP,
+            UnitKind::Harvester.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap,
         );
         json["units"][0]["pos"] =
             serde_json::json!(patient_pos - Vec2Fx::new(Fx::lit("0.7"), Fx::ZERO));

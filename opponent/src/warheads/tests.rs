@@ -54,7 +54,7 @@ fn owned(kind: BuildingKind, x: i32, y: i32) -> Mark {
 /// The repair bill for `missing` health of a building whose weld bills
 /// against `basis`.
 fn bill(basis: u64, missing: u32, max: u32) -> u64 {
-    basis * u64::from(missing) * stats::REPAIR_COST_PERMILLE / (1000 * u64::from(max))
+    basis * u64::from(missing) * stats::RULES.repair_cost_permille / (1000 * u64::from(max))
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn a_hit_bills_the_weld_the_simulation_charges_and_not_the_price_paid() {
     let foundry = owned(BuildingKind::Foundry, 10, 10);
     let max = BuildingKind::Foundry.base_stats().max_hp;
     let taken = BuildingKind::Foundry.warhead_taken(WARHEAD.peak_damage);
-    let basis = u64::from(stats::FOUNDRY_REPAIR_PRICE);
+    let basis = u64::from(stats::RULES.foundry_repair_price);
     assert_eq!(
         recovered(&[foundry], &[], TilePos::new(11, 11), 1),
         [bill(basis, taken, max)]
@@ -137,11 +137,11 @@ fn losing_an_earner_costs_the_income_it_stops_until_it_stands_again() {
     assert_eq!(
         marks.map(|mark| mark.extra),
         [
-            foundry / stats::FOUNDRY_DRIP_PERIOD + supported - remote,
-            foundry / stats::FOUNDRY_DRIP_PERIOD,
+            foundry / stats::RULES.foundry_drip_period + supported - remote,
+            foundry / stats::RULES.foundry_drip_period,
             yields(0, true, extractor),
             yields(0, false, extractor),
-            ticks(BuildingKind::Reclaimer) / stats::RECLAIMER_PERIOD,
+            ticks(BuildingKind::Reclaimer) / stats::RULES.reclaimer_period,
             price(1),
         ]
     );
@@ -177,7 +177,7 @@ fn the_volley_that_ends_a_seat_counts_nothing_else_of_it_from_the_fall_on() {
         u64::from(BuildingKind::Foundry.invested_cost(0) + BuildingKind::Crucible.invested_cost(0));
     let foundry = |hits: u32| {
         bill(
-            u64::from(stats::FOUNDRY_REPAIR_PRICE),
+            u64::from(stats::RULES.foundry_repair_price),
             hits * BuildingKind::Foundry.warhead_taken(WARHEAD.peak_damage),
             BuildingKind::Foundry.base_stats().max_hp,
         )

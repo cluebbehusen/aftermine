@@ -5,7 +5,7 @@
 //! enemy aircraft is near it or anything hits it or its drones.
 
 use super::*;
-use crate::stats::{DRONE_LEASH, DRONE_ORBIT, LAUNCH_RADIUS, RECALL_TICKS};
+use crate::stats::RULES;
 use std::collections::BTreeMap;
 
 /// Ticks for the drones' ring to turn one compass step.
@@ -88,7 +88,7 @@ fn aircraft_near(
 }
 
 /// Keeps `id`'s bay on alert while a seen enemy aircraft is within
-/// [`LAUNCH_RADIUS`] of it, and otherwise lets the alert run down.
+/// [`RULES.launch_radius`](crate::stats::Rules::launch_radius) of it, and otherwise lets the alert run down.
 pub(in crate::tick::brain) fn watch(
     state: &mut State,
     index: &super::super::super::spatial::UnitIndex,
@@ -96,7 +96,7 @@ pub(in crate::tick::brain) fn watch(
 ) {
     let host = state.unit(id).expect("caller checked");
     let (me, pos, heading) = (host.player, host.pos, host.heading);
-    let near = aircraft_near(state, index, me, pos, LAUNCH_RADIUS, (pos, heading)).is_some();
+    let near = aircraft_near(state, index, me, pos, RULES.launch_radius, (pos, heading)).is_some();
     let bay = state
         .unit_mut(id)
         .expect("caller checked")
@@ -104,7 +104,7 @@ pub(in crate::tick::brain) fn watch(
         .as_mut()
         .expect("a host");
     bay.alert = if near {
-        RECALL_TICKS
+        RULES.recall_ticks
     } else {
         bay.alert.saturating_sub(1)
     };
@@ -146,7 +146,7 @@ pub(in crate::tick::brain) fn fly(
         index,
         me,
         hpos,
-        DRONE_LEASH + hradius,
+        RULES.drone_leash + hradius,
         (pos, hheading),
     ) {
         engage(state, id, (victim, aim), shots);
@@ -156,8 +156,8 @@ pub(in crate::tick::brain) fn fly(
     let spin =
         u8::try_from((state.current_tick() / ORBIT_STEP_TICKS) % 256).expect("a compass step");
     let step = u8::try_from(rank * 256 / count).expect("a compass step");
-    let slot =
-        hpos + chassis::compass::dir(hheading.wrapping_add(step).wrapping_add(spin)) * DRONE_ORBIT;
+    let slot = hpos
+        + chassis::compass::dir(hheading.wrapping_add(step).wrapping_add(spin)) * RULES.drone_orbit;
     head_for(state, id, slot);
 }
 
@@ -229,7 +229,7 @@ pub(in crate::tick::brain) fn alert_hosts(state: &mut State, hit: &[UnitId]) {
     for id in hit {
         let host = state.unit(*id).and_then(|u| u.host).unwrap_or(*id);
         if let Some(bay) = state.unit_mut(host).and_then(|u| u.bay.as_mut()) {
-            bay.alert = RECALL_TICKS;
+            bay.alert = RULES.recall_ticks;
         }
     }
 }

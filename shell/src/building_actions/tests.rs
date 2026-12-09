@@ -270,7 +270,8 @@ fn group_site_cancellation_skips_completed_and_committed_upgrades() {
         .find(|b| b["id"] == serde_json::json!(ids[1]))
         .unwrap();
     site["phase"] = serde_json::json!({"phase": "site", "progress": 1});
-    site["hp"] = (BuildingKind::Turret.base_stats().max_hp / 5).into();
+    site["hp"] =
+        aftermine_sim::stats::site_start_hp(BuildingKind::Turret.base_stats().max_hp).into();
     *game.state = serde_json::from_value(json).unwrap();
     game.state.validate_invariants().unwrap();
     game.issue(Command::UpgradeBuilding { building: ids[0] });
