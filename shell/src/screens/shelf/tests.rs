@@ -736,3 +736,34 @@ fn only_apple_tv_says_why_records_are_not_backing_up() {
     shelf.set_backup(None);
     assert_eq!(shelf.status_on(Platform::Tv), standing_line(Platform::Tv));
 }
+
+#[test]
+fn a_long_shelf_keeps_full_rows_and_scrolls() {
+    crate::render::set_viewport(1280.0, 800.0);
+    crate::render::set_user_scale(1.0);
+    let entries: Vec<_> = (0..30)
+        .map(|i| {
+            entry(
+                &format!("save {i}"),
+                true,
+                RecordKind::Save,
+                format!("/nowhere/{i}.json").into(),
+            )
+        })
+        .collect();
+    let shelf = Shelf::from_entries(entries);
+    assert_eq!(titles(&shelf).len(), 30);
+    let [first, end] = shelf.menu.visible_range();
+    assert!(end - first < 30, "the list scrolls");
+    let heights: Vec<_> = (first..end)
+        .map(|row| shelf.menu.item_rect(row).unwrap().h)
+        .collect();
+    let full = heights[0];
+    assert!(heights.iter().all(|&h| h == full));
+    let few = Shelf::from_entries(mixed());
+    let short = few.menu.item_rect(few.menu.visible_range()[0]).unwrap().h;
+    assert_eq!(
+        full, short,
+        "a long list's rows are as tall as a short one's"
+    );
+}

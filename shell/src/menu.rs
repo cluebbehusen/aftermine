@@ -34,8 +34,6 @@ const ROW_ACTION_ROOM: f32 = 92.0;
 /// The column a record row's action button reports in
 /// [`Activation::column`].
 pub const ROW_ACTION: usize = 0;
-/// The tightest a desktop list packs its rows before it scrolls.
-const MIN_ROW: f32 = 30.0;
 
 thread_local! {
     static MENU_BINDINGS: std::cell::RefCell<crate::action::BindingMap> = std::cell::RefCell::new(crate::action::BindingMap::classic());
@@ -277,15 +275,7 @@ fn draw_row_action(label: &str, area: Rect, s: f32, cue: ActionCue, busy: bool) 
     let lit = cue != ActionCue::None;
     let size = crate::theme::Type::Body.at(s);
     let text = measure_text(label, None, numeric::font_size(size), 1.0).width;
-    let inset = 14.0 * s;
-    let width = (text + 22.0 * s).min(area.w - inset);
-    let height = (area.h - 12.0 * s).min(30.0 * s);
-    let chip = Rect::new(
-        area.x + area.w - inset - width,
-        area.y + (area.h - height) * 0.5,
-        width,
-        height,
-    );
+    let chip = row_action_chip(area, s, text);
     draw_rectangle(chip.x, chip.y, chip.w, chip.h, CHIP);
     let stroke = match cue {
         ActionCue::Cursor => crate::platform::cursor_stroke(),
@@ -308,6 +298,20 @@ fn draw_row_action(label: &str, area: Rect, s: f32, cue: ActionCue, busy: bool) 
         size,
         color,
     );
+}
+
+/// The chip a record row's action button draws as, inside its target
+/// `area` at UI scale `s`, around a label `text` wide.
+fn row_action_chip(area: Rect, s: f32, text: f32) -> Rect {
+    let inset = 14.0 * s;
+    let width = (text + 22.0 * s).min(area.w - inset);
+    let height = (area.h - 12.0 * s).min(30.0 * s);
+    Rect::new(
+        area.x + area.w - inset - width,
+        area.y + (area.h - height) * 0.5,
+        width,
+        height,
+    )
 }
 
 /// Draws a shelf record in `columns` at UI scale `s`: the title in
@@ -968,9 +972,9 @@ impl<R: Clone> Menu<R> {
 
     /// Where the list lives this frame: top edge, row height, and the
     /// window of visible rows. The list fits itself between the title
-    /// block and the hint line — rows pack as tight as `row_pitch`
-    /// allows when the window is short, and past that the list scrolls
-    /// around the selection instead of running off the screen.
+    /// block and the hint line at its full row pitch, and a list too long
+    /// for that room scrolls around the selection instead of running off
+    /// the screen.
     fn window(&self) -> ListWindow {
         let s = self.scale();
         let (top_bound, centring) = match self.heading {
@@ -981,7 +985,7 @@ impl<R: Clone> Menu<R> {
         let bottom_bound = view_h() - 64.0 * s;
         let avail = (bottom_bound - top_bound).max(ITEM_HEIGHT * s);
         let n = self.lines.len().max(1);
-        let pitch = row_pitch(avail, n, s, crate::platform::PLATFORM.touch_only());
+        let pitch = row_pitch(s, crate::platform::PLATFORM.touch_only());
         let visible = numeric::to_usize((avail / pitch).floor()).clamp(1, n);
         ListWindow {
             top: top_bound + (avail - visible as f32 * pitch) * centring,
@@ -1424,17 +1428,15 @@ impl<R: Clone> Menu<R> {
     }
 }
 
-/// The distance from one row to the next. A desktop list packs its rows
-/// down to a readable minimum before it scrolls; a touch-only list keeps
-/// every row a full fingertip target and scrolls sooner.
-fn row_pitch(avail: f32, rows: usize, s: f32, touch_only: bool) -> f32 {
-    let (min, max) = if touch_only {
-        let pitch = crate::theme::MIN_TOUCH_TARGET + ROW_GAP;
-        (pitch, pitch)
+/// The distance from one row to the next: a full row on desktop and a
+/// fingertip target on touch. Rows never shrink to fit, since a row's
+/// action button and text are sized for a full row; a long list scrolls.
+fn row_pitch(s: f32, touch_only: bool) -> f32 {
+    if touch_only {
+        (crate::theme::MIN_TOUCH_TARGET + ROW_GAP) * s
     } else {
-        (MIN_ROW, ITEM_HEIGHT)
-    };
-    (avail / rows.max(1) as f32).clamp(min * s, max * s)
+        ITEM_HEIGHT * s
+    }
 }
 
 /// The line under every menu: a controller's button icons while one is in
