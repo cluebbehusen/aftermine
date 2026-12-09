@@ -122,10 +122,10 @@ frame per workload on plain runs.
 
 ## Frame time on an iPad or Apple TV
 
-The Apple TV is the slowest Apple device: an A15 drawing 4K through OpenGL ES,
-which Apple translates to Metal. A cost the Mac hides, such as the graphics
-driver's work behind each draw call, upload or render pass, can drop frames
-there. Record the device itself with Instruments while the player plays.
+The Apple TV is the slowest Apple device: an A15 drawing 4K with Metal. A cost
+the Mac hides, such as the work behind each draw call, upload or render pass,
+can drop frames there. Record the device itself with Instruments while the
+player plays.
 
 1. Install the build under test with `cargo tv` or `cargo ipad`, and keep the
    Mac on the same commit for symbols.

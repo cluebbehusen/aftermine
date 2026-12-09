@@ -100,6 +100,7 @@ pub(crate) mod entities;
 mod environment;
 pub(crate) mod grade;
 mod ground;
+pub(crate) mod ground_prefetch;
 pub(crate) use ground::{GroundBlend, GroundCache};
 pub(crate) mod hud;
 mod impacts;
@@ -631,9 +632,9 @@ pub(crate) fn draw_world(game: &crate::game::Scene<'_>, sprites: &Sprites, input
 const FOG_UNEXPLORED: Color = color_u8!(13, 13, 17, 255);
 const FOG_EXPLORED: Color = color_u8!(13, 13, 17, 135);
 
-/// Ground layouts that read the map alone, built on a match's first draw and
-/// kept for it: terrain never changes once parsed, and the fog veil hides
-/// whatever the player has not explored.
+/// Ground layouts that read the map alone, built before a match's first draw
+/// where match setup allows and kept for it: terrain never changes once
+/// parsed, and the fog veil hides whatever the player has not explored.
 pub(crate) struct GroundLayout {
     blockers: world::Blockers,
     slabs: boulders::Slabs,

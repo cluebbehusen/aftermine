@@ -180,6 +180,7 @@ impl NewMatchDraft {
     /// the seats and the chair, so no chair index carries silently onto a
     /// map with different seats.
     pub fn set_scenario(&mut self, scenario: Scenario, path: Option<PathBuf>) {
+        crate::render::ground_prefetch::prefetch(&scenario);
         let same_map = self.scenario.is_some() && self.scenario_path == path;
         let count = scenario.players.len();
         let defaults = authored_seat_plans(&scenario);

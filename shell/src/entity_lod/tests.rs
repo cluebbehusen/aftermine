@@ -400,3 +400,24 @@ fn the_bank_derives_from_the_pages_it_is_handed() {
     assert!(baked.contacts.contains_key(&[0, 64, 64, 64]));
     assert!(EntityLod::bake(&manifest, &pages[..1], 64.0).is_err());
 }
+
+#[test]
+fn the_metal_shader_binds_every_page_after_the_draw_texture_and_reads_each() {
+    let shader = sprite_metal_shader(3);
+    for page in 0..3 {
+        let slot = page + 2;
+        assert!(shader.contains(&format!(
+            "texture2d<float> Page{page} [[texture({slot})]], sampler Page{page}Sampler [[sampler({slot})]]"
+        )));
+        assert!(shader.contains(&format!(
+            "if (in.pages.x < {page}.5) {{ full = Page{page}.sample(Page{page}Sampler, in.uv); }}"
+        )));
+        assert!(shader.contains(&format!(
+            "if (in.pages.y < {page}.5) {{ reduced = Page{page}.sample(Page{page}Sampler, in.sampling.xy); }}"
+        )));
+    }
+    assert!(!shader.contains("Page3"));
+    assert!(shader.contains(&format!(
+        "packed - {MAX_PAGES}.0 * floor(packed / {MAX_PAGES}.0)"
+    )));
+}
