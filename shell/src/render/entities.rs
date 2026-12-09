@@ -810,20 +810,12 @@ pub(crate) fn draw_buildings(game: &crate::game::Scene<'_>, sprites: &Sprites) {
                 });
             if observed {
                 game.presentation
-                    .last_seen
+                    .structure_seen
                     .borrow_mut()
                     .insert(key, game.presentation.fx_time());
                 continue; // the live building (or its absence) is on show
             }
-            // Unrefreshed memories fade with age; unstamped memories
-            // (from loaded saves) start aging now.
-            let age = {
-                let mut seen = game.presentation.last_seen.borrow_mut();
-                let stamp = *seen
-                    .entry(key)
-                    .or_insert_with(|| game.presentation.fx_time());
-                game.presentation.fx_time() - stamp
-            };
+            let age = super::structure_memory_age(game, ghost.anchor);
             let fade = 1.0 - super::staleness_fade(age);
             let screen = game
                 .presentation

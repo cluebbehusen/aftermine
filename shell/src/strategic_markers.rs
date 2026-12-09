@@ -304,12 +304,7 @@ fn draw_building_markers(game: &Scene<'_>, alpha: f32) {
             if observed {
                 continue;
             }
-            let age = game
-                .presentation
-                .last_seen
-                .borrow()
-                .get(&(g.anchor.x, g.anchor.y))
-                .map_or(0.0, |stamp| game.presentation.fx_time() - stamp);
+            let age = crate::render::structure_memory_age(game, g.anchor);
             markers.push((
                 g.kind,
                 g.owner,

@@ -254,7 +254,7 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
         .map(|b| b.id)
         .collect();
     for id in dead_charges {
-        crate::vision::forget_observed_building(state, id, false);
+        crate::vision::forget_observed_building(state, id);
     }
     crate::vision::forget_fallen_public_buildings(state);
     drones::fall_with_hosts(state);

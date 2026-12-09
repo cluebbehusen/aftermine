@@ -274,3 +274,19 @@ fn larger_bodies_draw_over_smaller_ones_and_equal_bodies_keep_id_order() {
         ]
     );
 }
+
+#[test]
+fn seeing_salvage_leaves_a_structure_memory_on_its_tile_aging() {
+    let game =
+        crate::game::Game::with_viewport(aftermine_sim::Scenario::skirmish(), vec2(1280.0, 800.0))
+            .unwrap();
+    let tile = chassis::grid::TilePos::new(8, 4);
+    assert!(game.my_vision().visible(tile));
+    let view = game.view();
+    game.presentation
+        .structure_seen
+        .borrow_mut()
+        .insert((tile.x, tile.y), game.presentation.fx_time() - 90.0);
+    assert_eq!(super::resource_memory_opacity(&view, tile), 1.0);
+    assert!((super::structure_memory_age(&view, tile) - 90.0).abs() < 0.0001);
+}

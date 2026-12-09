@@ -106,10 +106,14 @@ pub struct Presentation {
     pub(super) fx_clock: f32,
     /// What recent fighting asks of the music, from this seat's knowledge.
     pub(super) pressure: crate::soundtrack::Pressure,
-    /// When each remembered tile (ghost anchors, scrap, wrecks) was
-    /// last actually seen, on the fx clock; drives the staleness fade. A
-    /// `RefCell` because drawing borrows presentation.
-    pub last_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
+    /// When each remembered structure, by anchor, was last actually seen,
+    /// on the fx clock; drives the staleness fade. A `RefCell` because
+    /// drawing borrows presentation.
+    pub structure_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
+    /// The same for remembered scrap and wreck tiles. Kept apart from
+    /// structures so that seeing salvage never refreshes a structure
+    /// memory on the same tile.
+    pub salvage_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
     /// The minimap's cached terrain-and-fog texture layer. Presentation
     /// only, lazily created by the first minimap draw (headless sessions
     /// never touch the GPU). A `RefCell` because drawing borrows presentation.
@@ -428,7 +432,8 @@ impl Presentation {
             fx: Vec::new(),
             sounds_pending: Vec::new(),
             fogged_blasts: Vec::new(),
-            last_seen: std::cell::RefCell::new(HashMap::new()),
+            structure_seen: std::cell::RefCell::new(HashMap::new()),
+            salvage_seen: std::cell::RefCell::new(HashMap::new()),
             minimap_layer: std::cell::RefCell::new(None),
             ground: std::cell::OnceCell::new(),
             ground_cache: std::cell::RefCell::default(),

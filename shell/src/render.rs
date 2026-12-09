@@ -70,10 +70,18 @@ pub fn staleness_fade(age: f32) -> f32 {
     (age / 90.0).clamp(0.0, 1.0) * 0.55
 }
 
+/// Seconds since the remembered structure anchored at `anchor` was last
+/// seen. Unstamped memories (from loaded saves) start aging now.
+pub(crate) fn structure_memory_age(game: &Scene<'_>, anchor: chassis::grid::TilePos) -> f32 {
+    let now = game.presentation.fx_time();
+    let mut seen = game.presentation.structure_seen.borrow_mut();
+    now - *seen.entry((anchor.x, anchor.y)).or_insert(now)
+}
+
 /// Draw opacity for a salvage tile: full while visible, then fading with
 /// the time since it was last seen on the presentation clock.
 pub(crate) fn resource_memory_opacity(game: &Scene<'_>, pos: chassis::grid::TilePos) -> f32 {
-    let mut seen = game.presentation.last_seen.borrow_mut();
+    let mut seen = game.presentation.salvage_seen.borrow_mut();
     let now = game.presentation.fx_time();
     if game.sees_tile(pos) {
         seen.insert((pos.x, pos.y), now);

@@ -1056,7 +1056,7 @@ pub(super) fn cancel_site(
         let (kind, anchor) = (b.kind, b.anchor);
         crate::vision::forget_public_building(state, player, kind, anchor);
     }
-    crate::vision::forget_observed_building(state, building, false);
+    crate::vision::forget_observed_building(state, building);
     clear_site_orders(state, player, building);
     state.buildings.retain(|b| b.id != building);
     events.push(Event::BuildCancelled {
