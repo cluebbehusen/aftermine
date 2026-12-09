@@ -333,12 +333,15 @@ boundary: scenario, world, controller memory, pending commands and live
 statistics at a completed tick. Capture borrows the host without draining inputs
 or running bots. Restoration validates every piece before installing it and runs
 no historical ticks. The session revision is independent of `SIM_VERSION`, and
-restoration accepts only a matching revision and simulation version. A
-fingerprint binds the captured scenario and world together; it checks
-consistency, not authenticity. Each bot seat must supply exactly one controller
-checkpoint. The shell adds the human seat, concession statistics and decorative
-boundary exploration. Camera, selection and effects rebuild, and the clock opens
-paused.
+restoration accepts only a matching revision. A checkpoint from another
+simulation version, or one whose world today's checks refuse, first has its
+world fitted to today's stats, then passes the same checks, and its command
+history is dropped so the recording starts at the save. A fingerprint binds the
+captured scenario and world together; it checks consistency, not authenticity,
+is checked against the world as saved, and is recomputed once it is fitted. Each
+bot seat must supply exactly one controller checkpoint. The shell adds the human
+seat, concession statistics and decorative boundary exploration. Camera,
+selection and effects rebuild, and the clock opens paused.
 
 Player saves use `.amsave`: `AFTERSAV` magic, a little-endian 32-bit header
 length, a JSON metadata header, and one checksummed Zstandard frame holding a

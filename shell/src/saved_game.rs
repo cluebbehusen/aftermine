@@ -1,6 +1,8 @@
 //! Compact player checkpoints with independently readable metadata.
 
-use crate::game::checkpoint::{GameCheckpoint, LanSave, RestoredGame, SaveCapture};
+use crate::game::checkpoint::{
+    ForeignCheckpoint, GameCheckpoint, LanSave, RestoredGame, SaveCapture,
+};
 use crate::numeric::Fit;
 use crate::saves::RecordKind;
 use aftermine_kit::checkpoint::SAVE_MAGIC;
@@ -42,8 +44,7 @@ pub struct RecordInfo {
 /// Why this build cannot open a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unavailable {
-    /// Written by another build; pre-launch builds never read each
-    /// other's records.
+    /// In a save format, or a replay of a sim, this build cannot read.
     OtherVersion,
     /// Damaged or malformed.
     Unreadable,
@@ -129,11 +130,6 @@ fn check_header(header: &Header) -> Result<()> {
         header.version
     );
     ensure!(
-        header.meta.sim_version == SIM_VERSION,
-        "saved on sim v{}; this build runs v{SIM_VERSION}",
-        header.meta.sim_version
-    );
-    ensure!(
         RecordKind::of(&header.meta) != RecordKind::Match,
         "invalid save kind"
     );
@@ -156,11 +152,50 @@ pub(crate) enum Loaded {
     Lan(Box<LanSave>),
 }
 
+/// Marks a failed load of a save another sim wrote, which this build's
+/// stats or shape could not take.
+#[derive(Debug)]
+pub(crate) struct OtherSim;
+
+impl std::fmt::Display for OtherSim {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("saved by another version of Aftermine")
+    }
+}
+
+/// The save at `path`, checked. One another sim wrote, or one whose world
+/// today's checks refuse, has its world fitted to today's stats first. One
+/// another sim wrote fails with [`OtherSim`] when it cannot load.
 pub(crate) fn prepare(path: &Path) -> Result<Loaded> {
     let (header, payload) = read_payload(path)?;
-    let mut reader = payload.as_slice();
-    let checkpoint: GameCheckpoint = ciborium::from_reader(&mut reader)?;
+    // Every pre-launch build stamps the same sim version, as would a build
+    // that missed a bump, so a save this sim refuses is fitted as well.
+    let refused = if header.meta.sim_version == SIM_VERSION {
+        match decode(&payload) {
+            Ok(checkpoint) => return ready(path, &header, checkpoint),
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
+    let fitted = decode::<ForeignCheckpoint>(&payload)
+        .and_then(ForeignCheckpoint::conform)
+        .and_then(|checkpoint| ready(path, &header, checkpoint));
+    match refused {
+        Some(error) => fitted.map_err(|_| error),
+        None => fitted.context(OtherSim),
+    }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(payload: &[u8]) -> Result<T> {
+    let mut reader = payload;
+    let checkpoint = ciborium::from_reader(&mut reader)?;
     ensure!(reader.is_empty(), "trailing checkpoint payload");
+    Ok(checkpoint)
+}
+
+/// `checkpoint`, restored and checked against the save's `header`.
+fn ready(path: &Path, header: &Header, checkpoint: GameCheckpoint) -> Result<Loaded> {
     ensure!(
         checkpoint.is_lan() == RecordKind::of(&header.meta).lan(),
         "save kind does not match the match"
@@ -220,10 +255,10 @@ fn inspect_reader(path: &Path, file: &mut (impl Read + Seek), len: u64) -> Resul
     if compact {
         file.seek(SeekFrom::Start(0))?;
         let header = read_header(file, len)?;
-        let problem = if header.version != VERSION || header.meta.sim_version != SIM_VERSION {
-            Some(Unavailable::OtherVersion)
-        } else {
+        let problem = if header.version == VERSION {
             check_header(&header).err().map(|_| Unavailable::Unreadable)
+        } else {
+            Some(Unavailable::OtherVersion)
         };
         Ok(RecordInfo {
             meta: header.meta,

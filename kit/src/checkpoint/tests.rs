@@ -75,9 +75,6 @@ fn checkpoint_rejects_incompatible_or_inconsistent_parts() {
         assert!(bad.restore().is_err());
     }
     let mut bad = original.clone();
-    bad.sim_version = SIM_VERSION + 1;
-    assert!(bad.restore().is_err());
-    let mut bad = original.clone();
     bad.pending[0].player = PlayerId(255);
     assert!(bad.restore().is_err());
     let mut bad = original.clone();
@@ -98,6 +95,52 @@ fn checkpoint_rejects_incompatible_or_inconsistent_parts() {
         assert!(result.is_err());
     }
     assert!(serde_json::from_slice::<SessionCheckpoint>(b"{}").is_err());
+}
+
+#[test]
+fn a_checkpoint_from_another_sim_restores_with_its_world_fitted_to_todays_stats() {
+    let mut original = checkpoint();
+    original.sim_version = SIM_VERSION + 1;
+    assert!(
+        original.clone().restore().is_ok(),
+        "the sim stamp alone refuses nothing"
+    );
+    let mut json = serde_json::to_value(original).unwrap();
+    let kind: aftermine_sim::UnitKind =
+        serde_json::from_value(json["state"]["units"][0]["kind"].clone()).unwrap();
+    let max_hp = kind.stats().max_hp;
+    json["state"]["units"][0]["hp"] = serde_json::json!(max_hp + 5);
+    // Bound as the build that wrote this world would have bound it.
+    let scenario: Scenario = serde_json::from_value(json["scenario"].clone()).unwrap();
+    let world: ForeignState = serde_json::from_value(json["state"].clone()).unwrap();
+    json["snapshot_binding"] = serde_json::json!(binding(&scenario, world.hash()));
+    assert!(serde_json::from_value::<SessionCheckpoint>(json.clone()).is_err());
+    let restored = serde_json::from_value::<SessionCheckpoint<ForeignState>>(json.clone())
+        .unwrap()
+        .conform()
+        .unwrap()
+        .restore()
+        .unwrap();
+    assert_eq!(restored.state.units()[0].hp, max_hp);
+
+    let mut renamed = json.clone();
+    renamed["scenario"]["name"] = serde_json::json!("another match");
+    assert!(
+        serde_json::from_value::<SessionCheckpoint<ForeignState>>(renamed)
+            .unwrap()
+            .conform()
+            .is_err(),
+        "the world must still belong to the scenario it was saved with"
+    );
+
+    json["version"] = serde_json::json!(VERSION + 1);
+    assert!(
+        serde_json::from_value::<SessionCheckpoint<ForeignState>>(json)
+            .unwrap()
+            .conform()
+            .is_err(),
+        "another checkpoint revision is still refused"
+    );
 }
 
 #[test]

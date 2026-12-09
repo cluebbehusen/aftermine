@@ -83,8 +83,10 @@ caller may keep but read only through the restricted `CommandPhaseView`;
 installs authoritative state.
 
 Deserialization goes through a private mirror type and then
-`State::validate_invariants`; there is no unchecked path. Validation covers,
-among other things:
+`State::validate_invariants`; there is no unchecked path. A world saved under
+another simulation version can be read as a `ForeignState`, whose only use is
+`conform`: it brings each value a lowered stat now bounds within it, then runs
+the same checks. Validation covers, among other things:
 
 - player, team, result, map, and vision-table consistency;
 - sorted entity ids and monotonic next-id counters;
@@ -94,11 +96,12 @@ among other things:
 - coherent construction, salvage, recovery, ghost, radar, and memory state;
 - canonical ordering for every collection whose order is observable.
 
-Each new serialized field needs an invariant decision. The integrity tests
-exercise meaningful malformed relationships and bounds, and round-trip states
-the real simulation produces, so validation never becomes stricter than
-reachable play. Extend the owning contract's coverage rather than adding a
-primitive decoding check for each field.
+Each new serialized field needs an invariant decision. A check that bounds a
+saved value by a stat also gets its adjustment in `state/conform.rs` where one
+can be made. The integrity tests exercise meaningful malformed relationships and
+bounds, and round-trip states the real simulation produces, so validation never
+becomes stricter than reachable play. Extend the owning contract's coverage
+rather than adding a primitive decoding check for each field.
 
 ## Tick pipeline
 

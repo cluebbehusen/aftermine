@@ -126,7 +126,10 @@ bit-identical state on every run and platform.**
 - `State::validate_invariants` is the deserialization trust boundary. For each
   new serialized field, decide its invariants and cover reachable round trips
   plus meaningful malformed states. Reuse tests of the owning invariant rather
-  than adding one assertion per field or duplicating Serde's primitive checks.
+  than adding one assertion per field or duplicating Serde's primitive checks. A
+  check that bounds a saved value by a stat also gets its adjustment in
+  `sim/src/state/conform.rs` where one can be made, or saves from before that
+  stat was lowered stop loading.
 - Rejected commands leave authoritative state unchanged. Preserve set semantics
   by sorting and deduplicating id lists at dispatch.
 - Player saves restore validated session checkpoints without executing history.
@@ -271,9 +274,10 @@ CPU screenshots prove schematic state, not presentation quality.
 
 Aftermine is pre-launch: saves, replays and fixtures from other builds are not
 supported. Never add code that reads an older format, and never change a version
-number. Settings are the one exception: each setting that still reads is kept.
-[`docs/versioning.md`](docs/versioning.md) lists each version, what it gates,
-and what changes at launch.
+number. Settings and player saves are the exceptions: each setting that still
+reads is kept, and a save from another sim loads once its world is fitted to
+today's stats. [`docs/versioning.md`](docs/versioning.md) lists each version,
+what it gates, and what changes at launch.
 
 - Keep `driver/tests/goldens/state-hashes.json` as the cheap sim-drift tripwire.
   When a change moves its rows, inspect the drift, re-bless at the same version

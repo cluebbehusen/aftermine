@@ -1,15 +1,20 @@
-//! Same-version session continuation without executing historical ticks.
+//! Session continuation without executing historical ticks.
 //!
 //! Player saves wrap this checkpoint; replay origins carry only the
-//! world. Controller memory is part of continuation, not world state.
+//! world. Controller memory is part of continuation, not world state. A
+//! checkpoint another sim wrote continues under this build's rules once
+//! [`SessionCheckpoint::conform`] has fitted its world to today's stats.
 
 use crate::controller::{ControllerCheckpoint, SeatController};
 use crate::{GameReplay, stats::LiveMatchStats};
-use aftermine_sim::{PlayerCommand, PlayerId, SIM_VERSION, Scenario, State};
+use aftermine_sim::{ForeignState, PlayerCommand, PlayerId, SIM_VERSION, Scenario, State};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
-/// Session envelope revision, separate from simulation and controller revisions.
+/// Session envelope revision, separate from simulation and controller
+/// revisions. A checkpoint from another sim loads when it still reads and
+/// passes the checks, so this moves only when a saved value changes meaning,
+/// which no check can catch.
 pub const VERSION: u32 = 1;
 /// Encoded checkpoint load bound.
 pub const MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -19,11 +24,11 @@ pub const SAVE_MAGIC: &[u8; 8] = b"AFTERSAV";
 /// World and command sources at the boundary before the next tick executes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SessionCheckpoint {
+pub struct SessionCheckpoint<S = State> {
     version: u32,
     sim_version: u32,
     scenario: Scenario,
-    state: State,
+    state: S,
     snapshot_binding: u64,
     bots: Vec<ControllerCheckpoint>,
     pending: Vec<PlayerCommand>,
@@ -112,10 +117,6 @@ impl SessionCheckpoint {
             "unsupported session checkpoint version {}",
             self.version
         );
-        ensure!(
-            self.sim_version == SIM_VERSION,
-            "checkpoint simulation version mismatch"
-        );
         self.state
             .validate_invariants()
             .context("checkpoint world")?;
@@ -168,6 +169,44 @@ impl SessionCheckpoint {
     }
 }
 
+impl SessionCheckpoint<ForeignState> {
+    /// This checkpoint, written by another sim, with its world brought
+    /// within today's stats and checked as one this build wrote would be.
+    pub fn conform(self) -> Result<SessionCheckpoint> {
+        let Self {
+            version,
+            sim_version,
+            scenario,
+            state,
+            snapshot_binding: saved_binding,
+            bots,
+            pending,
+            stats,
+        } = self;
+        ensure!(
+            version == VERSION,
+            "unsupported session checkpoint version {version}"
+        );
+        ensure!(
+            saved_binding == binding(&scenario, state.hash()),
+            "checkpoint scenario/world binding mismatch"
+        );
+        let state = state.conform().context("checkpoint world")?;
+        let checkpoint = SessionCheckpoint {
+            version,
+            sim_version,
+            snapshot_binding: snapshot_binding(&scenario, &state),
+            scenario,
+            state,
+            bots,
+            pending,
+            stats,
+        };
+        checkpoint.validate_world()?;
+        Ok(checkpoint)
+    }
+}
+
 fn roster(bots: &[SeatController]) -> Vec<PlayerId> {
     bots.iter().map(SeatController::player).collect()
 }
@@ -201,7 +240,11 @@ pub(crate) fn same_setup(initial: &State, state: &State) -> Result<()> {
 }
 
 pub(crate) fn snapshot_binding(scenario: &Scenario, state: &State) -> u64 {
-    chassis::hash::state_hash(&(scenario, state.hash()))
+    binding(scenario, state.hash())
+}
+
+fn binding(scenario: &Scenario, world: u64) -> u64 {
+    chassis::hash::state_hash(&(scenario, world))
 }
 
 #[cfg(test)]

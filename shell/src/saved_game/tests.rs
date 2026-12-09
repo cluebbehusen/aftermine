@@ -342,3 +342,109 @@ fn a_lan_save_is_written_and_read_but_resumes_only_through_match_setup() {
     assert_eq!(save.tick(), 30);
     assert_eq!(save.host(), PlayerId(0));
 }
+
+/// Rewrites the save at `path` as one sim `sim` wrote, after `edit`
+/// changes its checkpoint.
+fn rewrite(path: &Path, sim: u32, edit: impl FnOnce(&mut serde_json::Value)) {
+    let (mut header, payload) = read_payload(path).unwrap();
+    let checkpoint: GameCheckpoint = decode(&payload).unwrap();
+    let mut json = serde_json::to_value(&checkpoint).unwrap();
+    json["session"]["sim_version"] = serde_json::json!(sim);
+    edit(&mut json);
+    // Bound as the build that wrote this world would have bound it.
+    let session = &json["session"];
+    if let (Ok(scenario), Ok(world)) = (
+        serde_json::from_value::<Scenario>(session["scenario"].clone()),
+        serde_json::from_value::<aftermine_sim::ForeignState>(session["state"].clone()),
+    ) {
+        json["session"]["snapshot_binding"] =
+            serde_json::json!(chassis::hash::state_hash(&(&scenario, world.hash())));
+    }
+    let mut cbor = Vec::new();
+    ciborium::into_writer(&json, &mut cbor).unwrap();
+    let compressed = aftermine_kit::compression::compress(&cbor, None, LEVEL).unwrap();
+    header.meta.sim_version = sim;
+    header.compressed_bytes = compressed.len() as u64;
+    header.decoded_bytes = cbor.len() as u64;
+    let head = serde_json::to_vec(&header).unwrap();
+    let mut file = SAVE_MAGIC.to_vec();
+    file.extend(head.len().fit::<u32>().to_le_bytes());
+    file.extend(head);
+    file.extend(compressed);
+    std::fs::write(path, file).unwrap();
+}
+
+#[test]
+fn a_save_from_another_sim_loads_fitted_to_todays_stats_and_records_from_the_save() {
+    let path = Fixture::new();
+    let mut original = Game::new(Scenario::skirmish()).unwrap();
+    original.advance_ticks(121);
+    write(&original, meta(&original), &path.0).unwrap();
+    assert!(
+        load(&path.0).unwrap().recorder.origin.is_none(),
+        "a save from this sim keeps its whole history"
+    );
+
+    let max_hp = original.state.units()[0].kind.stats().max_hp;
+    rewrite(&path.0, SIM_VERSION + 1, |json| {
+        json["session"]["state"]["units"][0]["hp"] = serde_json::json!(max_hp + 5);
+        // History is skipped unread: a command shape that changed since
+        // would otherwise refuse the save.
+        json["history"] = serde_json::json!({"a_removed_command": 1});
+    });
+    assert!(inspect(&path.0).unwrap().problem.is_none());
+    let restored = load(&path.0).unwrap();
+    assert_eq!(restored.state.units()[0].hp, max_hp);
+    assert_eq!(
+        restored
+            .recorder
+            .origin
+            .as_ref()
+            .map(|_| restored.recorder.start_tick()),
+        Some(original.state.current_tick()),
+        "the old history would replay under new rules, so recording starts at the save"
+    );
+}
+
+#[test]
+fn a_save_from_another_sim_that_no_longer_reads_is_refused_as_such() {
+    let path = Fixture::new();
+    let game = Game::new(Scenario::skirmish()).unwrap();
+    write(&game, meta(&game), &path.0).unwrap();
+    rewrite(&path.0, SIM_VERSION + 1, |json| {
+        json["session"]["state"]["units"][0]["kind"] = serde_json::json!("a_removed_kind");
+    });
+    let error = prepare_load(&path.0).err().unwrap();
+    assert!(error.downcast_ref::<OtherSim>().is_some(), "{error:#}");
+
+    std::fs::write(&path.0, b"not a save").unwrap();
+    let error = prepare_load(&path.0).err().unwrap();
+    assert!(error.downcast_ref::<OtherSim>().is_none(), "{error:#}");
+}
+
+#[test]
+fn a_save_this_sim_wrote_under_other_stats_loads_fitted_too() {
+    // Every pre-launch build stamps one sim version, so a save carried
+    // across a stats change keeps its stamp.
+    let path = Fixture::new();
+    let mut original = Game::new(Scenario::skirmish()).unwrap();
+    original.advance_ticks(121);
+    write(&original, meta(&original), &path.0).unwrap();
+    let max_hp = original.state.units()[0].kind.stats().max_hp;
+    rewrite(&path.0, SIM_VERSION, |json| {
+        json["session"]["state"]["units"][0]["hp"] = serde_json::json!(max_hp + 5);
+    });
+    let restored = load(&path.0).unwrap();
+    assert_eq!(restored.state.units()[0].hp, max_hp);
+    assert!(restored.recorder.origin.is_some());
+
+    write(&original, meta(&original), &path.0).unwrap();
+    rewrite(&path.0, SIM_VERSION, |json| {
+        json["session"]["state"]["units"][0]["kind"] = serde_json::json!("a_removed_kind");
+    });
+    let error = prepare_load(&path.0).err().unwrap();
+    assert!(
+        error.downcast_ref::<OtherSim>().is_none(),
+        "a save this sim cannot read is damaged, not foreign: {error:#}"
+    );
+}
