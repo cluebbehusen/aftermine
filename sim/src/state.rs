@@ -2214,8 +2214,9 @@ impl State {
     /// Every struct is destructured field by field, so a new field does not
     /// compile until its checks are decided; give each new check a fixture
     /// in `sim/tests/integration/state_integrity.rs`. A check that bounds a
-    /// saved value by a stat also needs its adjustment in `state/conform.rs`,
-    /// or a save from before that stat was lowered no longer loads.
+    /// saved value by a stat also gets its adjustment in `state/conform.rs`
+    /// where one can be made, or a save from before that stat was lowered no
+    /// longer loads.
     ///
     /// Public so tests and tooling can re-check a state they hold; the sim
     /// itself never calls it inside [`State::tick`].

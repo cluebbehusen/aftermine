@@ -127,9 +127,9 @@ bit-identical state on every run and platform.**
   new serialized field, decide its invariants and cover reachable round trips
   plus meaningful malformed states. Reuse tests of the owning invariant rather
   than adding one assertion per field or duplicating Serde's primitive checks. A
-  check that bounds a saved value by a stat also needs its adjustment in
-  `sim/src/state/conform.rs`, or saves from before that stat was lowered stop
-  loading.
+  check that bounds a saved value by a stat also gets its adjustment in
+  `sim/src/state/conform.rs` where one can be made, or saves from before that
+  stat was lowered stop loading.
 - Rejected commands leave authoritative state unchanged. Preserve set semantics
   by sorting and deduplicating id lists at dispatch.
 - Player saves restore validated session checkpoints without executing history.

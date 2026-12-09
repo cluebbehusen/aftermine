@@ -5,7 +5,7 @@
 
 use crate::state_integrity::{cradle, kind_index, pending_crash, snapshot, strike};
 use aftermine_sim::stats::{
-    AIRCRAFT_CRASH_TICKS, BuildingKind, ORDER_QUEUE_CAP, SALVAGE_REFUND_PERMILLE,
+    AIRCRAFT_CRASH_TICKS, BuildingKind, ORDER_QUEUE_CAP, QUEUE_CAP, SALVAGE_REFUND_PERMILLE,
 };
 use aftermine_sim::{ForeignState, State, UnitKind};
 use chassis::fx::{Fx, Vec2Fx};
@@ -101,6 +101,21 @@ fn building_values_over_a_lowered_limit_come_down_to_it() {
     assert_eq!(
         u64::from(conformed(over).buildings()[turret].salvage_credited),
         credited
+    );
+}
+
+#[test]
+fn queued_units_past_a_lowered_cap_are_cancelled_and_refunded() {
+    let mut over = snapshot();
+    let foundry = kind_index(&over, "foundry");
+    let owner = usize::try_from(over["buildings"][foundry]["player"].as_u64().unwrap()).unwrap();
+    let bank = over["players"][owner]["scrap"].as_u64().unwrap();
+    over["buildings"][foundry]["queue"] = json!(vec!["harvester"; QUEUE_CAP + 2]);
+    let state = conformed(over);
+    assert_eq!(state.buildings()[foundry].queue.len(), QUEUE_CAP);
+    assert_eq!(
+        u64::from(state.players()[owner].scrap),
+        bank + 2 * u64::from(UnitKind::Harvester.stats().cost)
     );
 }
 
