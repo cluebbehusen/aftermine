@@ -20,7 +20,7 @@ mod ground;
 mod hulls;
 pub(in crate::tick) mod march;
 
-pub(in crate::tick) use chase::apparent_velocity;
+pub(in crate::tick) use chase::{apparent_velocity, moving_away};
 pub(in crate::tick) use hulls::{make_way, round_standing_hulls, route_round_hulls};
 
 use super::crowding::Post;

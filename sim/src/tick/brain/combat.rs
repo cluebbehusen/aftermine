@@ -2436,10 +2436,6 @@ fn egress_goal(
 /// cover — hands control back to the remembered hunt (or idle,
 /// where auto-acquire finds the next fight).
 #[allow(clippy::too_many_arguments)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the whole chase-and-hit decision for one unit"
-)]
 pub(super) fn attack(
     state: &mut State,
     index: &super::super::spatial::UnitIndex,
@@ -2467,9 +2463,8 @@ pub(super) fn attack(
         sapper_attack(state, id, target, resume, events, hits);
         return;
     }
-    let (pos, tile, me, kind, cooldowns, routed) = (
+    let (pos, me, kind, cooldowns, routed) = (
         unit.pos,
-        unit.tile(),
         unit.player,
         unit.kind,
         unit.cooldowns,
@@ -2622,19 +2617,34 @@ pub(super) fn attack(
         // A victim running away is followed and fired on the move, as an
         // Advance fires, rather than chased in stops and starts at the edge
         // of reach; movement holds the pace once well inside it.
+        // A follower that cannot route after its victim, or that has strayed
+        // past its leash, stands and fires as before.
         let flees = match target {
-            Target::Unit(victim)
-                if drum.is_none() && stats.brace.is_none() && stats.contact_reach.is_none() =>
-            {
+            Target::Unit(victim) if drum.is_none() && follows_on_the_move(kind, weapon) => {
                 motion.velocity(victim).is_some_and(|velocity| {
-                    let away = aim_point - pos;
-                    velocity.x * away.x + velocity.y * away.y > Fx::ZERO
+                    super::super::movement::moving_away(velocity, aim_point - pos)
                 })
             }
             _ => false,
         };
+        let follows = flees
+            && !beyond_leash(state, id, pos, resume)
+            && chase_unit(state, id, target, target_tile, aim_point, weapon).is_ok();
         let aim = projectile_aim.unwrap_or(aim_point);
-        if !flees {
+        if follows {
+            fire_on_the_move(
+                state,
+                id,
+                pi,
+                stroke,
+                aim,
+                ShotBuffers {
+                    events: &mut *events,
+                    hits: &mut *hits,
+                    launches: &mut *launches,
+                },
+            );
+        } else {
             let unit = state.unit_mut(id).expect("caller checked");
             unit.path = None;
             refresh_leash(unit, resume);
@@ -2669,22 +2679,9 @@ pub(super) fn attack(
                     cut_alongside(state, id, stroke, pi, hits, events);
                 }
             }
-            fire_sidearms(state, index, id, pi, hits, events);
-            return;
         }
-        refresh_leash(state.unit_mut(id).expect("caller checked"), resume);
-        fire_on_the_move(
-            state,
-            id,
-            pi,
-            stroke,
-            aim,
-            ShotBuffers {
-                events: &mut *events,
-                hits: &mut *hits,
-                launches: &mut *launches,
-            },
-        );
+        fire_sidearms(state, index, id, pi, hits, events);
+        return;
     }
     // Opportunist guns don't wait for the march to end.
     fire_sidearms(state, index, id, pi, hits, events);
@@ -2711,79 +2708,7 @@ pub(super) fn attack(
 
     // Out of range (or blind, or blocked): chase.
     let reached: Result<(), StallReason> = match target {
-        Target::Unit(_) => {
-            // A ground chaser cannot stand where a flyer hovers over rock or
-            // a roof, so it marches to a tile it can stand on and shoot from
-            // instead. Air chasers and standable victim tiles keep the
-            // direct goal.
-            let direct = state.passable_for(stats.domain, target_tile);
-            // A stand-in must lie within the reach the trigger checks, or
-            // the chaser parks where it can never fire.
-            let reach = unit_weapon_reach(state, kind, Some(target), weapon);
-            // Repath when the target has drifted a tile from the
-            // path's goal — cheap pursuit without per-tick A*. A path
-            // already aimed at a firing position for this victim stays
-            // fresh while it parks, or a grounded chaser would repath
-            // forever.
-            let stale = state
-                .unit(id)
-                .expect("caller checked")
-                .path
-                .as_ref()
-                .is_none_or(|p| {
-                    if direct {
-                        p.goal != target_tile && p.goal.chebyshev(target_tile) > 1
-                    } else {
-                        !(state.passable_for(stats.domain, p.goal)
-                            && p.goal.center().dist_sq(aim_point) <= reach * reach)
-                    }
-                });
-            if stale {
-                let unit = state.unit(id).expect("caller checked");
-                let routed = if direct {
-                    contact::route(state, unit, tile.center(), target_tile)
-                        .map(|w| (target_tile, w))
-                } else {
-                    // Nearest ring first, then ranked in the chaser's
-                    // approach frame so a mirrored chaser tries the mirrored
-                    // stand-in; the first that routes wins, so an isolated
-                    // pocket next to the victim must not stall a chaser that
-                    // could fire from the far side.
-                    let mut stand_ins =
-                        chase_stand_ins(state, stats.domain, target_tile, aim_point, reach);
-                    stand_ins.sort_by_key(|goal| {
-                        (
-                            goal.chebyshev(target_tile),
-                            crate::geometry::rect_approach_key(tile, target_tile, (1, 1), *goal),
-                        )
-                    });
-                    stand_ins.into_iter().find_map(|goal| {
-                        contact::route(state, unit, tile.center(), goal).map(|w| (goal, w))
-                    })
-                };
-                match routed {
-                    Some((goal, waypoints)) => {
-                        let unit = state.unit_mut(id).expect("caller checked");
-                        unit.path = Some(PathFollow::to(goal, waypoints));
-                        Ok(())
-                    }
-                    // NoFiringPosition derives from the victim's footing;
-                    // report it only while the team sees that ground, or the
-                    // stall would leak where a fogged flyer parked. Unseen,
-                    // report that no route worked.
-                    None if !direct
-                        && state.can_see(me, target_tile)
-                        && chase_stand_ins(state, stats.domain, target_tile, aim_point, reach)
-                            .is_empty() =>
-                    {
-                        Err(StallReason::NoFiringPosition)
-                    }
-                    None => Err(StallReason::NoRoute),
-                }
-            } else {
-                Ok(())
-            }
-        }
+        Target::Unit(_) => chase_unit(state, id, target, target_tile, aim_point, weapon),
         Target::Building(bid) => {
             let approached = if stats.contact_reach.is_some() {
                 // A building in the way that the cutter cannot reach leaves
@@ -2805,6 +2730,120 @@ pub(super) fn attack(
     if let Err(reason) = reached {
         stall_attack(state, id, resume, reason, events);
     }
+}
+
+/// Keeps `id` on a route after the machine `target`, standing at
+/// `target_tile` with `aim_point` for weapon `weapon` to hit: a fresh route
+/// when the old one has gone stale, or why none exists.
+fn chase_unit(
+    state: &mut State,
+    id: UnitId,
+    target: Target,
+    target_tile: TilePos,
+    aim_point: Vec2Fx,
+    weapon: &WeaponStats,
+) -> Result<(), StallReason> {
+    let unit = state.unit(id).expect("caller checked");
+    let (kind, tile, me) = (unit.kind, unit.tile(), unit.player);
+    let stats = kind.stats();
+    // A ground chaser cannot stand where a flyer hovers over rock or
+    // a roof, so it marches to a tile it can stand on and shoot from
+    // instead. Air chasers and standable victim tiles keep the
+    // direct goal.
+    let direct = state.passable_for(stats.domain, target_tile);
+    // A stand-in must lie within the reach the trigger checks, or
+    // the chaser parks where it can never fire.
+    let reach = unit_weapon_reach(state, kind, Some(target), weapon);
+    // Repath when the target has drifted a tile from the
+    // path's goal — cheap pursuit without per-tick A*. A path
+    // already aimed at a firing position for this victim stays
+    // fresh while it parks, or a grounded chaser would repath
+    // forever.
+    let stale = state
+        .unit(id)
+        .expect("caller checked")
+        .path
+        .as_ref()
+        .is_none_or(|p| {
+            if direct {
+                p.goal != target_tile && p.goal.chebyshev(target_tile) > 1
+            } else {
+                !(state.passable_for(stats.domain, p.goal)
+                    && p.goal.center().dist_sq(aim_point) <= reach * reach)
+            }
+        });
+    if stale {
+        let unit = state.unit(id).expect("caller checked");
+        let routed = if direct {
+            contact::route(state, unit, tile.center(), target_tile).map(|w| (target_tile, w))
+        } else {
+            // Nearest ring first, then ranked in the chaser's
+            // approach frame so a mirrored chaser tries the mirrored
+            // stand-in; the first that routes wins, so an isolated
+            // pocket next to the victim must not stall a chaser that
+            // could fire from the far side.
+            let mut stand_ins = chase_stand_ins(state, stats.domain, target_tile, aim_point, reach);
+            stand_ins.sort_by_key(|goal| {
+                (
+                    goal.chebyshev(target_tile),
+                    crate::geometry::rect_approach_key(tile, target_tile, (1, 1), *goal),
+                )
+            });
+            stand_ins.into_iter().find_map(|goal| {
+                contact::route(state, unit, tile.center(), goal).map(|w| (goal, w))
+            })
+        };
+        match routed {
+            Some((goal, waypoints)) => {
+                let unit = state.unit_mut(id).expect("caller checked");
+                unit.path = Some(PathFollow::to(goal, waypoints));
+                Ok(())
+            }
+            // NoFiringPosition derives from the victim's footing;
+            // report it only while the team sees that ground, or the
+            // stall would leak where a fogged flyer parked. Unseen,
+            // report that no route worked.
+            None if !direct
+                && state.can_see(me, target_tile)
+                && chase_stand_ins(state, stats.domain, target_tile, aim_point, reach)
+                    .is_empty() =>
+            {
+                Err(StallReason::NoFiringPosition)
+            }
+            None => Err(StallReason::NoRoute),
+        }
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether `id` has strayed past its leash's radius, where its tether
+/// starts to tell against a chase.
+fn beyond_leash(state: &State, id: UnitId, pos: Vec2Fx, resume: Option<Resume>) -> bool {
+    resume.is_none()
+        && state
+            .unit(id)
+            .expect("caller checked")
+            .leash
+            .is_some_and(|leash| {
+                leash.anchor.center().dist_sq(pos)
+                    > crate::stats::LEASH_RADIUS * crate::stats::LEASH_RADIUS
+            })
+}
+
+/// Whether `kind` follows a fleeing machine and fires `weapon` on the move.
+/// A braced gun, a contact cutter, a demolition charge, a turn-limited
+/// bomber and a mounted hull fight their own ways, and a hull-aimed gun
+/// that leads its shot stops and turns to aim.
+pub(in crate::tick) fn follows_on_the_move(kind: crate::UnitKind, weapon: &WeaponStats) -> bool {
+    let stats = kind.stats();
+    stats.brace.is_none()
+        && stats.contact_reach.is_none()
+        && stats.demolition.is_none()
+        && stats.turn_rate == 0
+        && stats.mounts.is_none()
+        && !contact::square_cutter(kind)
+        && (weapon.projectile.is_none() || kind.has_ground_turret() || kind.ground_turn_rate() == 0)
 }
 
 /// Reaching the firing stance refreshes the leash patience window, so a
