@@ -4,10 +4,7 @@ use chassis::fx::{Fx, Vec2Fx};
 use chassis::grid::TilePos;
 
 use crate::state::{GroundTerrain, ParkedBodies, Unit};
-use crate::stats::{
-    GROUND_ACCEL_TICKS, GROUND_ALIGNED_STEPS, GROUND_BRAKE_TICKS, GROUND_PIVOT_THRESHOLD,
-    ROUTE_LOOKAHEAD, WAYPOINT_ACCEPT,
-};
+use crate::stats::{ROUTE_LOOKAHEAD, RULES};
 
 fn increment(speed: Fx, ticks: i64) -> Fx {
     Fx::from_bits((speed.to_bits() + ticks - 1) / ticks)
@@ -103,7 +100,7 @@ fn route_target(
         let path = unit.path.as_mut().expect("checked above");
         let next = path.waypoints.get(path.next as usize + 1).copied();
         if let Some(next) = next
-            && (unit.pos.dist(waypoint.center()) <= WAYPOINT_ACCEPT
+            && (unit.pos.dist(waypoint.center()) <= RULES.waypoint_accept
                 || super::passed_intermediate_waypoint(unit.pos, waypoint, next, radius))
             && super::early_advance_safe(waypoint, next, terrain)
             && super::early_advance_safe(here, next, terrain)
@@ -120,7 +117,7 @@ fn route_target(
                 .wrapping_sub(unit.heading)
                 .cast_signed()
                 .unsigned_abs()
-                <= GROUND_ALIGNED_STEPS
+                <= RULES.ground_aligned_steps
         };
         // A friendly body at rest is never steered through: the planned
         // tiles go around it, and a straight leg must too.
@@ -232,10 +229,10 @@ fn hull_step(from: Vec2Fx, proposed: Vec2Fx, radius: Fx, terrain: &GroundTerrain
 ///
 /// A rolling hull turns toward its target every tick at the chassis turn
 /// rate and keeps rolling through the bend, easing off as the heading error
-/// grows; only an error past [`GROUND_PIVOT_THRESHOLD`] brakes along the
+/// grows; only an error past [`RULES.ground_pivot_threshold`](crate::stats::Rules::ground_pivot_threshold) brakes along the
 /// old heading and pivots in place, and a chassis at rest pivots onto its
 /// bearing before it rolls. Off the exact bearing the body travels along
-/// its heading, so a bend is a real arc; within `GROUND_ALIGNED_STEPS` of
+/// its heading, so a bend is a real arc; within `RULES.ground_aligned_steps` of
 /// the bearing it tracks the target point directly and lands on it exactly.
 /// A march's `cap` lowers the speed it asks for, never how hard the chassis
 /// accelerates or brakes.
@@ -249,7 +246,7 @@ pub(super) fn advance(
     let max_speed = unit.kind.stats().speed;
     let pace = super::capped(max_speed, cap);
     let turn_rate = unit.kind.ground_turn_rate();
-    let brake = increment(max_speed, i64::from(GROUND_BRAKE_TICKS));
+    let brake = increment(max_speed, i64::from(RULES.ground_brake_ticks));
     let offset = target.map(|(point, _, _)| point - unit.pos);
     let desired = offset
         .filter(|v| *v != Vec2Fx::ZERO)
@@ -259,7 +256,7 @@ pub(super) fn advance(
         (delta, delta.unsigned_abs())
     };
     let (delta, error) = heading_error(unit.heading);
-    let pivot = error > u16::from(GROUND_PIVOT_THRESHOLD);
+    let pivot = error > u16::from(RULES.ground_pivot_threshold);
     // A reversal first brakes along the existing heading; every smaller
     // correction steers while rolling.
     if unit.drive_speed() == Fx::ZERO || !pivot {
@@ -269,7 +266,7 @@ pub(super) fn advance(
         );
     }
     let (_, error) = heading_error(unit.heading);
-    let aligned = error <= u16::from(GROUND_ALIGNED_STEPS);
+    let aligned = error <= u16::from(RULES.ground_aligned_steps);
     let distance = offset.map_or(Fx::ZERO, Vec2Fx::length);
     // Inside the last braking step the body lands on the point whatever
     // its bearing; a sub-tick residual must never become something to
@@ -281,7 +278,7 @@ pub(super) fn advance(
     let mut demand = Fx::ZERO;
     if landing {
         demand = distance;
-    } else if target.is_some() && steering && error <= u16::from(GROUND_PIVOT_THRESHOLD) {
+    } else if target.is_some() && steering && error <= u16::from(RULES.ground_pivot_threshold) {
         // Ease off through a bend: full speed on the bearing, a quarter at
         // the pivot threshold.
         demand = pace * Fx::from_num(128 - i32::from(error)) / Fx::from_num(128);
@@ -300,7 +297,7 @@ pub(super) fn advance(
         demand = demand.min(arrival);
     }
     let rate = if demand > unit.drive_speed() {
-        increment(max_speed, i64::from(GROUND_ACCEL_TICKS))
+        increment(max_speed, i64::from(RULES.ground_accel_ticks))
     } else {
         brake
     };

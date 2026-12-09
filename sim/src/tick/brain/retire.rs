@@ -10,7 +10,7 @@ use super::{Stall, stall};
 use crate::event::{Event, StallReason};
 use crate::ids::{BuildingId, UnitId};
 use crate::state::{Order, State, Unit};
-use crate::stats::{BuildingKind, RETIRE_REACH, RETIRE_TICKS};
+use crate::stats::{BuildingKind, RULES};
 use chassis::grid::TilePos;
 
 /// Whether `building` is a completed Crucible of `player`'s still standing.
@@ -99,7 +99,9 @@ pub(super) fn retire(
     }
     let building = state.building(crucible).expect("standing Crucible");
     let (anchor, size) = (building.anchor, building.kind.size());
-    if unit.pos.dist_sq(building.closest_point_to(unit.pos)) <= RETIRE_REACH * RETIRE_REACH {
+    if unit.pos.dist_sq(building.closest_point_to(unit.pos))
+        <= RULES.retire_reach * RULES.retire_reach
+    {
         let unit = state.unit_mut(id).expect("caller checked");
         unit.path = None;
         // A loaded transport first sets its riders down beside the
@@ -174,7 +176,7 @@ fn pad_beside(state: &State, id: UnitId, crucible: BuildingId) -> Option<TilePos
         doorstep,
         unit.pos,
         unit.heading,
-        crate::stats::GOAL_SNAP_RADIUS,
+        crate::stats::RULES.goal_snap_radius,
         None,
         Pick::Nearest,
         Some(player),
@@ -194,6 +196,6 @@ fn set_pad(state: &mut State, id: UnitId, crucible: BuildingId, pad: TilePos) {
 /// its sling, if it has one, is empty.
 fn dismantle(unit: &mut Unit) {
     if unit.work_stopped() && unit.cargo.is_empty() {
-        unit.progress = (unit.progress + 1).min(RETIRE_TICKS);
+        unit.progress = (unit.progress + 1).min(RULES.retire_ticks);
     }
 }

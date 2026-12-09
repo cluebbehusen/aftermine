@@ -7,9 +7,7 @@ use crate::frame::{gap, ring, tiles_of};
 use crate::map::{MapModel, Shot};
 use crate::memory::Memory;
 use aftermine_sim::observation::{BuildingObs, ObservationData, UnitObs};
-use aftermine_sim::stats::{
-    Domain, FOUNDRY_REPAIR_TICKS, HARVEST_INCIDENT_DANGER_RADIUS, WeaponStats,
-};
+use aftermine_sim::stats::{Domain, RULES, WeaponStats};
 use aftermine_sim::{BuildingKind, UnitId};
 use chassis::fx::{Fx, Vec2Fx};
 use chassis::grid::TilePos;
@@ -272,7 +270,7 @@ impl Raising {
         Self {
             kind,
             anchor,
-            hp: kind.base_stats().max_hp / 5,
+            hp: aftermine_sim::stats::site_start_hp(kind.base_stats().max_hp),
             progress: 0,
         }
     }
@@ -407,11 +405,12 @@ pub(crate) fn mends(
     let (kind, tier) = (building.kind, building.tier);
     let stats = kind.tier_stats(tier);
     let ramp_ticks = if kind == BuildingKind::Foundry {
-        FOUNDRY_REPAIR_TICKS
+        RULES.foundry_repair_ticks
     } else {
         stats.construction.build_ticks
     };
-    let ramp = u64::from(stats.max_hp - stats.max_hp / 5) * 1_000 / u64::from(ramp_ticks.max(1));
+    let ramp = u64::from(stats.max_hp - aftermine_sim::stats::site_start_hp(stats.max_hp)) * 1_000
+        / u64::from(ramp_ticks.max(1));
     let missing = u64::from(stats.max_hp.saturating_sub(building.hp));
     let worth = u64::from(kind.invested_cost(tier)) * missing / u64::from(stats.max_hp.max(1));
     let ticks = u32::try_from((missing * 1_000).div_ceil(ramp.max(1))).unwrap_or(u32::MAX);
@@ -747,7 +746,7 @@ impl<'a> Danger<'a> {
                 .max(tile.x - (footprint.anchor.x + footprint.width - 1));
             let gap_y = (footprint.anchor.y - tile.y)
                 .max(tile.y - (footprint.anchor.y + footprint.height - 1));
-            gap_x.max(gap_y) <= HARVEST_INCIDENT_DANGER_RADIUS
+            gap_x.max(gap_y) <= RULES.harvest_incident_danger_radius
         });
         gun || unit || incident
     }

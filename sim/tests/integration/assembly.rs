@@ -10,7 +10,7 @@ use crate::common::{
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::observation::ObservationData;
 use aftermine_sim::scenario::{BuildingSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, KILN_BITE_PERIOD, Mend};
+use aftermine_sim::stats::{BuildingKind, Mend, RULES};
 use aftermine_sim::{
     AttackTarget, Command, Event, Order, PlayerCommand, PlayerId, StallReason, State, Target,
     TickReport, UnitId, UnitKind, UnitRepairSource,
@@ -150,7 +150,7 @@ fn forge_wreck(state: &State, tiles: &[TilePos], amount: u32) -> State {
 
 /// Runs idle ticks until the next tick is a kiln bite.
 fn to_bite(state: &mut State) {
-    while !state.current_tick().is_multiple_of(KILN_BITE_PERIOD) {
+    while !state.current_tick().is_multiple_of(RULES.kiln_bite_period) {
         state.tick(&[]);
     }
 }
@@ -461,11 +461,11 @@ fn a_destroyed_cradle_leaves_a_wreck_for_the_work_its_crew_raised() {
         report = state.tick(&[]);
     }
     assert!(cradle(&state).is_none(), "the cradle fell");
-    let start = u64::from(stats.max_hp / 5);
+    let start = u64::from(aftermine_sim::stats::site_start_hp(stats.max_hp));
     let raised = start + (u64::from(stats.max_hp) - start) * u64::from(progress) / u64::from(build);
     let full = u64::from(
-        UnitKind::Maw.stats().cost * aftermine_sim::stats::WRECK_VALUE_NUM
-            / aftermine_sim::stats::WRECK_VALUE_DEN,
+        UnitKind::Maw.stats().cost * aftermine_sim::stats::RULES.wreck_value_num
+            / aftermine_sim::stats::RULES.wreck_value_den,
     );
     let (w, h) = BuildingKind::MawCradle.size();
     // Each footprint tile takes a whole share.

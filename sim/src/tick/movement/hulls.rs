@@ -10,7 +10,7 @@ use chassis::fx::{Fx, Vec2Fx};
 use chassis::grid::TilePos;
 
 use crate::state::{Order, PathFollow, State, Unit};
-use crate::stats::{COLLISION_MAX_STEP, Domain, SMALL_BODY_RADIUS, hull_excess};
+use crate::stats::{Domain, RULES, hull_excess};
 
 /// The tiles under a hull that a small body cannot stand on without
 /// touching it: every tile whose centre lies within the hull's radius plus
@@ -23,7 +23,7 @@ struct Footprint {
 
 impl Footprint {
     fn at(pos: Vec2Fx, radius: Fx) -> Self {
-        let reach = radius + SMALL_BODY_RADIUS;
+        let reach = radius + RULES.small_body_radius;
         let half = const { Fx::lit("0.5") };
         let span = |c: Fx| {
             (
@@ -271,7 +271,7 @@ fn blocked_route<'a>(
     {
         return None;
     }
-    let touch = hull.kind.stats().radius + mover.kind.stats().radius + COLLISION_MAX_STEP;
+    let touch = hull.kind.stats().radius + mover.kind.stats().radius + RULES.collision_max_step;
     if mover.pos.dist_sq(hull.pos) > touch * touch {
         return None;
     }

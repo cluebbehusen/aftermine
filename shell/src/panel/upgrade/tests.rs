@@ -1,6 +1,6 @@
 use super::*;
 use crate::numeric::Fit;
-use aftermine_sim::stats::{CHARGE_ARRAY_DETECT_RADIUS, CHARGE_BASE_ARRAY_DETECT_RADIUS};
+use aftermine_sim::stats::RULES;
 
 fn values(kind: BuildingKind, tier: u8, label: &str) -> (String, String) {
     let row = comparison(kind, tier)
@@ -72,8 +72,8 @@ fn previews_include_tradeoffs_and_non_weapon_benefits() {
     assert_eq!(
         values(BuildingKind::Array, 0, "Charge detection"),
         (
-            format!("{CHARGE_BASE_ARRAY_DETECT_RADIUS} tiles"),
-            format!("{CHARGE_ARRAY_DETECT_RADIUS} tiles")
+            format!("{} tiles", RULES.charge_base_array_detect_radius),
+            format!("{} tiles", RULES.charge_array_detect_radius)
         )
     );
 }

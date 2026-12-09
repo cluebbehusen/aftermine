@@ -55,7 +55,7 @@ fn a_paid_foundry_blueprint_keeps_the_seat_commanding_but_is_no_home_target() {
         .find(|b| b["id"] == serde_json::json!(home.id))
         .unwrap();
     site["phase"] = serde_json::json!({"phase": "provisional"});
-    site["hp"] = (home.stats().max_hp / 5).into();
+    site["hp"] = aftermine_sim::stats::site_start_hp(home.stats().max_hp).into();
     let unit = snapshot["units"]
         .as_array_mut()
         .unwrap()
@@ -207,7 +207,7 @@ fn grouped_training_breaks_an_equal_queue_by_head_progress() {
 fn grouped_training_skips_full_and_upgrading_producers_before_ranking() {
     let cost = UnitKind::Harvester.stats().cost;
     let mut game = foundries(
-        aftermine_sim::stats::QUEUE_CAP.fit::<u32>() * UnitKind::Surveyor.stats().cost
+        aftermine_sim::stats::RULES.queue_cap.fit::<u32>() * UnitKind::Surveyor.stats().cost
             + 4 * UnitKind::Sentinel.stats().cost
             + cost,
         2,
@@ -216,7 +216,7 @@ fn grouped_training_skips_full_and_upgrading_producers_before_ranking() {
     stage_train(
         &mut game,
         ids[1],
-        &[UnitKind::Surveyor; aftermine_sim::stats::QUEUE_CAP],
+        &[UnitKind::Surveyor; aftermine_sim::stats::RULES.queue_cap],
     );
     stage_train(&mut game, ids[2], &[UnitKind::Sentinel; 4]);
     let mut selected = SelectedBuildings::inspect(&game.view());
@@ -241,7 +241,7 @@ fn grouped_training_skips_full_and_upgrading_producers_before_ranking() {
 fn grouped_production_skips_full_queues_including_staged_purchases() {
     let mut game = factories(5000);
     let ids = game.presentation.selection.buildings().to_vec();
-    for _ in 0..aftermine_sim::stats::QUEUE_CAP {
+    for _ in 0..aftermine_sim::stats::RULES.queue_cap {
         game.issue(Command::Train {
             building: ids[0],
             kind: UnitKind::Harvester,
@@ -250,10 +250,13 @@ fn grouped_production_skips_full_queues_including_staged_purchases() {
     let batch = Production::inspect(&game.view()).batch(0).unwrap();
     assert_eq!(batch.recipients, vec![ids[1]]);
     assert_eq!(batch.reason.as_deref(), Some("1 queue full"));
-    for _ in 0..aftermine_sim::stats::QUEUE_CAP + 2 {
+    for _ in 0..aftermine_sim::stats::RULES.queue_cap + 2 {
         train(&mut game, 0);
     }
-    assert_eq!(game.pending.len(), aftermine_sim::stats::QUEUE_CAP * 2);
+    assert_eq!(
+        game.pending.len(),
+        aftermine_sim::stats::RULES.queue_cap * 2
+    );
     let panel =
         crate::panel::build_for_palette(&game.view(), &BindingMap::classic(), false).unwrap();
     assert_eq!(panel.queue.len(), 1, "sixteen paid units occupy one tile");

@@ -81,7 +81,7 @@ fn return_cargo_replaces_work_and_queue_then_deposits_once_and_stays() {
         let u = state.unit(worker).unwrap();
         assert!(
             u.pos.dist(state.contact_surface(b).closest(u.pos))
-                <= u.kind.stats().radius + aftermine_sim::stats::WORK_REACH
+                <= u.kind.stats().radius + aftermine_sim::stats::RULES.work_reach
         );
         assert!(matches!(u.order, Order::Idle));
         for _ in 0..200 {
@@ -305,7 +305,7 @@ fn return_cargo_honors_a_far_explicit_foundry_and_saturates_the_bank() {
     let u = state.unit(worker).unwrap();
     assert!(
         u.pos.dist(state.contact_surface(b).closest(u.pos))
-            <= u.kind.stats().radius + aftermine_sim::stats::WORK_REACH
+            <= u.kind.stats().radius + aftermine_sim::stats::RULES.work_reach
     );
     let mut data = serde_json::to_value(&state).unwrap();
     data["units"][0]["worker"]["carrying"] = json!(5);

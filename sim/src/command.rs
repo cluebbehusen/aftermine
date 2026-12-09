@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 pub enum Command {
     /// Run to a tile without firing or engaging. Once the issuer's team has
     /// explored the tile, an impassable one snaps to the nearest open tile
-    /// within [`crate::stats::GOAL_SNAP_RADIUS`] and the group spreads
+    /// within [`crate::stats::Rules::goal_snap_radius`] and the group spreads
     /// around it; until then every unit heads for the tile itself.
     Run {
         /// The units to move (non-owned and dead ids are skipped).
@@ -247,7 +247,7 @@ pub enum Command {
     },
     /// Fly a transport to a tile and set every carried machine down on
     /// open ground around it. Machines that find no open tile within
-    /// [`crate::stats::UNLOAD_SCAN_RADIUS`] stay aboard.
+    /// [`crate::stats::Rules::unload_scan_radius`] stay aboard.
     Unload {
         /// The carrier.
         transport: UnitId,
@@ -443,7 +443,7 @@ pub enum RejectReason {
     /// retirement, holds no completed Crucible.
     MissingPrerequisite,
     /// The upgrade needs a completed own Foundry within
-    /// [`EXTRACTOR_SUPPORT_RADIUS`](crate::stats::EXTRACTOR_SUPPORT_RADIUS)
+    /// [`RULES.extractor_support_radius`](crate::stats::Rules::extractor_support_radius)
     /// footprint tiles when it starts.
     MissingFoundrySupport,
     /// The silo holds no warhead to launch.

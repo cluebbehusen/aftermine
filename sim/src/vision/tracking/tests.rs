@@ -285,7 +285,10 @@ fn the_movement_bound_is_the_top_unit_speed_plus_the_largest_shove() {
         .map(|kind| kind.stats().speed)
         .max()
         .expect("unit kinds exist");
-    assert_eq!(MOVEMENT_BOUND, fastest + crate::stats::COLLISION_MAX_STEP);
+    assert_eq!(
+        MOVEMENT_BOUND,
+        fastest + crate::stats::RULES.collision_max_step
+    );
 }
 
 #[test]

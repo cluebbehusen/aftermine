@@ -742,8 +742,8 @@ fn draw_contact(center: Vec2, zoom: f32, exposure: Option<u8>, tint: Color) {
     ] {
         line_between(center + a, center + b, 2.0, tint);
     }
-    let held =
-        f32::from(exposure.unwrap_or(0)) / f32::from(aftermine_sim::stats::WARHEAD_TRACK_TICKS);
+    let held = f32::from(exposure.unwrap_or(0))
+        / f32::from(aftermine_sim::stats::RULES.warhead_track_ticks);
     crate::render::prim::stroke_arc(center, r * 1.6, 2.0, 360.0 * held.clamp(0.0, 1.0), tint);
 }
 

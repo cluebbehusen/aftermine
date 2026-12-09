@@ -10,7 +10,7 @@ use common::{CommandExt, building_id, cmd, orders, players};
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, RECLAIMER_PERIOD, SITE_DECAY_PERIOD};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Command, Event, PlayerCommand, PlayerId, Scenario, State, UnitKind};
 use chassis::grid::TilePos;
 
@@ -631,7 +631,7 @@ fn a_self_upgrading_building_does_not_decay_without_workers() {
     state.tick(&[upgrade(turret)]);
 
     let mut previous_hp = state.building(turret).unwrap().hp;
-    for _ in 0..SITE_DECAY_PERIOD * 20 {
+    for _ in 0..RULES.site_decay_period * 20 {
         state.tick(&[]);
         let building = state.building(turret).expect("the upgrade survives");
         assert!(
@@ -659,7 +659,7 @@ fn a_refinery_grinds_faster_than_its_reclaimer() {
         state.tick(&[]);
     }
     let earned = state.player(PlayerId(0)).scrap - bank;
-    let base_rate = u32::try_from(window / RECLAIMER_PERIOD).unwrap();
+    let base_rate = u32::try_from(window / RULES.reclaimer_period).unwrap();
     assert!(
         earned > base_rate,
         "a refinery out-earns the reclaimer clock ({earned} vs base {base_rate})"

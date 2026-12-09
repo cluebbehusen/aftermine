@@ -8,9 +8,7 @@ use common::{assert_refused, cmd, orders, rejected, run_until, unit};
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{
-    BuildingKind, REPAIR_COST_PERMILLE, RETIRE_REFUND_PERMILLE, RETIRE_TICKS, retire_refund,
-};
+use aftermine_sim::stats::{BuildingKind, RULES, retire_refund};
 use aftermine_sim::{
     BuildingId, Command, Event, Order, PlayerId, Recovery, Scenario, State, UnitId, UnitKind,
 };
@@ -140,20 +138,20 @@ fn unit_row(data: &mut Value, id: UnitId) -> &mut Value {
 
 #[test]
 fn the_refund_scales_with_hp_and_never_beats_repair() {
-    const { assert!(RETIRE_REFUND_PERMILLE < REPAIR_COST_PERMILLE) };
+    const { assert!(RULES.retire_refund_permille < RULES.repair_cost_permille) };
     for kind in ROSTER {
         let stats = kind.stats();
         let full = retire_refund(kind, stats.max_hp);
         assert_eq!(
             u64::from(full),
-            u64::from(stats.cost) * RETIRE_REFUND_PERMILLE / 1000,
+            u64::from(stats.cost) * RULES.retire_refund_permille / 1000,
             "{kind:?} at full hp"
         );
         for hp in 1..stats.max_hp {
             let welded = u64::from(stats.max_hp - hp);
             // The least any weld of `welded` hp bills: the meter only ever
             // rounds up.
-            let repair = (welded * u64::from(stats.cost) * REPAIR_COST_PERMILLE)
+            let repair = (welded * u64::from(stats.cost) * RULES.repair_cost_permille)
                 .div_ceil(u64::from(stats.max_hp) * 1000);
             let gain = u64::from(full - retire_refund(kind, hp));
             assert!(
@@ -213,7 +211,7 @@ fn fire_wins_the_completion_tick() {
     edit(&mut state, |d| {
         let row = unit_row(d, id);
         row["hp"] = json!(1);
-        row["progress"] = json!(RETIRE_TICKS - 1);
+        row["progress"] = json!(RULES.retire_ticks - 1);
         let shooter = unit_row(d, enemy);
         shooter["cooldowns"] = json!([0, 0]);
         shooter["order"] =

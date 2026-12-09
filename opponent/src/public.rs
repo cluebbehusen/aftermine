@@ -54,7 +54,7 @@ fn condition(public: aftermine_sim::PublicBuilding) -> (bool, u32) {
         return (true, stats.max_hp);
     };
     let construction = stats.construction;
-    let start = u64::from(stats.max_hp / 5);
+    let start = u64::from(aftermine_sim::stats::site_start_hp(stats.max_hp));
     let raised = start
         + (u64::from(stats.max_hp) - start) * u64::from(progress)
             / u64::from(construction.build_ticks.max(1));

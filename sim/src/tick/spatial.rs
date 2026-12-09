@@ -37,7 +37,7 @@ pub(super) struct UnitIndex {
     /// ran since the last rebuild.
     presence: Option<Presence>,
     /// The widest living body's radius, never below
-    /// [`SMALL_BODY_RADIUS`](crate::stats::SMALL_BODY_RADIUS): windows sized
+    /// [`RULES.small_body_radius`](crate::stats::Rules::small_body_radius): windows sized
     /// by it widen only while a hull wider than a tile lives.
     widest: chassis::fx::Fx,
 }
@@ -99,7 +99,7 @@ fn team_bit(team: u8) -> Option<u32> {
 
 impl UnitIndex {
     /// The widest indexed body's radius, never below
-    /// [`SMALL_BODY_RADIUS`](crate::stats::SMALL_BODY_RADIUS).
+    /// [`RULES.small_body_radius`](crate::stats::Rules::small_body_radius).
     pub(super) fn widest(&self) -> chassis::fx::Fx {
         self.widest
     }
@@ -131,7 +131,7 @@ impl UnitIndex {
             width: 0,
             height: 0,
             presence: None,
-            widest: crate::stats::SMALL_BODY_RADIUS,
+            widest: crate::stats::RULES.small_body_radius,
         }
     }
 
@@ -145,7 +145,7 @@ impl UnitIndex {
             .iter()
             .filter(|u| u.hp > 0)
             .map(|u| u.kind.stats().radius)
-            .fold(crate::stats::SMALL_BODY_RADIUS, chassis::fx::Fx::max);
+            .fold(crate::stats::RULES.small_body_radius, chassis::fx::Fx::max);
         self.unordered.clear();
         self.unordered.extend(
             units

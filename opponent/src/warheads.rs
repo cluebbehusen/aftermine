@@ -168,7 +168,7 @@ fn loss(fallen: u64, bill: impl Fn(u32) -> u64, before: u32, after: u32) -> u64 
 
 /// What welding back up to `max` from `hp` bills, at `basis` for the whole.
 fn repair(basis: u64, max: u32, hp: u32) -> u64 {
-    basis * u64::from(max.saturating_sub(hp)) * stats::REPAIR_COST_PERMILLE
+    basis * u64::from(max.saturating_sub(hp)) * stats::RULES.repair_cost_permille
         / (1000 * u64::from(max.max(1)))
 }
 
@@ -404,8 +404,8 @@ fn recovery(marks: &mut [Mark], units: &[UnitObs]) {
                 BuildingKind::Extractor => {
                     yields(mark.tier, supporters(mark.owner, mark.anchor) > 0, down)
                 }
-                BuildingKind::Reclaimer if mark.tier > 0 => down / stats::REFINERY_PERIOD,
-                BuildingKind::Reclaimer => down / stats::RECLAIMER_PERIOD,
+                BuildingKind::Reclaimer if mark.tier > 0 => down / stats::RULES.refinery_period,
+                BuildingKind::Reclaimer => down / stats::RULES.reclaimer_period,
                 BuildingKind::Foundry => {
                     // Extractors only it supports fall to remote yield until
                     // it stands again.
@@ -422,7 +422,7 @@ fn recovery(marks: &mut [Mark], units: &[UnitObs]) {
                             yields(other.tier, true, down) - yields(other.tier, false, down)
                         })
                         .sum();
-                    unsupported + down / stats::FOUNDRY_DRIP_PERIOD
+                    unsupported + down / stats::RULES.foundry_drip_period
                 }
                 BuildingKind::Spire => mark.rounds * price(1),
                 _ => 0,

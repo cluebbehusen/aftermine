@@ -65,15 +65,12 @@ pub(super) fn capture_recovery_entitlements(state: &mut State) {
 
 // The Extractor payout pass wakes only on multiples of the remote period.
 const _: () = {
-    use crate::stats::{
-        DEEP_BORE_REMOTE_YIELD, DEEP_BORE_SUPPORTED_YIELD, EXTRACTOR_REMOTE_YIELD,
-        EXTRACTOR_SUPPORTED_YIELD,
-    };
-    let gate = EXTRACTOR_REMOTE_YIELD.1;
+    use crate::stats::RULES;
+    let gate = RULES.extractor_remote_yield.1;
     assert!(
-        EXTRACTOR_SUPPORTED_YIELD.1.is_multiple_of(gate)
-            && DEEP_BORE_REMOTE_YIELD.1.is_multiple_of(gate)
-            && DEEP_BORE_SUPPORTED_YIELD.1.is_multiple_of(gate)
+        RULES.extractor_supported_yield.1.is_multiple_of(gate)
+            && RULES.deep_bore_remote_yield.1.is_multiple_of(gate)
+            && RULES.deep_bore_supported_yield.1.is_multiple_of(gate)
     );
 };
 
@@ -115,7 +112,7 @@ pub(super) fn run(state: &mut State, events: &mut Vec<Event>) {
     // A restored Extractor pays a fixed remote yield. A completed own
     // Foundry close to its footprint raises that yield; support is binary
     // rather than one bonus per Foundry.
-    if completed_ticks.is_multiple_of(crate::stats::EXTRACTOR_REMOTE_YIELD.1) {
+    if completed_ticks.is_multiple_of(crate::stats::RULES.extractor_remote_yield.1) {
         let credits: Vec<(PlayerId, u32)> = state
             .buildings
             .iter()
@@ -136,8 +133,8 @@ pub(super) fn run(state: &mut State, events: &mut Vec<Event>) {
     // The income floor: every completed Foundry credits a slow trickle, so
     // a living seat always has some income even with every node exhausted
     // or camped.
-    if completed_ticks >= crate::stats::FOUNDRY_DRIP_START_TICK
-        && completed_ticks.is_multiple_of(crate::stats::FOUNDRY_DRIP_PERIOD)
+    if completed_ticks >= crate::stats::RULES.foundry_drip_start_tick
+        && completed_ticks.is_multiple_of(crate::stats::RULES.foundry_drip_period)
     {
         let credits: Vec<(PlayerId, u32)> = state
             .players
@@ -191,7 +188,7 @@ pub(super) fn run(state: &mut State, events: &mut Vec<Event>) {
 
     if state
         .tick
-        .is_multiple_of(crate::stats::FOUNDRY_RECOVERY_PERIOD)
+        .is_multiple_of(crate::stats::RULES.foundry_recovery_period)
     {
         for player in players {
             if !state.harvester_recovery_needed(player) {
@@ -280,7 +277,8 @@ pub(super) fn run(state: &mut State, events: &mut Vec<Event>) {
             // guard from the start: a fight it picks on its own is
             // tethered there, rather than unleashed as for one cycling
             // through idle mid-battle.
-            state.unit_mut(unit).expect("just spawned").settled = crate::stats::LEASH_STATION_TICKS;
+            state.unit_mut(unit).expect("just spawned").settled =
+                crate::stats::RULES.leash_station_ticks;
         }
         let b = state.building_mut(id).expect("still standing");
         b.queue.pop_front();
@@ -331,7 +329,7 @@ fn rally_order(state: &State, newborn: UnitId, rally: TilePos) -> Order {
 ///
 /// A site with no live own harvest-capable machine committed to build it or
 /// standing beside its footprint loses one hp per
-/// [`crate::stats::SITE_DECAY_PERIOD`] ticks. A queued Build order is a
+/// [`crate::stats::Rules::site_decay_period`] ticks. A queued Build order is a
 /// commitment too: sites waiting behind earlier work are not abandoned.
 /// Upgrading buildings (tier above zero) never decay. Survival counts
 /// Foundry sites like standing Foundries, so an untended scaffold must
@@ -343,7 +341,7 @@ pub(super) fn decay_abandoned_sites(state: &mut State) {
     if !state
         .tick
         .saturating_add(1)
-        .is_multiple_of(crate::stats::SITE_DECAY_PERIOD)
+        .is_multiple_of(crate::stats::RULES.site_decay_period)
     {
         return;
     }

@@ -164,8 +164,8 @@ Check these questions while authoring:
 - Can every seat fund a viable opening from nearby salvage?
 - Can every starting seat on every shipped map be assigned its own distinct,
   fully visible, builder-reachable Extractor frame inside
-  `EXTRACTOR_SUPPORT_RADIUS`? Overlapping support regions may expose more than
-  one frame to a seat, but two seats cannot rely on the same opening claim.
+  `RULES.extractor_support_radius`? Overlapping support regions may expose more
+  than one frame to a seat, but two seats cannot rely on the same opening claim.
 - On most maps, does each seat also have a nearby natural frame outside its
   starting Foundry's support? Maps whose rivals start in close quarters may
   instead make that second claim a shared contested objective.

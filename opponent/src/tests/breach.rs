@@ -184,7 +184,10 @@ fn a_cradle_crew_tops_up_with_the_fastest_free_workers() {
             _ => None,
         })
         .expect("the crew is topped up");
-    assert_eq!(crew.len(), aftermine_sim::stats::ASSEMBLY_CREW_CAP - 1);
+    assert_eq!(
+        crew.len(),
+        aftermine_sim::stats::RULES.assembly_crew_cap - 1
+    );
     assert!(
         crew.iter()
             .all(|id| state.unit(*id).unwrap().kind == UnitKind::Excavator),

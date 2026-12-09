@@ -12,7 +12,7 @@ use super::flight;
 use super::route_for_position;
 use crate::ids::UnitId;
 use crate::state::State;
-use crate::stats::{Domain, LANDING_RUN_IN_DISTANCES, RUN_IN_DISTANCES, UnitKind, UnitStats};
+use crate::stats::{Domain, RULES, UnitKind, UnitStats};
 use chassis::fx::{Fx, HALF, Vec2Fx};
 use chassis::grid::TilePos;
 
@@ -114,8 +114,8 @@ fn initial_points<'a>(
             return None;
         }
         let distances: &[i64] = match mode {
-            RunIn::Attack => &RUN_IN_DISTANCES,
-            RunIn::Landing => &LANDING_RUN_IN_DISTANCES,
+            RunIn::Attack => &RULES.run_in_distances,
+            RunIn::Landing => &RULES.landing_run_in_distances,
         };
         distances.iter().copied().find_map(|distance| {
             let point = TilePos::containing(goal - v * Fx::from_num(distance));

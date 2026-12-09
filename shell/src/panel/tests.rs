@@ -343,7 +343,7 @@ fn recurring_income_tracks_real_output_upgrade_downtime_and_foundry_warmup() {
         panel.portrait,
         CardIcon::Building(BuildingKind::Reclaimer, 1)
     );
-    while game.state.current_tick() < aftermine_sim::stats::FOUNDRY_DRIP_START_TICK - 1 {
+    while game.state.current_tick() < aftermine_sim::stats::RULES.foundry_drip_start_tick - 1 {
         game.state.tick(&[]);
     }
     assert_eq!(rate(&game, foundry), 0);
@@ -364,7 +364,7 @@ fn extractor_build_copy_names_both_rates_and_the_foundry_rule() {
     use aftermine_sim::{ExtractorIncome, ExtractorSupport};
     let remote = ExtractorIncome::new(0, ExtractorSupport::Remote).scrap_per_minute();
     let supported = ExtractorIncome::new(0, ExtractorSupport::Supported).scrap_per_minute();
-    let radius = aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS;
+    let radius = aftermine_sim::stats::RULES.extractor_support_radius;
     let extractor = building_economy_lines(BuildingKind::Extractor);
     assert_eq!(
         extractor,
@@ -710,7 +710,7 @@ fn poverty_and_capacity_disable_cards_with_reasons() {
     assert_eq!(panel.queue.len(), 3);
     assert_eq!(panel.queue[1].action, CardAction::CancelQueue(foundry, 1));
     // Fill to the sim's cap: every production card refuses.
-    for _ in 0..aftermine_sim::stats::QUEUE_CAP {
+    for _ in 0..aftermine_sim::stats::RULES.queue_cap {
         game.state.tick(&[PlayerCommand {
             player: game.presentation.human,
             command: Command::Train {
@@ -720,11 +720,15 @@ fn poverty_and_capacity_disable_cards_with_reasons() {
         }]);
     }
     let queued = game.state.building(foundry).unwrap().queue.len();
-    assert_eq!(queued, aftermine_sim::stats::QUEUE_CAP, "the sim capped it");
+    assert_eq!(
+        queued,
+        aftermine_sim::stats::RULES.queue_cap,
+        "the sim capped it"
+    );
     let panel = build_for_palette(&game.view(), &BindingMap::classic(), false).expect("panel");
     assert_eq!(
         panel.queue.len(),
-        aftermine_sim::stats::QUEUE_CAP,
+        aftermine_sim::stats::RULES.queue_cap,
         "every paid queue slot remains inspectable and cancelable"
     );
     assert!(

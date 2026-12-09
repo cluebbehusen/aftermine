@@ -43,11 +43,11 @@ pub(super) fn idle(
         match leash.cooldown {
             0 => {
                 unit.leash.as_mut().expect("just seen").cooldown =
-                    crate::stats::LEASH_REACQUIRE_COOLDOWN;
+                    crate::stats::RULES.leash_reacquire_cooldown;
             }
             1 => {
                 unit.leash = None;
-                unit.settled = crate::stats::LEASH_STATION_TICKS;
+                unit.settled = crate::stats::RULES.leash_station_ticks;
             }
             _ => unit.leash.as_mut().expect("just seen").cooldown -= 1,
         }
@@ -58,7 +58,7 @@ pub(super) fn idle(
     {
         let unit = state.unit_mut(id).expect("caller checked");
         let anchor = unit.tile();
-        let stationed = unit.settled >= crate::stats::LEASH_STATION_TICKS;
+        let stationed = unit.settled >= crate::stats::RULES.leash_station_ticks;
         unit.order = Order::Attack {
             pursue: false,
             target: target.into(),
@@ -96,7 +96,7 @@ pub(super) fn idle(
                 tile,
                 pos,
                 heading,
-                crate::stats::AUTO_LAND_SCAN_RADIUS,
+                crate::stats::RULES.auto_land_scan_radius,
                 None,
                 Pick::StraightIn,
                 None,
@@ -112,7 +112,7 @@ pub(super) fn idle(
 /// Flies the run-in onto `goal` and sets the airframe down on its center.
 /// Touchdown belongs here, not to the steering ring: the final leg is
 /// never accepted early, so a pass either meets the center within
-/// [`crate::stats::LANDING_TOUCHDOWN`] or flies through and comes around
+/// [`crate::stats::Rules::landing_touchdown`] or flies through and comes around
 /// for another run. A go-around keeps `from`, the clicked tile of the walk
 /// the landing took over.
 pub(super) fn land(
@@ -177,7 +177,7 @@ pub(super) fn fly_run_in(state: &mut State, id: UnitId, goal: TilePos) -> Touchd
     let (pos, heading, kind) = (unit.pos, unit.heading, unit.kind);
     let center = goal.center();
     let radius = stats.turn_radius();
-    let touchdown = crate::stats::LANDING_TOUCHDOWN;
+    let touchdown = crate::stats::RULES.landing_touchdown;
     if pos.dist_sq(center) <= touchdown * touchdown {
         if !landing::landing_clear(state, stats, id, goal, pos) {
             // The tile filled during the approach: go around onto the
@@ -189,7 +189,7 @@ pub(super) fn fly_run_in(state: &mut State, id: UnitId, goal: TilePos) -> Touchd
                 goal,
                 pos,
                 heading,
-                crate::stats::LANDING_REPLAN_RADIUS,
+                crate::stats::RULES.landing_replan_radius,
                 Some(goal),
                 Pick::StraightIn,
                 None,
@@ -368,7 +368,7 @@ pub(super) fn land_at_destination(
     }
     let destination = goal.destination();
     let unit = state.unit(id).expect("caller checked");
-    let handoff = crate::stats::LANDING_HANDOFF_REACH;
+    let handoff = crate::stats::RULES.landing_handoff_reach;
     if unit.pos.dist_sq(destination.center()) > handoff * handoff {
         return false;
     }
@@ -383,7 +383,7 @@ pub(super) fn land_at_destination(
         destination,
         pos,
         heading,
-        crate::stats::GOAL_SNAP_RADIUS,
+        crate::stats::RULES.goal_snap_radius,
         None,
         Pick::Nearest,
         Some(player),
@@ -585,7 +585,8 @@ fn touching_settled_arrival(
     goal: TilePos,
 ) -> bool {
     let unit = state.unit(id).expect("caller checked");
-    let near = crate::stats::ARRIVAL_NEAR + crate::stats::hull_excess(unit.kind.stats().radius);
+    let near =
+        crate::stats::RULES.arrival_near + crate::stats::hull_excess(unit.kind.stats().radius);
     let goal_center = goal.center();
     if unit.pos.dist_sq(goal_center) > near * near {
         return false;
@@ -593,7 +594,7 @@ fn touching_settled_arrival(
     // Contact only means anything between bodies that collide: a flyer
     // hovering over a parked crowd is not "touching" it. A hostile body
     // parked by the goal is no arrival to stop beside.
-    let reach = crate::stats::ARRIVAL_NEAR.to_num::<i32>() + 1 + index.wide_reach();
+    let reach = crate::stats::RULES.arrival_near.to_num::<i32>() + 1 + index.wide_reach();
     (goal.y - reach..=goal.y + reach).any(|y| {
         index
             .row_span(y, goal.x - reach, goal.x + reach)
@@ -609,7 +610,7 @@ fn touching_settled_arrival(
                     && {
                         // A wide hull has settled near the goal once its
                         // edge has.
-                        let near = crate::stats::ARRIVAL_NEAR
+                        let near = crate::stats::RULES.arrival_near
                             + crate::stats::hull_excess(other.kind.stats().radius);
                         other.pos.dist_sq(goal_center) <= near * near
                     }
@@ -692,9 +693,9 @@ pub(super) fn approach_rect(
 /// every tick — the retry period divides the saturated phase — so a very
 /// long orbit never stops probing entirely.
 fn auto_land_probe_due(settled: u16) -> bool {
-    settled >= crate::stats::AUTO_LAND_IDLE_TICKS
-        && (settled - crate::stats::AUTO_LAND_IDLE_TICKS)
-            .is_multiple_of(crate::stats::AUTO_LAND_RETRY_TICKS)
+    settled >= crate::stats::RULES.auto_land_idle_ticks
+        && (settled - crate::stats::RULES.auto_land_idle_ticks)
+            .is_multiple_of(crate::stats::RULES.auto_land_retry_ticks)
 }
 
 #[cfg(test)]

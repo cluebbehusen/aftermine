@@ -12,7 +12,7 @@ use common::{
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{ScenarioMode, UnitSpec};
-use aftermine_sim::stats::ESCORT_BREAK_RADIUS;
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{Command, Event, Order, Resume, Scenario, State, UnitId, UnitKind};
 use chassis::fx::{Fx, Vec2Fx};
 use chassis::grid::TilePos;
@@ -223,7 +223,7 @@ fn an_escort_breaks_off_a_victim_that_strays_past_the_break_radius() {
     state.tick(&[cmd(0, orders::accompany([guard], lead))]);
     run_until(&mut state, 60, |s, _| fighting_for(s, guard, lead));
     state.tick(&[cmd(1, run_to(vec![raider], 36, 10))]);
-    let bound = ESCORT_BREAK_RADIUS.to_num::<i32>() + 2;
+    let bound = RULES.escort_break_radius.to_num::<i32>() + 2;
     run_until(&mut state, 300, |s, _| {
         assert!(
             apart(s, guard, lead) <= bound,
@@ -318,7 +318,7 @@ fn a_long_gun_escort_left_behind_rejoins_before_firing_from_its_slot_again() {
         unreachable!()
     };
     state.tick(&[cmd(0, orders::accompany([gun], lead))]);
-    let engage = aftermine_sim::stats::ESCORT_ENGAGE_RADIUS;
+    let engage = aftermine_sim::stats::RULES.escort_engage_radius;
     run_until(&mut state, 400, |s, _| {
         let behind = s.unit(gun).unwrap().pos.dist_sq(s.unit(lead).unwrap().pos);
         assert!(
@@ -357,7 +357,7 @@ fn an_escort_catching_up_does_not_answer_fire_from_beside_its_path() {
     state.tick(&[cmd(0, orders::accompany([lancer], lead))]);
     let (full, engage) = (
         state.unit(lancer).unwrap().hp,
-        aftermine_sim::stats::ESCORT_ENGAGE_RADIUS,
+        aftermine_sim::stats::RULES.escort_engage_radius,
     );
     let mut hit = false;
     run_until(&mut state, 400, |s, _| {

@@ -51,7 +51,7 @@ pub fn building_stat_line(kind: BuildingKind) -> String {
 pub fn cradle_crew_line(kind: BuildingKind) -> Option<String> {
     kind.assembles()?;
     let ticks = kind.base_stats().construction.build_ticks;
-    let crew = aftermine_sim::stats::ASSEMBLY_CREW_CAP;
+    let crew = aftermine_sim::stats::RULES.assembly_crew_cap;
     let mut workers: Vec<UnitKind> = UnitKind::ALL
         .into_iter()
         .filter(|worker| worker.stats().harvest.is_some() && worker.stats().build_rate > 0)
@@ -74,7 +74,7 @@ pub fn cradle_crew_line(kind: BuildingKind) -> Option<String> {
 /// Economy details shared by build cards and the codex.
 pub fn building_economy_lines(kind: BuildingKind) -> Vec<String> {
     use aftermine_sim::{ExtractorIncome, ExtractorSupport};
-    let radius = aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS;
+    let radius = aftermine_sim::stats::RULES.extractor_support_radius;
     let rate = |tier, support| ExtractorIncome::new(tier, support).scrap_per_minute();
     let remote = rate(0, ExtractorSupport::Remote);
     let supported = rate(0, ExtractorSupport::Supported);
@@ -93,8 +93,8 @@ pub fn building_economy_lines(kind: BuildingKind) -> Vec<String> {
             ),
             format!(
                 "After the first {}, each Foundry makes {} scrap/min.",
-                duration_words(aftermine_sim::stats::FOUNDRY_DRIP_START_TICK),
-                per_minute(aftermine_sim::stats::FOUNDRY_DRIP_PERIOD)
+                duration_words(aftermine_sim::stats::RULES.foundry_drip_start_tick),
+                per_minute(aftermine_sim::stats::RULES.foundry_drip_period)
             ),
         ],
         _ => Vec::new(),

@@ -111,15 +111,15 @@ fn the_sheet_says_how_far_units_chase_and_what_workers_do_in_danger() {
     assert!(
         sheet.contains(&format!(
             "stood still for {} holds that spot: from there it chases freely within {} tiles",
-            label(u32::from(stats::LEASH_STATION_TICKS)),
-            stats::LEASH_RADIUS.to_num::<i32>()
+            label(u32::from(stats::RULES.leash_station_ticks)),
+            stats::RULES.leash_radius.to_num::<i32>()
         )),
         "{sheet}"
     );
     assert!(
         sheet.contains(&format!(
             "moves to the nearest safe source within {} tiles",
-            stats::HARVEST_ESCAPE_RADIUS
+            stats::RULES.harvest_escape_radius
         )),
         "{sheet}"
     );
@@ -130,7 +130,7 @@ fn the_sheet_says_how_far_units_chase_and_what_workers_do_in_danger() {
     assert!(
         sheet.contains(&format!(
             "passes over a structure {} workers already weld",
-            stats::TEND_CREW_CAP
+            stats::RULES.tend_crew_cap
         )),
         "{sheet}"
     );

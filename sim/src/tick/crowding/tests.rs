@@ -407,7 +407,7 @@ fn scanned(state: &State, (id, post): (UnitId, Post), center: Vec2Fx, reach: Fx)
             let bound = reach
                 + unit.kind.stats().radius
                 + other.kind.stats().radius
-                + crate::stats::ARRIVAL_WINDOW
+                + crate::stats::RULES.arrival_window
                 + const { Fx::lit("0.0625") };
             other.pos.dist_sq(center) < bound * bound
         })
@@ -418,7 +418,7 @@ fn scanned(state: &State, (id, post): (UnitId, Post), center: Vec2Fx, reach: Fx)
                 .map(|path| path.final_point.unwrap_or(path.goal.center()))
                 .filter(|&point| {
                     other.pos.dist_sq(point)
-                        <= crate::stats::ARRIVAL_WINDOW * crate::stats::ARRIVAL_WINDOW
+                        <= crate::stats::RULES.arrival_window * crate::stats::RULES.arrival_window
                 });
             let other_post = super::post(state, other);
             (
@@ -518,7 +518,7 @@ fn lazily_admitted_choices_match_choices_among_admitted_candidates() {
         b.anchor,
         b.kind.size(),
         clearance,
-        unit.kind.stats().radius * crate::stats::CONTACT_COMPRESSION,
+        unit.kind.stats().radius * crate::stats::RULES.contact_compression,
     )
     .into_iter()
     .map(|entry| Position {
@@ -607,7 +607,7 @@ fn bodies_pack_only_beside_contact_and_never_beside_ranged_fire() {
     ];
     let [a, b, foe] = ids.map(|id| state.unit(id).unwrap());
     let full = UnitKind::Sentinel.stats().radius * 2;
-    let packed = full * crate::stats::CONTACT_COMPRESSION;
+    let packed = full * crate::stats::RULES.contact_compression;
     let (contact, ranged) = (Some(Post::Contact), Some(Post::Ranged));
     for (a_post, b_post, expected) in [
         (None, None, full),
@@ -660,6 +660,6 @@ fn shooters_claim_clear_of_idle_crewmates_that_contact_packs_beside() {
     assert_eq!(neighbor(Post::Ranged), full);
     assert_eq!(
         neighbor(Post::Contact),
-        full * crate::stats::CONTACT_COMPRESSION
+        full * crate::stats::RULES.contact_compression
     );
 }

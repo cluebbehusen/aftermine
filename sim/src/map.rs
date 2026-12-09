@@ -22,7 +22,7 @@
 //! layer, or one at a single level throughout, is flat.
 
 use crate::ids::PlayerId;
-use crate::stats::{RICH_SCRAP_NODE_AMOUNT, SCRAP_NODE_AMOUNT};
+use crate::stats::RULES;
 use chassis::grid::{Grid, TilePos, as_index};
 use serde::{Deserialize, Serialize};
 
@@ -319,13 +319,13 @@ impl Map {
                     }
                     's' => Tile {
                         terrain: Terrain::Ground,
-                        scrap: SCRAP_NODE_AMOUNT,
+                        scrap: RULES.scrap_node_amount,
                         wreck: 0,
                         cosmetic: 0,
                     },
                     'S' => Tile {
                         terrain: Terrain::Ground,
-                        scrap: RICH_SCRAP_NODE_AMOUNT,
+                        scrap: RULES.rich_scrap_node_amount,
                         wreck: 0,
                         cosmetic: 0,
                     },
@@ -693,7 +693,7 @@ impl Map {
                     (Terrain::Ground, 0) if self.is_ramp(pos) => '/',
                     (Terrain::Ground, 0) if tile.cosmetic == 1 => ',',
                     (Terrain::Ground, 0) => '.',
-                    (Terrain::Ground, s) if s > SCRAP_NODE_AMOUNT => 'S',
+                    (Terrain::Ground, s) if s > RULES.scrap_node_amount => 'S',
                     (Terrain::Ground, _) => 's',
                 }
             };

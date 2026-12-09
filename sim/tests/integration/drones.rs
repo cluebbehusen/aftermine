@@ -5,7 +5,7 @@
 use crate::common::{building, cmd, open_arena, orders, players, run, unit, unit_id};
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::UnitSpec;
-use aftermine_sim::stats::{BuildingKind, RECALL_TICKS};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Command, Event, Rally, State, UnitId, UnitKind};
 use chassis::grid::TilePos;
 
@@ -193,7 +193,7 @@ fn drones_fight_only_inside_the_leash_and_hold_their_ring_otherwise() {
     let host = state.unit(roc).unwrap().pos;
     for drone in drones(&state, roc) {
         let distance = state.unit(drone).unwrap().pos.dist_sq(host);
-        let leash = aftermine_sim::stats::DRONE_LEASH + UnitKind::Roc.stats().radius;
+        let leash = aftermine_sim::stats::RULES.drone_leash + UnitKind::Roc.stats().radius;
         assert!(
             distance <= leash * leash,
             "a drone with nothing to fight keeps near its host"
@@ -233,7 +233,8 @@ fn drones_fight_a_fighter_that_reaches_their_host_from_its_full_range() {
         .dist_sq(state.unit(roc).unwrap().pos);
     assert!(
         gap <= reach * reach
-            && gap > aftermine_sim::stats::DRONE_LEASH * aftermine_sim::stats::DRONE_LEASH,
+            && gap
+                > aftermine_sim::stats::RULES.drone_leash * aftermine_sim::stats::RULES.drone_leash,
         "premise: the Talon reaches the Roc from beyond the leash's old centre-measured bound"
     );
     let mut state = with_bay(&state, roc, &serde_json::json!({"docked": 6}));
@@ -318,7 +319,7 @@ fn drones_dock_once_the_threat_is_gone_and_relaunch_whole() {
     assert_eq!(flying.len(), 2, "premise: launched");
     // The enemy carrier leaves; the drones come home once the alert lapses.
     state.tick(&[cmd(1, orders::run([enemy], TilePos::new(27, 20)))]);
-    let events = run(&mut state, u64::from(RECALL_TICKS) + 400);
+    let events = run(&mut state, u64::from(RULES.recall_ticks) + 400);
     assert_eq!(docked(&events), 2, "both drones dock");
     assert!(drones(&state, roc).is_empty());
     assert_eq!(state.unit(roc).unwrap().bay.unwrap().docked, 2);

@@ -4,7 +4,7 @@
 //! way round keeps to what its team knows of the ground and its dangers.
 use crate::common;
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{COLLISION_MAX_STEP, Domain};
+use aftermine_sim::stats::{Domain, RULES};
 use aftermine_sim::{
     AttackTarget, BuildingKind, Event, Order, PlayerCommand, PlayerId, Scenario, State, Unit,
     UnitId, UnitKind,
@@ -142,7 +142,7 @@ fn movers_of(state: &State, player: u8) -> Vec<UnitId> {
 /// Whether `body` stands inside `hull`'s body: deeper than the one
 /// collision step that any two bodies in contact may overlap by.
 fn inside(hull: &Unit, body: &Unit) -> bool {
-    let clear = hull.kind.stats().radius + body.kind.stats().radius - COLLISION_MAX_STEP;
+    let clear = hull.kind.stats().radius + body.kind.stats().radius - RULES.collision_max_step;
     hull.pos.dist_sq(body.pos) < clear * clear
 }
 

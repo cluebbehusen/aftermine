@@ -192,7 +192,7 @@ fn spending_the_recovery_package_does_not_refill_the_entitlement() {
     // by exactly the drip credits that land in the window (zero inside
     // the warm-up).
     let credits_at_settle = drip_credits(&state);
-    for _ in 0..3 * aftermine_sim::stats::FOUNDRY_DRIP_PERIOD {
+    for _ in 0..3 * aftermine_sim::stats::RULES.foundry_drip_period {
         state.tick(&[]);
     }
     assert_eq!(
@@ -337,7 +337,7 @@ fn a_prepaid_worker_death_preserves_only_the_unspent_recovery_remainder() {
     // bank grows by exactly the drip credits that land in the window
     // (zero inside the warm-up).
     let credits_at_settle = drip_credits(&state);
-    for _ in 0..3 * aftermine_sim::stats::FOUNDRY_DRIP_PERIOD {
+    for _ in 0..3 * aftermine_sim::stats::RULES.foundry_drip_period {
         state.tick(&[]);
     }
     assert_eq!(
@@ -389,14 +389,14 @@ fn a_real_harvester_deposit_rearms_one_future_recovery_cycle() {
 
 #[test]
 fn every_standing_foundry_smelts_the_drip_after_the_warmup() {
-    use aftermine_sim::stats::{FOUNDRY_DRIP_PERIOD, FOUNDRY_DRIP_START_TICK};
+    use aftermine_sim::stats::RULES;
     // The floor waits out its authored warm-up (openings stay exactly as
     // tuned without free income), then credits one scrap per period per
     // standing Foundry.
     let mut live = arena(vec![unit(0, UnitKind::Harvester, 3, 2)]);
     live.players[0].scrap = 0;
     let mut live = live.build().unwrap();
-    for _ in 0..FOUNDRY_DRIP_START_TICK - 1 {
+    for _ in 0..RULES.foundry_drip_start_tick - 1 {
         live.tick(&[]);
     }
     assert_eq!(
@@ -410,7 +410,7 @@ fn every_standing_foundry_smelts_the_drip_after_the_warmup() {
         1,
         "the first credit lands the moment the warm-up ends"
     );
-    for _ in 0..FOUNDRY_DRIP_PERIOD - 1 {
+    for _ in 0..RULES.foundry_drip_period - 1 {
         live.tick(&[]);
     }
     assert_eq!(live.player(PlayerId(0)).scrap, 1);
@@ -425,7 +425,7 @@ fn every_standing_foundry_smelts_the_drip_after_the_warmup() {
     let foundry = building_id(&queued, |b| b.player == PlayerId(0));
     queued.tick(&[cmd(0, orders::train(foundry, UnitKind::Harvester))]);
     assert_eq!(queued.player(PlayerId(0)).scrap, 0);
-    while queued.current_tick() < FOUNDRY_DRIP_START_TICK - 1 {
+    while queued.current_tick() < RULES.foundry_drip_start_tick - 1 {
         queued.tick(&[]);
     }
     assert_eq!(
@@ -450,7 +450,7 @@ fn every_standing_foundry_smelts_the_drip_after_the_warmup() {
         "a conceded seat cannot bank a comeback"
     );
     let mut value = serde_json::to_value(resigned).unwrap();
-    value["tick"] = (FOUNDRY_DRIP_START_TICK - 1).into();
+    value["tick"] = (RULES.foundry_drip_start_tick - 1).into();
     value["result"] = serde_json::Value::Null;
     let mut resigned: aftermine_sim::State = serde_json::from_value(value).unwrap();
     resigned.tick(&[]);
@@ -788,10 +788,13 @@ fn a_surrendered_seat_s_crucible_smelts_no_wreck() {
     let from = state.current_tick();
     state.tick(&[cmd(0, Command::Surrender)]);
     let bank = state.player(PlayerId(0)).scrap;
-    run(&mut state, aftermine_sim::stats::CRUCIBLE_SMELT_PERIOD * 4);
+    run(
+        &mut state,
+        aftermine_sim::stats::RULES.crucible_smelt_period * 4,
+    );
     assert_eq!(state.player(PlayerId(0)).scrap, bank);
     let decays = (from..state.current_tick())
-        .filter(|t| t.is_multiple_of(aftermine_sim::stats::WRECK_DECAY_TICKS))
+        .filter(|t| t.is_multiple_of(aftermine_sim::stats::RULES.wreck_decay_ticks))
         .count();
     assert_eq!(
         state.map().wreck_at(heap),
@@ -814,7 +817,10 @@ fn every_scrap_a_crucible_smelts_is_reported_as_income() {
     let mut state: State = serde_json::from_value(doc).unwrap();
     state.validate_invariants().unwrap();
     let bank = state.player(PlayerId(0)).scrap;
-    let events = run(&mut state, aftermine_sim::stats::CRUCIBLE_SMELT_PERIOD * 4);
+    let events = run(
+        &mut state,
+        aftermine_sim::stats::RULES.crucible_smelt_period * 4,
+    );
     let credited: u32 = events
         .iter()
         .filter_map(|event| match event {

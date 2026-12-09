@@ -415,8 +415,10 @@ fn every_closest_surface_point_lies_on_the_footprint() {
 }
 
 fn work_reach(unit: &crate::Unit) -> Fx {
-    unit.kind.stats().radius + crate::stats::WORK_FOOTPRINT_GAP + crate::stats::WORK_REACH
-        - crate::stats::WORK_APPROACH_GAP
+    unit.kind.stats().radius
+        + crate::stats::RULES.work_footprint_gap
+        + crate::stats::RULES.work_reach
+        - crate::stats::RULES.work_approach_gap
         + Fx::lit("0.04")
 }
 
@@ -563,14 +565,14 @@ fn a_docked_builder_stays_clear_of_every_outline_still_to_come() {
                     state.unit_mut(builder).unwrap().order = crate::Order::Build { site };
                     let unit = state.unit(builder).unwrap();
                     let radius = unit.kind.stats().radius;
-                    let clearance = radius + crate::stats::WORK_FOOTPRINT_GAP;
+                    let clearance = radius + crate::stats::RULES.work_footprint_gap;
                     let b = state.building(site).unwrap();
                     let (surface, shown) = (state.work_surface(unit, b), state.contact_surface(b));
                     let entries = crate::geometry::work_positions(
                         anchor,
                         kind.size(),
                         clearance,
-                        radius * crate::stats::CONTACT_COMPRESSION,
+                        radius * crate::stats::RULES.contact_compression,
                     );
                     for entry in entries {
                         for (pos, joined) in [

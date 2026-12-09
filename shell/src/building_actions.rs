@@ -28,7 +28,7 @@ pub(crate) fn foundry_reach_reason() -> String {
     format!(
         "needs a {} within {} tiles",
         entity_name(BuildingKind::Foundry.name()),
-        aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS
+        aftermine_sim::stats::RULES.extractor_support_radius
     )
 }
 

@@ -11,7 +11,7 @@ use crate::frame::{HomeFrame, doubled, footprint_centre, ring};
 use crate::map::MapModel;
 use crate::workers::{Routes, UNIT_WELD_DAMAGE, calm, worker};
 use aftermine_sim::observation::{BuildingObs, ObservationData, UnitObs};
-use aftermine_sim::stats::{Domain, Mend, REPAIR_BAY_PATIENTS};
+use aftermine_sim::stats::{Domain, Mend, RULES};
 use aftermine_sim::{BuildingKind, UnitId, UnitKind};
 use chassis::grid::TilePos;
 use std::cmp::Reverse;
@@ -221,7 +221,7 @@ impl Missions {
         if bays.is_empty() {
             return;
         }
-        let mut room = vec![REPAIR_BAY_PATIENTS; bays.len()];
+        let mut room = vec![RULES.repair_bay_patients; bays.len()];
         for index in ward.treated.iter().flatten() {
             room[*index] -= 1;
         }
@@ -498,7 +498,7 @@ fn treatable(unit: &UnitObs) -> bool {
 
 /// Which of the Repair Bays at `bays` treats each of `units`, as the
 /// simulation chooses: Bays in building order, each taking up to
-/// [`REPAIR_BAY_PATIENTS`] of the treatable units in its reach that no
+/// [`RULES.repair_bay_patients`](aftermine_sim::stats::Rules::repair_bay_patients) of the treatable units in its reach that no
 /// earlier Bay took, the most wounded first. Reach is judged from tile
 /// centres.
 pub(crate) fn treating(bays: &[TilePos], units: &[&UnitObs]) -> Vec<Option<usize>> {
@@ -523,7 +523,7 @@ pub(crate) fn treating(bays: &[TilePos], units: &[&UnitObs]) -> Vec<Option<usize
                 .cmp(&(a_missing * b_max))
                 .then(units[*a].id.cmp(&units[*b].id))
         });
-        for unit in reached.into_iter().take(REPAIR_BAY_PATIENTS) {
+        for unit in reached.into_iter().take(RULES.repair_bay_patients) {
             treated[unit] = Some(index);
         }
     }

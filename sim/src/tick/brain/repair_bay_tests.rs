@@ -16,7 +16,7 @@ fn the_fast_meter_adds_up_exactly_on_any_clock() {
     );
     assert_eq!(
         fast_step(40, 0),
-        crate::stats::REPAIR_BAY_STEP,
+        crate::stats::RULES.repair_bay_step,
         "a light body never heals slower when calm"
     );
 }
@@ -39,7 +39,7 @@ fn bay_and_breaker(missing: u32) -> (State, UnitId) {
     assert!(
         state
             .current_tick()
-            .is_multiple_of(crate::stats::REPAIR_BAY_PERIOD)
+            .is_multiple_of(crate::stats::RULES.repair_bay_period)
     );
     (state, breaker)
 }
@@ -84,11 +84,11 @@ fn a_patient_hit_on_the_pulse_takes_the_slow_step() {
         origin: at,
     };
     assert!(
-        bay_steps(&state, &[], Vec::new())[0] > crate::stats::REPAIR_BAY_STEP,
+        bay_steps(&state, &[], Vec::new())[0] > crate::stats::RULES.repair_bay_step,
         "premise: a calm Breaker heals fast"
     );
     assert_eq!(
         bay_steps(&state, &[hit], Vec::new()),
-        [crate::stats::REPAIR_BAY_STEP]
+        [crate::stats::RULES.repair_bay_step]
     );
 }

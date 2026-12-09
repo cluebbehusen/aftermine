@@ -1,7 +1,7 @@
 use super::*;
 use aftermine_sim::Scenario;
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode};
-use aftermine_sim::stats::{RECLAIMER_PERIOD, REFINERY_PERIOD};
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{Command, PlayerCommand, stats::HarvestStats};
 use std::path::Path;
 
@@ -150,17 +150,17 @@ fn passive_rates_follow_reclaimer_tiers_extractors_and_the_drip() {
         .rposition(|building| building["kind"] == "reclaimer")
         .unwrap();
     value["buildings"][reclaimer]["tier"] = 1.into();
-    value["tick"] = FOUNDRY_DRIP_START_TICK.into();
+    value["tick"] = RULES.foundry_drip_start_tick.into();
     let state: State = serde_json::from_value(value).unwrap();
     assert_eq!(
         passive_per_minute(&state, PlayerId(0)),
-        TICKS_PER_MINUTE / u32::try_from(RECLAIMER_PERIOD).unwrap()
-            + TICKS_PER_MINUTE / u32::try_from(REFINERY_PERIOD).unwrap()
-            + TICKS_PER_MINUTE / u32::try_from(FOUNDRY_DRIP_PERIOD).unwrap()
+        TICKS_PER_MINUTE / u32::try_from(RULES.reclaimer_period).unwrap()
+            + TICKS_PER_MINUTE / u32::try_from(RULES.refinery_period).unwrap()
+            + TICKS_PER_MINUTE / u32::try_from(RULES.foundry_drip_period).unwrap()
     );
     assert_eq!(
         passive_per_minute(&state, PlayerId(1)),
-        TICKS_PER_MINUTE / u32::try_from(FOUNDRY_DRIP_PERIOD).unwrap()
+        TICKS_PER_MINUTE / u32::try_from(RULES.foundry_drip_period).unwrap()
     );
 }
 
@@ -181,7 +181,7 @@ fn checkpoints_compare_the_last_minute_with_the_estimate() {
         sample.saturation_per_minute,
         saturation_per_minute(&state, PlayerId(0))
     );
-    let drip = TICKS_PER_MINUTE / u32::try_from(FOUNDRY_DRIP_PERIOD).unwrap();
+    let drip = TICKS_PER_MINUTE / u32::try_from(RULES.foundry_drip_period).unwrap();
     assert!(
         sample.actual_per_minute >= drip,
         "an idle seat still earns its drip: {sample:?}"

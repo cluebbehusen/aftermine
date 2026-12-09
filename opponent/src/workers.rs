@@ -15,7 +15,7 @@ use aftermine_sim::TICKS_PER_SECOND;
 use aftermine_sim::ids::Target;
 use aftermine_sim::observation::{BuildingObs, FireMark, ObservationData, RepairWork, UnitObs};
 use aftermine_sim::scenario::BotStance;
-use aftermine_sim::stats::{HARVEST_INCIDENT_DANGER_RADIUS, REPAIR_COST_PERMILLE};
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{BuildingId, BuildingKind, Command, StallReason, UnitId, UnitKind};
 use chassis::fx::Fx;
 use chassis::grid::{Grid, TilePos};
@@ -148,7 +148,7 @@ pub(crate) fn staffing(
         observation
             .salvage_incidents
             .iter()
-            .any(|incident| incident.tile.chebyshev(tile) <= HARVEST_INCIDENT_DANGER_RADIUS)
+            .any(|incident| incident.tile.chebyshev(tile) <= RULES.harvest_incident_danger_radius)
     };
     let mut salvage_routes = routes.around_incidents(&observation.salvage_incidents);
     let wrecks: Vec<(TilePos, u32)> = observation
@@ -520,7 +520,7 @@ fn weld(
             }
             let price = u64::from(building.kind.repair_basis(building.tier)) * (max - hp);
             // The simulation bills the weld's ceiling, rounded once.
-            let bill = (price * REPAIR_COST_PERMILLE).div_ceil(max * 1_000);
+            let bill = (price * RULES.repair_cost_permille).div_ceil(max * 1_000);
             Some((price / max, bill, centre, building))
         })
         .collect();
@@ -763,7 +763,7 @@ fn withdraw(
         observation
             .salvage_incidents
             .iter()
-            .any(|incident| incident.tile.chebyshev(tile) <= HARVEST_INCIDENT_DANGER_RADIUS)
+            .any(|incident| incident.tile.chebyshev(tile) <= RULES.harvest_incident_danger_radius)
     };
     for id in leaving {
         let Some(unit) = observation.my_units.iter().find(|unit| unit.id == id) else {
@@ -882,7 +882,9 @@ fn crew_cradles(
             .iter()
             .filter(|unit| unit.site == Some(site.id))
             .count();
-        let room = aftermine_sim::stats::ASSEMBLY_CREW_CAP.saturating_sub(crew);
+        let room = aftermine_sim::stats::RULES
+            .assembly_crew_cap
+            .saturating_sub(crew);
         let Some(ground) = map.component(site.anchor) else {
             continue;
         };
@@ -1131,7 +1133,7 @@ impl<'a> Routes<'a> {
         if incidents.is_empty() {
             return self;
         }
-        let radius = HARVEST_INCIDENT_DANGER_RADIUS;
+        let radius = RULES.harvest_incident_danger_radius;
         for incident in incidents {
             for dy in -radius..=radius {
                 for dx in -radius..=radius {

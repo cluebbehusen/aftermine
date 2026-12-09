@@ -161,7 +161,8 @@ impl MotionSnapshot {
     fn position_after(&self, target: UnitId, current: Vec2Fx, ticks: u64) -> Option<Vec2Fx> {
         Some(
             current
-                + self.velocity(target)? * Fx::from_num(ticks.min(crate::stats::MAX_LEAD_TICKS)),
+                + self.velocity(target)?
+                    * Fx::from_num(ticks.min(crate::stats::RULES.max_lead_ticks)),
         )
     }
 }
@@ -617,10 +618,6 @@ pub(super) fn blast_catches_charge(
     )
 }
 
-/// Damage a wide cutter's front deals each tick to every small hostile
-/// machine under it: a Sentinel lasts about a second.
-const CRUSH_DAMAGE: u32 = 25;
-
 /// A wide cutter crushes every small hostile ground machine touching the
 /// front half of its hull, whatever its order. As with splash, no sight
 /// gate applies: the hull goes over whatever stands before it.
@@ -639,7 +636,7 @@ pub(super) fn crush(
     };
     let forward = chassis::compass::dir(cutter.heading);
     let radius = cutter.kind.stats().radius;
-    let reach = (radius + crate::stats::CRUSHED_RADIUS + crate::stats::CRUSH_SLACK)
+    let reach = (radius + crate::stats::RULES.crushed_radius + crate::stats::RULES.crush_slack)
         .floor()
         .to_num::<i32>()
         + 1;
@@ -665,7 +662,7 @@ pub(super) fn crush(
                 state,
                 Target::Unit(id),
                 victim,
-                CRUSH_DAMAGE,
+                crate::stats::RULES.crush_damage,
                 cutter.pos,
                 point,
             ));
@@ -1158,7 +1155,7 @@ fn chase_stand_ins(
     range: chassis::fx::Fx,
 ) -> Vec<TilePos> {
     let mut out = Vec::new();
-    for r in 1..=crate::stats::CHASE_STAND_RADIUS {
+    for r in 1..=crate::stats::RULES.chase_stand_radius {
         for (dx, dy) in crate::tick::goals::ring(r) {
             let t = around.offset(dx, dy);
             if state.passable_for(domain, t) && t.center().dist_sq(aim) <= range * range {
@@ -1362,7 +1359,7 @@ fn route_reaches(
             // shell would repeat it every tick.
             if !state
                 .current_tick()
-                .is_multiple_of(crate::stats::TARGET_RECHECK_TICKS)
+                .is_multiple_of(crate::stats::RULES.target_recheck_ticks)
             {
                 return false;
             }
@@ -1428,7 +1425,7 @@ pub(super) fn acquire_target_from(
 }
 
 /// An escort's pick. It chases the threat nearest the followed body at
-/// `center`, within [`crate::stats::ESCORT_ENGAGE_RADIUS`] of it and the
+/// `center`, within [`crate::stats::Rules::escort_engage_radius`] of it and the
 /// escort's own aggro range, passing over a victim it can neither shoot from
 /// where it stands nor reach: that chase could only stall, return to the
 /// slot, and pick the victim again every tick. Failing that, an escort
@@ -1451,11 +1448,11 @@ pub(super) fn acquire_escort_target(
     // In reach behind rock is no fight from here: an escort that took it
     // would turn back to its slot and pick it again every tick.
     let in_reach_now = |target: Target| live(target) && fires_on_now(state, kind, pos, target);
-    let cap = Some(crate::stats::ESCORT_ENGAGE_RADIUS);
+    let cap = Some(crate::stats::RULES.escort_engage_radius);
     let near = acquire_target_within(state, index, id, center, cap, |target| {
         in_reach_now(target) || live(target) && route_reaches(state, reach, id, target)
     });
-    let engage = crate::stats::ESCORT_ENGAGE_RADIUS;
+    let engage = crate::stats::RULES.escort_engage_radius;
     near.or_else(|| {
         (pos.dist_sq(center) <= engage * engage)
             .then(|| acquire_target_within(state, index, id, pos, None, in_reach_now))
@@ -2164,7 +2161,7 @@ fn tether_holds(state: &mut State, id: UnitId, pos: Vec2Fx, resume: Option<Resum
     if resume.is_none()
         && let Some(leash) = state.unit(id).expect("caller checked").leash
     {
-        let radius_sq = crate::stats::LEASH_RADIUS * crate::stats::LEASH_RADIUS;
+        let radius_sq = crate::stats::RULES.leash_radius * crate::stats::RULES.leash_radius;
         if leash.anchor.center().dist_sq(pos) > radius_sq {
             let unit = state.unit_mut(id).expect("caller checked");
             if leash.patience == 0 {
@@ -2244,7 +2241,7 @@ fn bomber_attack(
         within_weapon_reach(weapon, pos.dist_sq(aim_point), target_excess(state, target));
     let hv = chassis::compass::dir(heading);
     let ahead = hv.x * to_target.x + hv.y * to_target.y
-        >= to_target.length() * crate::stats::BOMBER_CONE_DOT;
+        >= to_target.length() * crate::stats::RULES.bomber_cone_dot;
     if cooldowns[pi] == 0
         && in_range
         && seen
@@ -2303,7 +2300,7 @@ fn bomber_attack(
         if resume.is_none()
             && let Some(leash) = unit.leash.as_mut()
         {
-            leash.patience = crate::stats::LEASH_PATIENCE;
+            leash.patience = crate::stats::RULES.leash_patience;
         }
         return;
     }
@@ -2347,7 +2344,7 @@ fn bomber_attack(
     // tell a chase from a run on a victim near its post. A victim near the
     // post spends no patience and grants none, so bait that turns away still
     // breaks the chase at the radius.
-    let radius_sq = crate::stats::LEASH_RADIUS * crate::stats::LEASH_RADIUS;
+    let radius_sq = crate::stats::RULES.leash_radius * crate::stats::RULES.leash_radius;
     let near_post = resume.is_none()
         && state
             .unit(id)
@@ -2827,7 +2824,7 @@ fn beyond_leash(state: &State, id: UnitId, pos: Vec2Fx, resume: Option<Resume>) 
             .leash
             .is_some_and(|leash| {
                 leash.anchor.center().dist_sq(pos)
-                    > crate::stats::LEASH_RADIUS * crate::stats::LEASH_RADIUS
+                    > crate::stats::RULES.leash_radius * crate::stats::RULES.leash_radius
             })
 }
 
@@ -2854,7 +2851,7 @@ fn refresh_leash(unit: &mut crate::state::Unit, resume: Option<Resume>) {
     if resume.is_none()
         && let Some(leash) = unit.leash.as_mut()
     {
-        leash.patience = crate::stats::LEASH_PATIENCE;
+        leash.patience = crate::stats::RULES.leash_patience;
     }
 }
 
@@ -2888,7 +2885,7 @@ fn stall_attack(
     // so its next idle acquisition tethers and the leash cooldown
     // paces re-acquisition instead of the same refused chase firing
     // every tick.
-    unit.settled = crate::stats::LEASH_STATION_TICKS;
+    unit.settled = crate::stats::RULES.leash_station_ticks;
     stall(state, id, Stall::Clear, reason, events);
 }
 
@@ -3036,7 +3033,8 @@ pub(super) fn retaliate(state: &mut State, victim: UnitId, attacker: Target) {
         // stands within the engage radius itself, from anything its own guns
         // reach; any other shooter would draw it away only to be broken off.
         Order::Accompany { unit: escorted, .. } => {
-            let engage = crate::stats::ESCORT_ENGAGE_RADIUS * crate::stats::ESCORT_ENGAGE_RADIUS;
+            let engage =
+                crate::stats::RULES.escort_engage_radius * crate::stats::RULES.escort_engage_radius;
             let answers = state.escorted(escorted).is_some_and(|body| {
                 let from = match attacker {
                     Target::Unit(uid) => state.unit(uid).map(|a| a.pos),
@@ -3086,18 +3084,18 @@ pub(super) fn retaliate(state: &mut State, victim: UnitId, attacker: Target) {
     // an existing tether keeps its anchor, a stationed machine gets a fresh
     // one where it stood, and an unsettled machine answers unleashed.
     if resume.is_none() {
-        let stationed = unit.settled >= crate::stats::LEASH_STATION_TICKS;
+        let stationed = unit.settled >= crate::stats::RULES.leash_station_ticks;
         unit.settled = 0;
         match unit.leash.as_mut() {
             Some(leash) => {
-                leash.patience = crate::stats::LEASH_PATIENCE;
+                leash.patience = crate::stats::RULES.leash_patience;
                 leash.cooldown = 0;
             }
             None if stationed => {
                 let anchor = unit.tile();
                 unit.leash = Some(crate::state::Leash {
                     anchor,
-                    patience: crate::stats::LEASH_PATIENCE,
+                    patience: crate::stats::RULES.leash_patience,
                     cooldown: 0,
                 });
             }

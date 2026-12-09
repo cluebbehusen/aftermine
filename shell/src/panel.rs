@@ -579,10 +579,10 @@ pub(crate) fn building_income(game: &Scene<'_>, building: &aftermine_sim::state:
     match building.kind {
         BuildingKind::Reclaimer => aftermine_sim::stats::passive_scrap_per_minute(building.tier),
         BuildingKind::Foundry
-            if game.state.current_tick() >= aftermine_sim::stats::FOUNDRY_DRIP_START_TICK =>
+            if game.state.current_tick() >= aftermine_sim::stats::RULES.foundry_drip_start_tick =>
         {
             (60 * u64::from(aftermine_sim::TICKS_PER_SECOND)
-                / aftermine_sim::stats::FOUNDRY_DRIP_PERIOD)
+                / aftermine_sim::stats::RULES.foundry_drip_period)
                 .fit::<u32>()
         }
         _ => 0,
@@ -1133,7 +1133,7 @@ fn subject_detail(game: &Scene<'_>, order: &Order, progress: Option<f32>) -> Opt
         Order::Salvage { building } => {
             let b = game.state.building(*building)?;
             let cost = b.stats().construction.cost;
-            let left = u64::from(cost) * aftermine_sim::stats::SALVAGE_REFUND_PERMILLE / 1000
+            let left = u64::from(cost) * aftermine_sim::stats::RULES.salvage_refund_permille / 1000
                 * u64::from(b.hp)
                 / u64::from(b.stats().max_hp.max(1));
             Some(format!(

@@ -73,7 +73,7 @@ fn contact_that_cancels_progress_drops_the_route_after_the_stall_bound() {
             .zip(&travel)
             .map(|(unit, &step)| unit.pos + step)
             .collect();
-        for tick in 1..crate::stats::STALL_REPLAN_TICKS {
+        for tick in 1..crate::stats::RULES.stall_replan_ticks {
             note_stalls(&mut state, &travel, &refused, &driven);
             assert_eq!(state.units[slot].stall_ticks(), tick);
             assert!(state.units[slot].path.is_some());
@@ -84,7 +84,7 @@ fn contact_that_cancels_progress_drops_the_route_after_the_stall_bound() {
         assert_eq!(state.units[slot].stall_ticks(), 0);
         assert!(state.units[slot].path.is_some());
         state.units[slot].pos -= travel[slot];
-        for _ in 1..crate::stats::STALL_REPLAN_TICKS {
+        for _ in 1..crate::stats::RULES.stall_replan_ticks {
             note_stalls(&mut state, &travel, &refused, &driven);
         }
         assert!(state.units[slot].path.is_some());
@@ -119,13 +119,13 @@ fn refused_steps_drop_the_route_after_the_stall_bound() {
     refused[slot] = true;
     note_stalls(&mut state, &travel, &pivoting, &driven);
     assert_eq!(state.units[slot].stall_ticks(), 0);
-    for tick in 1..crate::stats::STALL_REPLAN_TICKS {
+    for tick in 1..crate::stats::RULES.stall_replan_ticks {
         note_stalls(&mut state, &travel, &refused, &driven);
         assert_eq!(state.units[slot].stall_ticks(), tick);
     }
     note_stalls(&mut state, &travel, &pivoting, &driven);
     assert_eq!(state.units[slot].stall_ticks(), 0);
-    for _ in 1..crate::stats::STALL_REPLAN_TICKS {
+    for _ in 1..crate::stats::RULES.stall_replan_ticks {
         note_stalls(&mut state, &travel, &refused, &driven);
     }
     assert!(state.units[slot].path.is_some());
@@ -211,7 +211,7 @@ fn footprint_escape_routes_rotate_with_the_body() {
 fn mirrored_collision_pushes_agree_at_rock_faces_and_corners() {
     let radius = UnitKind::Sentinel.stats().radius;
     let separation = Fx::lit("0.5");
-    let step = ((radius + radius - separation) * chassis::fx::HALF).min(COLLISION_MAX_STEP);
+    let step = ((radius + radius - separation) * chassis::fx::HALF).min(RULES.collision_max_step);
     let extent = Vec2Fx::new(Fx::from_num(40), Fx::from_num(24));
     for (boundary, inward) in [
         (
@@ -1054,13 +1054,14 @@ fn resting_overlap(kinds: [UnitKind; 2], separation: Fx) -> [Fx; 2] {
 #[test]
 fn a_contact_within_the_slop_rests_and_a_deeper_one_separates() {
     let spacing = UnitKind::Sentinel.stats().radius * 2;
-    let resting = resting_overlap([UnitKind::Sentinel; 2], spacing - COLLISION_SLOP / 2);
+    let resting = resting_overlap([UnitKind::Sentinel; 2], spacing - RULES.collision_slop / 2);
     assert_eq!(
         resting,
         [Fx::ZERO; 2],
         "rounding-deep contact needs no push"
     );
-    let [left, right] = resting_overlap([UnitKind::Sentinel; 2], spacing - COLLISION_SLOP * 2);
+    let [left, right] =
+        resting_overlap([UnitKind::Sentinel; 2], spacing - RULES.collision_slop * 2);
     assert!(left > Fx::ZERO && right > Fx::ZERO);
 }
 
@@ -1160,7 +1161,7 @@ fn collision_budget_spans_every_relaxation_pass_in_a_tick() {
     for (unit, before) in state.units.iter().zip(before) {
         let correction = unit.pos.dist(before);
         assert!(
-            correction <= COLLISION_MAX_STEP,
+            correction <= RULES.collision_max_step,
             "{:?} received {correction:?} of correction in one tick",
             unit.id
         );

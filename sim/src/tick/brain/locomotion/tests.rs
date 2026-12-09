@@ -1,5 +1,5 @@
 use super::auto_land_probe_due;
-use crate::stats::{AUTO_LAND_IDLE_TICKS, AUTO_LAND_RETRY_TICKS};
+use crate::stats::RULES;
 
 #[test]
 fn indexed_arrival_matches_live_neighbors_and_domains() {
@@ -56,7 +56,7 @@ fn indexed_arrival_matches_live_neighbors_and_domains() {
                 };
             }
             let unit = state.unit(mover).unwrap();
-            let near_sq = crate::stats::ARRIVAL_NEAR * crate::stats::ARRIVAL_NEAR;
+            let near_sq = crate::stats::RULES.arrival_near * crate::stats::RULES.arrival_near;
             let expected = unit.pos.dist_sq(goal.center()) <= near_sq
                 && state.units.iter().any(|other| {
                     other.id != mover
@@ -214,7 +214,7 @@ fn a_short_walk_ends_on_meeting_the_crowd_parked_at_its_endpoint() {
     let target = TilePos::new(12, 1);
     let home = TilePos::new(0, 0);
     // Four parked bodies run west from the endpoint in touching steps.
-    // The walker touches only the last, more than ARRIVAL_NEAR out.
+    // The walker touches only the last, more than RULES.arrival_near out.
     let run = |goal: Goal, crowd: bool| {
         let bodies = if crowd { 4 } else { 0 };
         let units = vec![(UnitKind::Sentinel, 0, 1); bodies + 1];
@@ -231,7 +231,7 @@ fn a_short_walk_ends_on_meeting_the_crowd_parked_at_its_endpoint() {
         let walker = state.units[bodies].id;
         let walker_pos = state.units[bodies].pos;
         assert!(
-            walker_pos.dist(endpoint.center()) > crate::stats::ARRIVAL_NEAR,
+            walker_pos.dist(endpoint.center()) > crate::stats::RULES.arrival_near,
             "premise: the ordinary arrival wave cannot reach the walker"
         );
         let unit = state.unit_mut(walker).unwrap();
@@ -282,16 +282,16 @@ fn a_short_walk_ends_on_meeting_the_crowd_parked_at_its_endpoint() {
 
 #[test]
 fn auto_land_probes_fire_on_the_retry_cadence_not_every_tick() {
-    assert!(!auto_land_probe_due(AUTO_LAND_IDLE_TICKS - 1));
-    assert!(auto_land_probe_due(AUTO_LAND_IDLE_TICKS));
-    for offset in 1..AUTO_LAND_RETRY_TICKS {
+    assert!(!auto_land_probe_due(RULES.auto_land_idle_ticks - 1));
+    assert!(auto_land_probe_due(RULES.auto_land_idle_ticks));
+    for offset in 1..RULES.auto_land_retry_ticks {
         assert!(
-            !auto_land_probe_due(AUTO_LAND_IDLE_TICKS + offset),
+            !auto_land_probe_due(RULES.auto_land_idle_ticks + offset),
             "a failed probe must wait out the retry period (offset {offset})"
         );
     }
     assert!(auto_land_probe_due(
-        AUTO_LAND_IDLE_TICKS + AUTO_LAND_RETRY_TICKS
+        RULES.auto_land_idle_ticks + RULES.auto_land_retry_ticks
     ));
     assert!(
         auto_land_probe_due(u16::MAX),

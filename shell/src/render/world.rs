@@ -990,7 +990,7 @@ pub(super) fn draw_salvage(
             ),
             (aftermine_sim::map::Terrain::Ground, 0) => (None, false),
             (aftermine_sim::map::Terrain::Ground, s) => {
-                (Some(sprites.scrap(s, SCRAP_NODE_AMOUNT)), false)
+                (Some(sprites.scrap(s, RULES.scrap_node_amount)), false)
             }
         };
         let Some(source) = overlay else {

@@ -591,7 +591,7 @@ fn an_idle_bomber_orbits_then_lands_itself() {
     let mut heading = state.unit(condor).unwrap().heading;
     let mut last_pos = start;
     // The idle orbit: a constant-rate turn that never hangs in place.
-    for _ in 0..u32::from(aftermine_sim::stats::AUTO_LAND_IDLE_TICKS) - 5 {
+    for _ in 0..u32::from(aftermine_sim::stats::RULES.auto_land_idle_ticks) - 5 {
         state.tick(&[]);
         let unit = state.unit(condor).unwrap();
         assert_eq!(
@@ -626,7 +626,7 @@ fn an_idle_bomber_orbits_then_lands_itself() {
         parked
             .tile()
             .chebyshev(chassis::grid::TilePos::containing(start))
-            <= aftermine_sim::stats::AUTO_LAND_SCAN_RADIUS + 4,
+            <= aftermine_sim::stats::RULES.auto_land_scan_radius + 4,
         "auto-land wandered to {:?}",
         parked.tile()
     );

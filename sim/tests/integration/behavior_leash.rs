@@ -1,8 +1,8 @@
 //! The pursuit tether: a stationed machine's self-acquired fight carries
-//! a leash. Inside [`LEASH_RADIUS`] of its anchor it hunts freely; beyond
+//! a leash. Inside [`RULES.leash_radius`](aftermine_sim::stats::Rules::leash_radius) of its anchor it hunts freely; beyond
 //! it every chase tick spends a patience window only a joined fight
 //! refreshes, then it walks home and stands a re-acquire cooldown.
-//! Station keeping takes [`LEASH_STATION_TICKS`] of standing idle: a unit
+//! Station keeping takes [`RULES.leash_station_ticks`](aftermine_sim::stats::Rules::leash_station_ticks) of standing idle: a unit
 //! cycling through idle mid-battle hunts unleashed. Player attacks are
 //! commitments and never tethered; any command clears the tether. The
 //! leash bounds cross-map chases and stops a lone bait from stripping a
@@ -10,7 +10,7 @@
 
 use crate::common;
 
-use aftermine_sim::stats::LEASH_RADIUS;
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{Order, State, Target, UnitId, UnitKind};
 use chassis::fx::Fx;
 use chassis::grid::TilePos;
@@ -84,7 +84,10 @@ fn a_victorious_guard_immediately_reacquires_and_remains_stationed() {
         let post = victor.tile();
         assert_eq!(victor.order, Order::Idle);
         assert!(victor.leash.is_none());
-        assert_eq!(victor.settled, aftermine_sim::stats::LEASH_STATION_TICKS);
+        assert_eq!(
+            victor.settled,
+            aftermine_sim::stats::RULES.leash_station_ticks
+        );
         state.tick(&[]);
         let victor = state.unit(guard).unwrap();
         assert!(matches!(victor.order, Order::Attack { target, .. }
@@ -143,7 +146,7 @@ fn a_guard_breaks_off_at_the_leash_and_walks_home() {
     // joined and the guard may follow one patience window past the radius
     // (60 ticks at 0.11 ≈ 6.6 tiles). The bound is the zone, not the line.
     assert!(
-        max_drift <= milli(LEASH_RADIUS) + 8_000,
+        max_drift <= milli(RULES.leash_radius) + 8_000,
         "the tether binds: the guard drifted {max_drift} millitiles from its post"
     );
     let returned = returned_at.expect("the guard walks home after the break");
@@ -195,7 +198,7 @@ fn a_dancing_harasser_cannot_hold_the_post_forever() {
     // the zone bounds it; an untethered guard would follow wherever the
     // bait led.
     assert!(
-        max_drift <= milli(LEASH_RADIUS) + 2_000,
+        max_drift <= milli(RULES.leash_radius) + 2_000,
         "even a dancer cannot drag the guard far past the tether ({max_drift} milli)"
     );
     // And the moment the bait actually leaves, the post is recovered.
@@ -234,8 +237,8 @@ fn the_leash_outreaches_the_bombard() {
     // back before ever touching the gun shelling it.
     let bombard_range = UnitKind::Bombard.stats().weapons[0].range;
     assert!(
-        LEASH_RADIUS >= bombard_range,
-        "LEASH_RADIUS must cover the longest weapon reach"
+        RULES.leash_radius >= bombard_range,
+        "RULES.leash_radius must cover the longest weapon reach"
     );
 }
 
@@ -296,7 +299,7 @@ fn a_returning_guard_answers_fire() {
         .filter(|u| u.hp > 0);
     if raider_dead && let Some(u) = survivor {
         assert!(
-            guard_dist(&state, guard, station) <= milli(LEASH_RADIUS) + 8_000,
+            guard_dist(&state, guard, station) <= milli(RULES.leash_radius) + 8_000,
             "the survivor stands inside the bounded zone"
         );
         assert!(
@@ -333,7 +336,7 @@ fn a_player_attack_is_never_leashed() {
         "an explicit attack is a commitment — no tether"
     );
     assert!(
-        milli(u.pos.dist(TilePos::new(5, 10).center())) > milli(LEASH_RADIUS),
+        milli(u.pos.dist(TilePos::new(5, 10).center())) > milli(RULES.leash_radius),
         "and the chase crossed where any leash would have broken it"
     );
 }

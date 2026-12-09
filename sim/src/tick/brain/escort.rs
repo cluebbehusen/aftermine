@@ -9,7 +9,7 @@ use super::combat::acquire_escort_target;
 use super::economy::{approach_patient, patient_rank};
 use crate::ids::{PlayerId, UnitId};
 use crate::state::{Order, PathFollow, Resume, State};
-use crate::stats::{Domain, ESCORT_ENGAGE_RADIUS};
+use crate::stats::{Domain, RULES};
 use chassis::fx::Vec2Fx;
 use chassis::grid::TilePos;
 use std::collections::BTreeMap;
@@ -212,10 +212,10 @@ fn mend(
 }
 
 /// The party member `id` should weld, if any is wounded, on the ground, not
-/// retiring, and within [`ESCORT_ENGAGE_RADIUS`] of the followed body.
+/// retiring, and within [`RULES.escort_engage_radius`](crate::stats::Rules::escort_engage_radius) of the followed body.
 fn patient(state: &State, party: &Party, id: UnitId, escorted: UnitId) -> Option<UnitId> {
     let welder = state.unit(id).expect("caller checked");
-    let reach_sq = ESCORT_ENGAGE_RADIUS * ESCORT_ENGAGE_RADIUS;
+    let reach_sq = RULES.escort_engage_radius * RULES.escort_engage_radius;
     let wounded = |candidate: UnitId| {
         state.unit(candidate).filter(|u| {
             u.id != id

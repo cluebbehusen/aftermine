@@ -26,7 +26,7 @@ import pathlib
 import subprocess
 import tempfile
 
-# The simulation's `SCRAP_NODE_AMOUNT` and `RICH_SCRAP_NODE_AMOUNT`.
+# The simulation's `RULES.scrap_node_amount` and `RULES.rich_scrap_node_amount`.
 SCRAP_NODE_AMOUNT = 400
 RICH_SCRAP_NODE_AMOUNT = 800
 

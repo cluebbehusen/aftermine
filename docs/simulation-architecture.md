@@ -227,7 +227,7 @@ from a snapshot taken after the command phase, never interrupts another order,
 and never takes a building with an active or queued salvage commitment. A trip
 from an idle post takes on no building its team knows to be in danger, judged
 through the same fog-honest snapshot as autonomous harvest work, and at most
-`TEND_CREW_CAP` such welders hold one building: crews are counted from the
+`RULES.tend_crew_cap` such welders hold one building: crews are counted from the
 phase-start snapshot, and joiners past the cap let go at the next phase by an
 owner-relative rank. A patrol leg keeps neither limit.
 
@@ -276,7 +276,7 @@ Routing and steering treat only friendly bodies as obstacles, because steering
 around an unseen enemy would reveal it; hostile bodies meet only the collision
 resolver. Seen enemies shape Harvester and Scout routes only through the team's
 fog-honest danger knowledge. A body whose progress is cancelled by contact for
-`STALL_REPLAN_TICKS` plans again.
+`RULES.stall_replan_ticks` plans again.
 
 A hull wider than the Breaker's radius claims body tiles around its centre tile.
 It routes only where all of them are passable, is seen when any of them is, and
@@ -323,8 +323,8 @@ productive stationary unit holds its position against an approaching one.
 ## Economy, construction, salvage, and repair
 
 A delivery credits the bank exactly once, on the last tick of an uninterrupted
-unload of `UNLOAD_TICKS`. An interrupted or cancelled unload never loses cargo,
-and the deposit event reports what the bank actually credited.
+unload of `RULES.unload_ticks`. An interrupted or cancelled unload never loses
+cargo, and the deposit event reports what the bank actually credited.
 
 Recurring income runs in the production phase. Foundry support for an Extractor
 never stacks and is computed from the two footprints, so it adds no serialized
@@ -365,20 +365,20 @@ service on the tier it left, never with more health than it had when the upgrade
 began.
 
 An assembly cradle is paid in full when placed and never completes. At most
-`ASSEMBLY_CREW_CAP` workers hold it, and a newcomer is admitted only in place of
-a strictly slower holder; crews settle after the command phase and again at the
-end of the tick. When its last work lands the cradle leaves the world and its
-machine stands up at its centre, reported as `UnitAssembled`.
+`RULES.assembly_crew_cap` workers hold it, and a newcomer is admitted only in
+place of a strictly slower holder; crews settle after the command phase and
+again at the end of the tick. When its last work lands the cradle leaves the
+world and its machine stands up at its centre, reported as `UnitAssembled`.
 
-`Retire` takes own units apart at a Crucible over `RETIRE_TICKS`. Cleanup
+`Retire` takes own units apart at a Crucible over `RULES.retire_ticks`. Cleanup
 removes them after every damage source of the tick, so a unit killed that tick
 wrecks instead. The refund, scaled by health, stays below the repair rate, so
 welding a machine and then retiring it always loses scrap.
 
 Building repair and field welding bill per accepted hp. Repair Bays feed the
 same unit-heal and building-work resolvers. Each Bay serves at most
-`REPAIR_BAY_PATIENTS` units, Bays choose in building id order, and a later Bay
-skips units an earlier one took. Units have first claim on limited scrap. A
+`RULES.repair_bay_patients` units, Bays choose in building id order, and a later
+Bay skips units an earlier one took. Units have first claim on limited scrap. A
 structure with an active or queued salvage commitment gets no automatic repair,
 which keeps repair and teardown mutually exclusive. Concurrent sources share the
 patient's missing health, fully unusable paid work is refunded, and nothing
@@ -408,10 +408,10 @@ radar are both lost.
 Automatic acquisition prefers visible enemies over radar contacts and never
 picks a remembered building. Exact ties go by bearing from the unit's nose, then
 id. A unit fighting a victim it chose itself looks again only on ticks that are
-multiples of `TARGET_RECHECK_TICKS`, the same ticks for every unit, and switches
-only to a clearly better victim, so equal victims never trade places. A defense
-takes the target it could fire on soonest, so it never swings between two
-targets that stand still.
+multiples of `RULES.target_recheck_ticks`, the same ticks for every unit, and
+switches only to a clearly better victim, so equal victims never trade places. A
+defense takes the target it could fire on soonest, so it never swings between
+two targets that stand still.
 
 The rules for which terrain and levels block fire, splash and blasts live in
 `sim/src/tick/fire.rs`. Aircraft crashes and warheads ignore peaks and levels.
