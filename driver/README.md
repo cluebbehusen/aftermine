@@ -99,11 +99,11 @@ has the fixed workloads and size guards to compare a change against its base.
 
 ## Test suites
 
-- `tests/hashes.rs` runs seven small scenarios without bots: economy,
-  construction, ground combat, air transport, fog and targeting, parking radar,
-  and team victory. Each asserts the expected commands and events before
-  comparing milestone hashes from `tests/goldens/state-hashes.json`, which CI
-  checks on every platform.
+- `tests/hashes.rs` runs small rule scenarios without bots, from economy and
+  construction to the Maw, the Roc and warheads. Each asserts the expected
+  commands and events before comparing milestone hashes from
+  `tests/goldens/state-hashes.json`, which CI checks on every platform. Its
+  `stats#` rows fingerprint the unit and structure tables and `stats::RULES`.
 - `tests/lockstep.rs` runs a netplay host and two clients in one process over
   delayed links on a virtual clock, and checks that every machine executes the
   same batches. It covers stalled, stuck, disconnected and diverged peers and a

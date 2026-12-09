@@ -692,8 +692,309 @@ fn radar() -> BTreeMap<String, String> {
     p.finish()
 }
 
+/// The ids of `player`'s units of `kind`, in id order.
+fn units_of(p: &Probe, player: u8, kind: UnitKind) -> Vec<UnitId> {
+    p.state
+        .units()
+        .iter()
+        .filter(|u| u.player == PlayerId(player) && u.kind == kind)
+        .map(|u| u.id)
+        .collect()
+}
+
+/// Whether `attacker` has landed a hit on any of `targets`.
+fn hit(p: &Probe, attacker: UnitId, targets: &[UnitId]) -> bool {
+    p.events.iter().any(|e| {
+        matches!(e, Event::AttackHit { attacker: a, target: Some(Target::Unit(t)), .. }
+            if *a == attacker && targets.contains(t))
+    })
+}
+
+/// Sentinels driven against a standing Maw from every side: the one at its
+/// front is crushed, whatever way the Maw faces.
+fn maw() -> BTreeMap<String, String> {
+    let sentinel = |dx, dy| unit(1, UnitKind::Sentinel, 20 + dx, 15 + dy);
+    let mut p = Probe::new(arena(
+        "maw",
+        vec![
+            unit(0, UnitKind::Maw, 20, 15),
+            sentinel(6, 0),
+            sentinel(-6, 0),
+            sentinel(0, 6),
+            sentinel(0, -6),
+        ],
+    ));
+    let maw = p.unit(0, UnitKind::Maw);
+    let sentinels = units_of(&p, 1, UnitKind::Sentinel);
+    p.command(
+        1,
+        Command::Run {
+            units: sentinels.clone(),
+            goal: TilePos::new(20, 15),
+            queue: false,
+        },
+    );
+    p.until("a crushing hit", 300, |p| hit(p, maw, &sentinels));
+    p.mark("crush");
+    p.until("a crushed sentinel", 300, |p| {
+        sentinels.iter().any(|s| p.state.unit(*s).is_none())
+    });
+    p.mark("crushed");
+    p.finish()
+}
+
+/// A Roc's bay builds a drone on its own, and its mounted guns, which choose
+/// their own targets, fire on a machine ahead as it flies in.
+fn roc() -> BTreeMap<String, String> {
+    let mut p = Probe::new(arena(
+        "roc",
+        vec![
+            unit(0, UnitKind::Roc, 8, 15),
+            unit(1, UnitKind::Breaker, 18, 15),
+        ],
+    ));
+    let roc = p.unit(0, UnitKind::Roc);
+    let target = p.unit(1, UnitKind::Breaker);
+    let build = UnitKind::Drone.stats().train_ticks;
+    p.until("a docked drone", u64::from(build) + 5, |p| {
+        p.state.unit(roc).unwrap().bay.unwrap().docked > 0
+    });
+    p.mark("drone");
+    p.command(
+        0,
+        Command::Run {
+            units: vec![roc],
+            goal: TilePos::new(14, 15),
+            queue: false,
+        },
+    );
+    p.until("a mounted gun's hit", 400, |p| hit(p, roc, &[target]));
+    p.mark("guns");
+    p.finish()
+}
+
+/// A Sapper cracks a wall and is consumed, and a buried charge detonates
+/// under a hostile machine that drives over it.
+fn demolition() -> BTreeMap<String, String> {
+    let mut scenario = arena(
+        "demolition",
+        vec![
+            unit(0, UnitKind::Sapper, 6, 10),
+            // The spotter that makes the order on the wall fog-legal.
+            unit(0, UnitKind::Kestrel, 11, 8),
+            unit(0, UnitKind::Warden, 5, 20),
+        ],
+    );
+    scenario.buildings = vec![
+        BuildingSpec {
+            player: 1,
+            kind: BuildingKind::Barricade,
+            x: 12,
+            y: 10,
+        },
+        BuildingSpec {
+            player: 1,
+            kind: BuildingKind::ScuttleCharge,
+            x: 11,
+            y: 20,
+        },
+    ];
+    let mut p = Probe::new(scenario);
+    let sapper = p.unit(0, UnitKind::Sapper);
+    let warden = p.unit(0, UnitKind::Warden);
+    let wall = p.building(1, BuildingKind::Barricade);
+    p.command(
+        0,
+        Command::Attack {
+            units: vec![sapper],
+            target: Target::Building(wall).into(),
+            queue: false,
+        },
+    );
+    p.until("the Sapper spent on the wall", 400, |p| {
+        p.state.unit(sapper).is_none()
+    });
+    assert!(
+        p.state.building(wall).map_or(0, |wall| wall.hp)
+            < BuildingKind::Barricade.base_stats().max_hp,
+        "the charge cracked the wall"
+    );
+    p.mark("breach");
+    p.command(
+        0,
+        Command::Run {
+            units: vec![warden],
+            goal: TilePos::new(16, 20),
+            queue: false,
+        },
+    );
+    p.until("a detonation", 400, |p| {
+        p.events
+            .iter()
+            .any(|e| matches!(e, Event::ChargeDetonated { .. }))
+    });
+    assert_eq!(
+        p.state.unit(warden).unwrap().hp,
+        UnitKind::Warden.stats().max_hp - aftermine_sim::stats::RULES.charge_damage
+    );
+    p.mark("charge");
+    p.finish()
+}
+
+/// A Mantle shoots down the shell a Bombard aims at the unit it guards.
+fn point_defense() -> BTreeMap<String, String> {
+    let mut p = Probe::new(arena(
+        "point-defense",
+        vec![
+            unit(0, UnitKind::Bombard, 5, 10),
+            // The spotter that makes the order fog-legal.
+            unit(0, UnitKind::Sentinel, 6, 10),
+            unit(1, UnitKind::Scuttler, 12, 10),
+            unit(1, UnitKind::Mantle, 13, 11),
+        ],
+    ));
+    let bombard = p.unit(0, UnitKind::Bombard);
+    let ward = p.unit(1, UnitKind::Scuttler);
+    let mantle = p.unit(1, UnitKind::Mantle);
+    p.command(
+        0,
+        Command::Attack {
+            units: vec![bombard],
+            target: Target::Unit(ward).into(),
+            queue: false,
+        },
+    );
+    p.until("a shell in the air", 300, |p| {
+        p.events
+            .iter()
+            .any(|e| matches!(e, Event::ShellLaunched { .. }))
+    });
+    p.mark("launched");
+    p.until("an interception", 100, |p| {
+        p.events
+            .iter()
+            .any(|e| matches!(e, Event::ShellIntercepted { defender, .. } if *defender == mantle))
+    });
+    assert!(
+        !p.events
+            .iter()
+            .any(|e| matches!(e, Event::ShellLanded { .. })),
+        "a stopped shell never lands"
+    );
+    assert!(
+        p.state.shells().is_empty(),
+        "the stopped shell left the air"
+    );
+    p.mark("intercepted");
+    p.finish()
+}
+
+/// A Spire assembles a prepaid round and strikes the enemy Foundry.
+fn warheads() -> BTreeMap<String, String> {
+    let mut scenario = arena("warheads", vec![]);
+    scenario.buildings = vec![BuildingSpec {
+        player: 0,
+        kind: BuildingKind::Spire,
+        x: 8,
+        y: 4,
+    }];
+    let mut p = Probe::new(scenario);
+    let spire = p.building(0, BuildingKind::Spire);
+    let foundry = p.building(1, BuildingKind::Foundry);
+    let round = BuildingKind::Spire.magazine().unwrap().round_ticks;
+    p.command(0, Command::OrderRound { building: spire });
+    p.until("an assembled round", u64::from(round) + 5, |p| {
+        p.state
+            .building(spire)
+            .unwrap()
+            .magazine
+            .is_some_and(|m| m.loaded > 0)
+    });
+    p.mark("loaded");
+    let hp = p.state.building(foundry).unwrap().hp;
+    let target = p.state.building(foundry).unwrap().anchor;
+    p.command(
+        0,
+        Command::Launch {
+            building: spire,
+            target,
+        },
+    );
+    p.until("a launch", 100, |p| {
+        p.events
+            .iter()
+            .any(|e| matches!(e, Event::WarheadLaunched { .. }))
+    });
+    p.mark("launched");
+    p.until("an impact", 1000, |p| {
+        p.events
+            .iter()
+            .any(|e| matches!(e, Event::WarheadLanded { .. }))
+    });
+    assert!(p.state.building(foundry).unwrap().hp < hp, "the strike hit");
+    p.mark("struck");
+    p.finish()
+}
+
+/// Fingerprints of every number the simulation plays by, so a change to
+/// one moves a row whether or not a staged fight happens to use it: the unit
+/// and structure tables, with the per-kind facts their methods hold, and
+/// the rules.
+fn stats() -> BTreeMap<String, String> {
+    use aftermine_sim::stats::{RULES, WARHEAD};
+    let row = |name: &str, hash: u64| (format!("stats#{name}"), aftermine_protocol::hash_hex(hash));
+    let units: Vec<_> = UnitKind::ALL
+        .into_iter()
+        .map(|kind| {
+            (
+                kind,
+                kind.stats(),
+                kind.crushes(),
+                kind.crushable(),
+                kind.assembled(),
+            )
+        })
+        .collect();
+    let structures: Vec<_> = BuildingKind::ALL
+        .into_iter()
+        .map(|kind| {
+            (
+                kind,
+                kind.tiers(),
+                kind.ordnance(),
+                kind.size(),
+                kind.warhead_resistance_permille(),
+                kind.crew_pads(),
+                kind.assembles(),
+                kind.gun_rests(),
+                (kind.fits_ramp(), kind.is_wall()),
+                (
+                    kind.is_drop_off(),
+                    kind.is_stealthy(),
+                    kind.public_once_started(),
+                ),
+                (0..kind.tiers().len())
+                    .map(|tier| {
+                        let tier = u8::try_from(tier).unwrap();
+                        (
+                            kind.is_public(tier),
+                            kind.upgrade_needs_foundry_support(tier),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    BTreeMap::from([
+        row("units", chassis::hash::state_hash(&units)),
+        row("structures", chassis::hash::state_hash(&structures)),
+        row("rules", chassis::hash::state_hash(&(RULES, WARHEAD))),
+    ])
+}
+
 pub fn compute_hashes() -> BTreeMap<String, String> {
     [
+        stats(),
         economy(),
         construction(),
         ground(),
@@ -701,6 +1002,11 @@ pub fn compute_hashes() -> BTreeMap<String, String> {
         fog(),
         teams(),
         radar(),
+        maw(),
+        roc(),
+        demolition(),
+        point_defense(),
+        warheads(),
     ]
     .into_iter()
     .flatten()
