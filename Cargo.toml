@@ -72,8 +72,8 @@ similar_names = "allow"
 # targets stored the same way up as under OpenGL, and draw-call capture with
 # its uniforms applied. Drop each patch once releases carry its changes.
 [patch.crates-io]
-miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "ead0e197f631542859ac7ce4bed2a689e9c259e0" }
-macroquad = { git = "https://github.com/cluebbehusen/macroquad", rev = "fa30af27337202ea6af4f30bf5eb9dc477674702" }
+miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "db76c15a1ac01203108a49c0cd0e959f0a3acfc3" }
+macroquad = { git = "https://github.com/cluebbehusen/macroquad", rev = "36fa26a748f0cc656af33a5ef722a5deaa1f6816" }
 
 # `cargo run` is how the game is played day to day, and an unoptimized
 # `fixed`-point sim ticks ~25x slower than release — big battles would eat
