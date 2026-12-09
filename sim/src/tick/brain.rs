@@ -291,7 +291,7 @@ pub(super) fn run(
                     withdrawing,
                     events,
                 ) {
-                    reach.forget_ground();
+                    forget_opened_ground(&mut reach, &mut harvest_danger_by_team);
                 }
             }
             Order::Attack { .. } => combat::attack_known(
@@ -473,6 +473,18 @@ fn team_danger<'a>(
     let player = state.unit(id).expect("live unit").player;
     let team = state.player(player).team as usize;
     dangers[team].get_or_insert_with(|| crate::vision::GroundSalvageDanger::capture(state, player))
+}
+
+/// Drops every reachability answer of the phase after a harvest emptied a
+/// node and opened its tile.
+fn forget_opened_ground(
+    reach: &mut super::reach::Reach,
+    dangers: &mut [Option<crate::vision::GroundSalvageDanger>],
+) {
+    reach.forget_ground();
+    for danger in dangers.iter_mut().flatten() {
+        danger.forget_known_ground_labels();
+    }
 }
 
 mod combat;

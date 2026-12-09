@@ -935,7 +935,7 @@ pub(crate) struct GroundSalvageDanger {
     lanes: Vec<Cell<u16>>,
     path_scratch: RefCell<AstarScratch>,
     /// Components of the ground the team knows as passable, built on first
-    /// use; see [`Self::known_ground_labels`].
+    /// use and dropped when a node opens; see [`Self::known_ground_labels`].
     known_ground_labels: OnceCell<Vec<u32>>,
     /// What failed safe searches from outside every envelope reached this
     /// phase; see [`Self::safe_route_impossible`].
@@ -1243,10 +1243,18 @@ impl GroundSalvageDanger {
 
     /// The components of the ground the team knows as passable, labelled as
     /// [`chassis::path::cardinal_components`] by `open` on the first call of
-    /// the phase. Every caller must pass the same predicate.
+    /// the phase or since a node opened. Every caller must pass the same
+    /// predicate.
     pub(crate) fn known_ground_labels(&self, open: impl FnMut(TilePos) -> bool) -> &[u32] {
         self.known_ground_labels
             .get_or_init(|| chassis::path::cardinal_components(self.width, self.height, open))
+    }
+
+    /// Drops the known-ground labels after a harvest emptied a node: a
+    /// visible node's live scrap is the one input of known ground that can
+    /// change within a phase.
+    pub(crate) fn forget_known_ground_labels(&mut self) {
+        self.known_ground_labels.take();
     }
 
     /// Runs one A* query while reusing this team phase's allocation storage.

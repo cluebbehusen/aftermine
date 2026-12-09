@@ -366,3 +366,6 @@ fn distance_sq(a: TilePos, b: TilePos) -> i32 {
     let (dx, dy) = (a.x - b.x, a.y - b.y);
     dx * dx + dy * dy
 }
+
+#[cfg(test)]
+mod tests;
