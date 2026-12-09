@@ -9,7 +9,7 @@ fn resource_markers_age_with_world_memories_and_refresh_on_sight() {
     assert!(!game.my_vision().visible(hidden));
     for (age, expected) in [(0.0, 0.4), (45.0, 0.29), (90.0, 0.18), (900.0, 0.18)] {
         game.presentation
-            .last_seen
+            .salvage_seen
             .borrow_mut()
             .insert((hidden.x, hidden.y), game.presentation.fx_time() - age);
         assert!((resource_marker_opacity(&game.view(), hidden) - expected).abs() < 0.0001);
@@ -23,12 +23,12 @@ fn resource_markers_age_with_world_memories_and_refresh_on_sight() {
     let visible = TilePos::new(8, 4);
     assert!(game.my_vision().visible(visible));
     game.presentation
-        .last_seen
+        .salvage_seen
         .borrow_mut()
         .insert((visible.x, visible.y), game.presentation.fx_time() - 90.0);
     assert_eq!(resource_marker_opacity(&game.view(), visible), 1.0);
     assert_eq!(
-        game.presentation.last_seen.borrow()[&(visible.x, visible.y)],
+        game.presentation.salvage_seen.borrow()[&(visible.x, visible.y)],
         game.presentation.fx_time()
     );
 }

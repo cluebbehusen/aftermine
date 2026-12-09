@@ -42,10 +42,10 @@ fn stale_toward(color: Color, floor: Color, age: f32) -> Color {
     )
 }
 
-/// How long since the player last saw this key. Unstamped memories (from
-/// loaded saves) start aging now.
-fn memory_age(game: &crate::game::Scene<'_>, key: (i32, i32)) -> f32 {
-    let mut seen = game.presentation.last_seen.borrow_mut();
+/// How long since the player last saw the salvage on this tile. Unstamped
+/// memories (from loaded saves) start aging now.
+fn salvage_age(game: &crate::game::Scene<'_>, key: (i32, i32)) -> f32 {
+    let mut seen = game.presentation.salvage_seen.borrow_mut();
     let stamp = *seen
         .entry(key)
         .or_insert_with(|| game.presentation.fx_time());
@@ -251,7 +251,7 @@ impl MinimapPaint {
                     // off-camera would keep fading from its old timestamp.
                     if tile.scrap > 0 || tile.wreck > 0 {
                         game.presentation
-                            .last_seen
+                            .salvage_seen
                             .borrow_mut()
                             .insert((pos.x, pos.y), game.presentation.fx_time());
                     }
@@ -262,7 +262,7 @@ impl MinimapPaint {
                     stale_toward(
                         dim(base),
                         dim(MINI_GROUND),
-                        memory_age(game, (pos.x, pos.y)),
+                        salvage_age(game, (pos.x, pos.y)),
                     )
                 } else {
                     dim(base)
@@ -354,7 +354,7 @@ pub(crate) fn draw_minimap(game: &crate::game::Scene<'_>) {
     if !omniscient {
         for ghost in vision.ghosts() {
             let (w, h) = ghost.kind.size();
-            let age = memory_age(game, (ghost.anchor.x, ghost.anchor.y));
+            let age = super::structure_memory_age(game, ghost.anchor);
             // Ghosts keep their dimmed seat color as it fades, so
             // allegiance stays readable when the player plans from memory.
             let color = stale_toward(
