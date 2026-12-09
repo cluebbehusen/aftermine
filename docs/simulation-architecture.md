@@ -252,8 +252,9 @@ A producer's rally is a tile or an own unit, and units born under a unit rally
 escort it. The validator refuses a unit rally that names a unit out of play or
 another seat's unit.
 
-`Scout` legs plan from the scout's team knowledge only, so where a scout goes
-never reveals what its team cannot see.
+Terrain is static and every route reads it. Beyond terrain, `Scout` legs plan
+from the scout's team knowledge only, so where a scout goes never reveals a
+unit, structure or scrap its team cannot see.
 
 ## Movement and collision
 

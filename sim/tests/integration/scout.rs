@@ -3,7 +3,9 @@
 //! waits or gives up when it cannot.
 
 use crate::common;
-use common::{CommandExt, assert_refused, building, cmd, open_arena, orders, run_until, unit};
+use common::{
+    CommandExt, assert_refused, building, cmd, open_arena, open_arena_with, orders, run_until, unit,
+};
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, UnitSpec};
@@ -147,6 +149,100 @@ fn a_scout_with_no_safe_view_waits_then_gives_the_leg_up() {
     );
     assert!(reasons.contains(&StallReason::NoSafeVantage), "{reasons:?}");
     assert_eq!(state.unit(scout).unwrap().tile(), fallback);
+}
+
+/// A field whose east is solid rock from column 20 on, with a scout in the
+/// west and a goal in the rock farther than its sight from any ground.
+fn rock_field() -> (State, UnitId, TilePos) {
+    let state = open_arena_with(
+        60,
+        HEIGHT,
+        vec![unit(0, UnitKind::Surveyor, 4, 12)],
+        |rows| {
+            for row in rows.iter_mut().take(HEIGHT - 1).skip(1) {
+                for cell in row.iter_mut().take(46).skip(20) {
+                    *cell = '#';
+                }
+            }
+        },
+    )
+    .build()
+    .unwrap();
+    let id = state.units()[0].id;
+    (state, id, TilePos::new(32, 12))
+}
+
+#[test]
+fn a_scout_sent_where_no_ground_sees_goes_as_close_as_it_can() {
+    let (mut state, scout, goal) = rock_field();
+    assert!(
+        !sees(TilePos::new(19, 12), goal),
+        "test premise: no ground sees the goal"
+    );
+    let events = scout_until_idle(&mut state, scout, goal, u64::from(SCOUT_HOLD_TICKS));
+    assert_eq!(state.unit(scout).unwrap().tile(), TilePos::new(19, 12));
+    assert_eq!(stalls(&events), [StallReason::NoRoute]);
+}
+
+#[test]
+fn a_scout_short_of_unseen_ground_stops_at_the_crowd_parked_there() {
+    // A one-tile corridor ends at (25, 12), the ground nearest the goal that
+    // the scout can reach, and a parked Sentinel holds that tile.
+    let mut state = open_arena_with(
+        60,
+        HEIGHT,
+        vec![
+            unit(0, UnitKind::Surveyor, 4, 12),
+            unit(0, UnitKind::Sentinel, 25, 12),
+        ],
+        |rows| {
+            for (y, row) in rows.iter_mut().enumerate().take(HEIGHT - 1).skip(1) {
+                let corridor = if y == 12 { 26 } else { 20 };
+                for cell in row.iter_mut().take(46).skip(corridor) {
+                    *cell = '#';
+                }
+            }
+        },
+    )
+    .build()
+    .unwrap();
+    let scout = state.units()[0].id;
+    let home = TilePos::new(4, 6);
+    let mut events = state
+        .tick(&[
+            cmd(0, orders::scout([scout], TilePos::new(36, 12))),
+            cmd(0, orders::run([scout], home).queued()),
+        ])
+        .events;
+    events.extend(run_until(&mut state, 600, |state, _| {
+        state.unit(scout).unwrap().order == Order::Idle
+    }));
+    assert_eq!(state.unit(scout).unwrap().tile(), home);
+    assert_eq!(stalls(&events), [StallReason::NoRoute]);
+}
+
+#[test]
+fn a_scout_beyond_the_search_budget_still_finds_its_nearest_ground() {
+    // A rock band splits a large map, and the ground nearest the goal lies
+    // across it. The scout's side holds more tiles than one route search
+    // may expand.
+    let state = open_arena_with(
+        256,
+        256,
+        vec![unit(0, UnitKind::Surveyor, 10, 100)],
+        |rows| {
+            for row in rows.iter_mut().take(255).skip(1) {
+                for cell in row.iter_mut().take(151).skip(105) {
+                    *cell = '#';
+                }
+            }
+        },
+    );
+    let mut state = state.build().unwrap();
+    let scout = state.units()[0].id;
+    let events = scout_until_idle(&mut state, scout, TilePos::new(128, 100), 900);
+    assert_eq!(state.unit(scout).unwrap().tile(), TilePos::new(104, 100));
+    assert_eq!(stalls(&events), [StallReason::NoRoute]);
 }
 
 #[test]

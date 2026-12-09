@@ -406,6 +406,25 @@ pub(super) fn within(set: &LabelSet, label: u32) -> bool {
     label != 0 && set.contains(&label)
 }
 
+/// The tile `accept` admits nearest `target` by squared distance, scanned
+/// in the frame [`Reach::endpoint`] uses for a unit of `player` on `from`,
+/// so mirrored units settle on mirrored tiles.
+pub(super) fn nearest_settle(
+    state: &State,
+    player: PlayerId,
+    target: TilePos,
+    from: TilePos,
+    accept: impl Fn(TilePos) -> bool,
+) -> Option<TilePos> {
+    let reverse = scan_reversed(state, player, target, from);
+    nearest(
+        target,
+        reverse,
+        state.map.width().max(state.map.height()),
+        accept,
+    )
+}
+
 /// The half-turn frame for a unit's endpoint scan: the unit's approach to
 /// the target, falling back to its owner's first Foundry when it stands on
 /// the target itself.

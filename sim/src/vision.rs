@@ -934,6 +934,9 @@ pub(crate) struct GroundSalvageDanger {
     /// arm (a visible tile with live scrap), which is served uncached.
     lanes: Vec<Cell<u16>>,
     path_scratch: RefCell<AstarScratch>,
+    /// Components of the ground the team knows as passable, built on first
+    /// use; see [`Self::known_ground_labels`].
+    known_ground_labels: OnceCell<Vec<u32>>,
     /// What failed safe searches from outside every envelope reached this
     /// phase; see [`Self::safe_route_impossible`].
     safe_proofs: RefCell<Vec<SafeProof>>,
@@ -1078,6 +1081,7 @@ impl GroundSalvageDanger {
             threat_cells: OnceCell::new(),
             lanes,
             path_scratch: RefCell::new(AstarScratch::default()),
+            known_ground_labels: OnceCell::new(),
             safe_proofs: RefCell::new(Vec::new()),
             #[cfg(test)]
             route_searches: Cell::new(0),
@@ -1235,6 +1239,14 @@ impl GroundSalvageDanger {
         let index = row.partition_point(|&(_, end)| end < tile.x);
         row.get(index)
             .is_some_and(|&(start, end)| tile.x >= start && tile.x <= end)
+    }
+
+    /// The components of the ground the team knows as passable, labelled as
+    /// [`chassis::path::cardinal_components`] by `open` on the first call of
+    /// the phase. Every caller must pass the same predicate.
+    pub(crate) fn known_ground_labels(&self, open: impl FnMut(TilePos) -> bool) -> &[u32] {
+        self.known_ground_labels
+            .get_or_init(|| chassis::path::cardinal_components(self.width, self.height, open))
     }
 
     /// Runs one A* query while reusing this team phase's allocation storage.
