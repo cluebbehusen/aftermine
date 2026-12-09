@@ -231,7 +231,7 @@ pub(super) fn stand_up(state: &mut State, assembled: &[BuildingId], events: &mut
         let pos = crate::geometry::footprint_center(anchor, building_kind.size());
         state.stamp_building_occupancy(index, false);
         crate::vision::forget_public_building(state, player, building_kind, anchor);
-        crate::vision::forget_observed_building(state, id, false);
+        crate::vision::forget_observed_building(state, id);
         super::commands::clear_site_orders(state, player, id);
         state.buildings.retain(|b| b.id != id);
         let unit = state.spawn_unit(player, kind, pos);

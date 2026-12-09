@@ -1778,8 +1778,11 @@ pub(crate) fn forget_public_building(
     }
 }
 
-/// Forget a building only when its removal itself was observable.
-pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId, detonated: bool) {
+/// Forget a building for every seat that saw its removal: one in sight of
+/// its ground, whether or not it could see through a charge's stealth. A
+/// hostile site still awaiting its builder was never on show, so its
+/// removal is not either.
+pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId) {
     let Some(b) = state.building(id) else {
         return;
     };
@@ -1788,7 +1791,7 @@ pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId,
         .filter(|&index| {
             let viewer = PlayerId::from_index(index);
             b.tiles().any(|t| state.vision(viewer).visible(t))
-                && (detonated || state.building_apparent(viewer, b))
+                && !(b.provisional() && state.hostile(viewer, b.player))
         })
         .collect();
     for index in viewers {

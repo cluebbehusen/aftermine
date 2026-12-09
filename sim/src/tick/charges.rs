@@ -141,7 +141,7 @@ fn detonate(state: &mut State, slot: usize, events: &mut Vec<Event>) {
         let blast = RULES.charge_blast_radius + crate::stats::hull_excess(u.kind.stats().radius);
         u.pos.dist_sq(center) <= blast * blast
     };
-    crate::vision::forget_observed_building(state, id, true);
+    crate::vision::forget_observed_building(state, id);
     state.buildings[slot].hp = 0;
     events.push(Event::ChargeDetonated {
         building: id,
