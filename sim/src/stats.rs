@@ -563,6 +563,13 @@ impl UnitStats {
         self.weapons.iter().any(|w| w.targets.covers(domain))
     }
 
+    /// Whether an attack order on a target in `domain` has this kind
+    /// fight it: a weapon covers the domain, or a demolition charge,
+    /// which covers ground the way a weapon would.
+    pub fn can_attack(&self, domain: Domain) -> bool {
+        self.can_target(domain) || (self.demolition.is_some() && domain == Domain::Ground)
+    }
+
     /// The longest reach of any weapon covering the given domain, from the
     /// hull's centre.
     pub fn max_range_vs(&self, domain: Domain) -> Option<Fx> {
@@ -2985,6 +2992,12 @@ pub struct Rules {
     /// of. One ring is not enough: the ground follower cuts corners within a
     /// tile of the planned path, closer than [`RULES.charge_trigger_radius`](Rules::charge_trigger_radius).
     pub scout_charge_avoid_radius: i32,
+    /// Tiles past a visible enemy's fire inside which a scout that outruns it
+    /// still backs away. Farther out, inside the enemy's
+    /// [`RULES.harvest_mobile_danger_margin`](Rules::harvest_mobile_danger_margin), the scout keeps to its way without
+    /// stepping closer: turning back would hand the chaser the ground it cannot
+    /// make up.
+    pub scout_fire_cushion: Fx,
     /// Chebyshev reach of the search for safe ground when a scout finds itself
     /// in danger. It covers the widest known envelope: an Avalanche's reach plus
     /// [`RULES.harvest_mobile_danger_margin`](Rules::harvest_mobile_danger_margin).
@@ -3068,6 +3081,10 @@ pub struct Rules {
     /// for a better one. Every unit looks on the same ticks, so mirrored armies
     /// look alike.
     pub target_recheck_ticks: crate::Tick,
+    /// How far inside its reach, in tiles, an attacker following a fleeing
+    /// machine closes before it keeps pace instead: the cushion that keeps the
+    /// chase in reach as its victim weaves.
+    pub chase_hold: Fx,
     /// How far from the escorted unit an escort looks for a fight, in tiles,
     /// capped by its own aggro range. Welders mend escort-party members within
     /// the same distance of it.
@@ -3185,6 +3202,7 @@ pub const RULES: Rules = Rules {
     harvest_replan_period: 4,
     scout_hold_ticks: 160,
     scout_charge_avoid_radius: 2,
+    scout_fire_cushion: Fx::lit("1"),
     scout_retreat_radius: 18,
     arrival_near: Fx::lit("1.5"),
     crowd_chain_reach: Fx::lit("16"),
@@ -3204,6 +3222,7 @@ pub const RULES: Rules = Rules {
     leash_reacquire_cooldown: 60,
     leash_station_ticks: 40,
     target_recheck_ticks: 10,
+    chase_hold: Fx::lit("0.5"),
     escort_engage_radius: Fx::lit("7"),
     launch_radius: Fx::lit("6"),
     drone_leash: Fx::lit("4"),

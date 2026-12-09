@@ -24,7 +24,7 @@ pub(crate) type Measure<'a> = &'a dyn Fn(Face, &str, f32) -> f32;
 /// Measures against the window's fonts; needs the macroquad context.
 pub(crate) fn window_measure(face: Face, text: &str, size: f32) -> f32 {
     match face {
-        Face::Body => measure_text(text, None, crate::numeric::font_size(size), 1.0).width,
+        Face::Body => crate::typography::measure_body(text, crate::numeric::font_size(size)).width,
         Face::Display => crate::typography::measure(text, size).width,
     }
 }

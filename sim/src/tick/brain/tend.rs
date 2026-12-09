@@ -1,7 +1,8 @@
 //! Tending: workers welding wounded own ground machines and damaged own
 //! buildings they come across, on a patrol leg or on a trip out from an idle
 //! post. A trip from an idle post takes on no building its team knows to be
-//! in danger, judged as autonomous harvest work judges it, and at most
+//! in danger, judged as autonomous harvest work judges it, unless the worker
+//! already stands beside it, and at most
 //! [`RULES.tend_crew_cap`](crate::stats::Rules::tend_crew_cap) such welders hold one building.
 
 use super::super::reach::Reach;
@@ -17,6 +18,7 @@ use crate::ids::{BuildingId, Target, UnitId};
 use crate::state::{Building, Goal, Order, State};
 use crate::stats::UnitKind;
 use crate::stats::{RULES, next_paid_unit_repair_debit};
+use crate::tick::tile_adjacent_to_rect;
 use crate::vision::GroundSalvageDanger;
 use chassis::fx::Vec2Fx;
 use chassis::grid::TilePos;
@@ -348,9 +350,10 @@ fn keeps(
 /// buildings in range, the first by [`patient_rank`] that a route can bring it
 /// beside. A patient no route reaches is never picked, so no welder plans
 /// toward it tick after tick. With the team's `dangers`, as on a trip from an
-/// idle post, a building at its crew cap or with a footprint tile in known
-/// danger is passed over; danger is a property of the building, so every
-/// welder reads it alike.
+/// idle post, a building at its crew cap is passed over, and so is one with a
+/// footprint tile in known danger unless the welder already stands beside it,
+/// with no walk into that danger left to avoid. Danger is a property of the
+/// building, so every welder that would walk reads it alike.
 fn pick(
     state: &State,
     reach: &mut Reach,
@@ -382,7 +385,10 @@ fn pick(
             }
             Target::Building(id) => {
                 let b = state.building(id).expect("a captured patient stands");
-                if let Some(dangers) = dangers.as_deref_mut() {
+                let tile = unit.tile();
+                let beside =
+                    b.contains(tile) || tile_adjacent_to_rect(tile, b.anchor, b.kind.size());
+                if !beside && let Some(dangers) = dangers.as_deref_mut() {
                     let danger = super::team_danger(dangers, state, welder);
                     if b.tiles().any(|tile| danger.contains(tile)) {
                         return false;

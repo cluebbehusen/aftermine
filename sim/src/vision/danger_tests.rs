@@ -436,6 +436,8 @@ fn static_egress_cannot_approach_an_overlapping_gun_or_cross_radar_or_mobile_fir
     mobile.mobile.push(MobileGroundPressure {
         pos: to.center(),
         reach_sq: Fx::from_num(16),
+        fire_sq: Fx::from_num(4),
+        speed: Fx::lit("0.1"),
         strength: 100,
         hostile: true,
     });
@@ -485,6 +487,8 @@ fn threat_cells_agree_with_a_walk_over_every_record() {
         danger.mobile.push(MobileGroundPressure {
             pos: TilePos::new(x, y).center() + Vec2Fx::new(Fx::lit("0.2"), -Fx::lit("0.4")),
             reach_sq: reach * reach,
+            fire_sq: Fx::ONE,
+            speed: Fx::lit("0.1"),
             strength: (y.rem_euclid(7) as u64 + 1) * 40,
             hostile: x % 2 == 0,
         });
@@ -580,6 +584,8 @@ fn a_scout_backs_away_from_mobile_fire_but_never_toward_it() {
     danger.mobile.push(MobileGroundPressure {
         pos: TilePos::new(10, 4).center(),
         reach_sq: Fx::from_num(16),
+        fire_sq: Fx::from_num(4),
+        speed: Fx::lit("0.1"),
         strength: 100,
         hostile: true,
     });
@@ -622,7 +628,7 @@ fn cached_scout_queries_match_the_snapshot_predicate() {
     for y in -1..=state.map.height() {
         for x in -1..=state.map.width() {
             let tile = TilePos::new(x, y);
-            let reference = danger.scout_threatened(tile, None);
+            let reference = danger.scout_threatened(tile, None, None);
             assert_eq!(danger.scout_contains(tile), reference, "{tile}");
             assert_eq!(danger.scout_contains(tile), reference, "cached {tile}");
         }
@@ -654,10 +660,14 @@ fn indexed_charges_agree_with_a_walk_over_every_charge() {
                     next <= radius && from.is_none_or(|from| next <= charge.chebyshev(from))
                 })
             };
-            assert_eq!(danger.scout_threatened(tile, None), near(None), "{tile}");
+            assert_eq!(
+                danger.scout_threatened(tile, None, None),
+                near(None),
+                "{tile}"
+            );
             for from in froms {
                 assert_eq!(
-                    danger.scout_threatened(tile, Some(from)),
+                    danger.scout_threatened(tile, Some(from), None),
                     near(Some(from)),
                     "{from} -> {tile}"
                 );
@@ -750,5 +760,29 @@ fn a_full_incident_memory_evicts_the_mirrored_point_on_one_tile_after_a_half_tur
             .map(|&(tile, from)| (half_turn(tile), from.opposite()))
             .collect::<std::collections::BTreeSet<_>>(),
         survivors(true)
+    );
+}
+
+#[test]
+fn only_its_fire_presses_a_scout_that_outruns_an_enemy() {
+    let mut danger = static_egress_danger();
+    danger.statics.clear();
+    // Four tiles of reach, two of them fire plus the scout's cushion.
+    danger.mobile.push(MobileGroundPressure {
+        pos: TilePos::new(10, 4).center(),
+        reach_sq: Fx::from_num(16),
+        fire_sq: Fx::from_num(4),
+        speed: Fx::lit("0.1"),
+        strength: 100,
+        hostile: true,
+    });
+    let (band, fire) = (TilePos::new(7, 4), TilePos::new(9, 4));
+    let (faster, slower) = (Fx::lit("0.2"), Fx::lit("0.05"));
+    assert!(danger.scout_contains(band) && danger.scout_contains(fire));
+    assert!(!danger.scout_pressed(band, faster), "it outruns the enemy");
+    assert!(danger.scout_pressed(fire, faster), "but not its fire");
+    assert!(
+        danger.scout_pressed(band, slower),
+        "a slower scout backs off"
     );
 }

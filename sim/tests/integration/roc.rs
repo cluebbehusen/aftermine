@@ -299,6 +299,85 @@ fn an_attack_move_stops_to_fight_what_it_meets_and_then_flies_on() {
     );
 }
 
+/// A Roc attack-moving west at a hostile Foundry whose near face stands
+/// just to port of its line, with a Kestrel over the Foundry to keep it seen.
+fn passing_a_foundry() -> (State, UnitId, aftermine_sim::BuildingId) {
+    let mut scenario = open_arena(
+        WIDTH,
+        HEIGHT,
+        vec![
+            unit(0, UnitKind::Roc, 26, 8),
+            unit(0, UnitKind::Kestrel, 12, 12),
+        ],
+    );
+    scenario.players = players(0);
+    scenario
+        .buildings
+        .push(building(1, BuildingKind::Foundry, 11, 9));
+    let mut state = scenario.build().unwrap();
+    let id = roc(&state);
+    let foundry = building_id(&state, |b| {
+        b.kind == BuildingKind::Foundry && b.anchor == TilePos::new(11, 9)
+    });
+    state.tick(&[cmd(0, orders::hunt([id], TilePos::new(2, 8)))]);
+    (state, id, foundry)
+}
+
+#[test]
+fn an_attack_move_closes_until_both_guns_reach_a_structure_off_its_line() {
+    let (mut state, id, foundry) = passing_a_foundry();
+    let range = UnitKind::Roc.stats().weapons[0].range;
+    let mut turned_to = state.unit(id).unwrap().heading;
+    for _ in 0..600 {
+        state.tick(&[]);
+        let unit = state.unit(id).unwrap();
+        let settled = unit.heading == turned_to;
+        turned_to = unit.heading;
+        // Held still, and done turning to face the Foundry.
+        if matches!(unit.order, Order::Hunt { .. }) && unit.path.is_none() && settled {
+            let b = state.building(foundry).unwrap();
+            for slot in [0, 1] {
+                let gun = pivot(&state, id, slot);
+                assert!(
+                    gun.dist(b.closest_point_to(gun)) <= range,
+                    "it held where gun {slot} cannot reach"
+                );
+            }
+            return;
+        }
+    }
+    panic!("it never stopped to fight the Foundry");
+}
+
+#[test]
+fn an_attack_move_holds_still_once_it_fights() {
+    let (mut state, id, foundry) = passing_a_foundry();
+    let mut fighting = false;
+    let (mut toggles, mut reversals) = (0, 0);
+    let mut last = state.unit(id).unwrap().clone();
+    let mut last_turn = 0i16;
+    for _ in 0..600 {
+        let events = state.tick(&[]).events;
+        if state.building(foundry).is_none() {
+            break;
+        }
+        let now = state.unit(id).unwrap().clone();
+        fighting |= !shots(&events, id).is_empty();
+        if fighting {
+            toggles += usize::from(now.path.is_some() != last.path.is_some());
+            let turn = i16::from(now.heading.wrapping_sub(last.heading).cast_signed());
+            if turn != 0 {
+                reversals += usize::from(turn.signum() == -last_turn.signum());
+                last_turn = turn;
+            }
+        }
+        last = now;
+    }
+    assert!(fighting);
+    assert!(toggles <= 1, "it stops once, then holds: {toggles} toggles");
+    assert!(reversals == 0, "its turn never swings back: {reversals}");
+}
+
 #[test]
 fn a_hostile_that_can_hit_the_hull_outranks_a_nearer_machine() {
     let mut state = staged(vec![

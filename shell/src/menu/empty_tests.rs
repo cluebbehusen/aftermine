@@ -62,7 +62,7 @@ fn a_touch_drag_scrolls_a_long_list_without_activating() {
     menu.heading = Heading::Wordmark;
     assert!(menu.item_rect(39).is_none(), "Back starts below the window");
     let x = menu.item_rect(0).expect("first row").center().x;
-    for _ in 0..10 {
+    for _ in 0..15 {
         assert_eq!(
             drag(&mut menu, 7, x, 330.0, 180.0),
             None,
@@ -76,11 +76,12 @@ fn a_touch_drag_scrolls_a_long_list_without_activating() {
     let mut mouse = vec2(0.0, 0.0);
     let tapped = menu.handle(&tap(8, back), &mut mouse);
     assert_eq!(tapped.map(|picked| picked.value), Some(39));
+    let bottom = menu.visible_range()[0];
     drag(&mut menu, 9, x, 180.0, 330.0);
     assert_eq!(
         menu.visible_range()[0],
-        30,
-        "dragging down 150 px of 30 px rows shows five earlier rows"
+        bottom - 3,
+        "dragging down 150 px of 44 px rows shows three earlier rows"
     );
 }
 

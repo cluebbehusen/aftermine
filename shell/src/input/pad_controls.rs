@@ -12,7 +12,8 @@
 //! opens its command ring.
 
 use super::paint::{self, Release};
-use super::select::{self, Picked};
+use super::reticle::Snap;
+use super::select;
 use super::{DOUBLE_CLICK_SECS, DOUBLE_CLICK_SLOP, InputState, Presser};
 use crate::action::{Action, BindingMap};
 use crate::game::Game;
@@ -120,7 +121,7 @@ fn press_select(game: &mut Game, input: &mut InputState, bindings: &BindingMap, 
     }
     let ground = input.reticle.ground(&game.presentation.camera);
     let reach = super::reticle::reach(input);
-    let picked = select::pick(game, input.reticle.point(), input.ui, reach);
+    let picked = super::reticle::press_target(game, point, input.ui, reach);
     paint::press(input, pad, ground, picked);
 }
 
@@ -129,8 +130,9 @@ fn press_select(game: &mut Game, input: &mut InputState, bindings: &BindingMap, 
 /// that kind in view, as a double-click does. What it bracketed is kept
 /// from the press, so a unit that moves on before A comes up is still the
 /// one selected; if it has since died or gone into fog, the press spot
-/// picks again.
-fn tap(game: &mut Game, input: &mut InputState, ground: Vec2, pressed: Option<Picked>) {
+/// picks again. A scrap node it bracketed is inspected as a click on the
+/// node would.
+fn tap(game: &mut Game, input: &mut InputState, ground: Vec2, pressed: Option<Snap>) {
     let camera = &game.presentation.camera;
     let point = camera.to_screen(ground);
     let zoom = camera.zoom;
@@ -138,10 +140,19 @@ fn tap(game: &mut Game, input: &mut InputState, ground: Vec2, pressed: Option<Pi
     let reach = super::reticle::reach(input);
     let additive = input.queue_held();
     let now = input.now;
-    let picked = match pressed {
-        Some(picked) if picked.seen(&game.view()) => Some(picked),
-        Some(_) => select::pick(game, point, ui, reach),
-        None => None,
+    let pressed = match pressed {
+        Some(snap) if !snap.seen(&game.view()) => {
+            super::reticle::press_target(game, point, ui, reach)
+        }
+        pressed => pressed,
+    };
+    let (picked, point) = match pressed {
+        Some(Snap::Entity(picked)) => (Some(picked), point),
+        Some(Snap::Pile(tile)) => (
+            None,
+            game.presentation.camera.to_screen(super::tile_center(tile)),
+        ),
+        None => (None, point),
     };
     // Only a tap that picked something sweeps its kind, as a fingertip's
     // does: over salvage the pick reaches no further than a unit's body.
@@ -178,6 +189,12 @@ fn order(game: &mut Game, input: &mut InputState, bindings: &BindingMap, pad: u6
     if super::stand_down_for_order(input) {
         return;
     }
+    let snap = super::reticle::resolve(game, point, input.ui, super::reticle::reach(input));
+    // On a scrap node the order names the node, as a click on it would.
+    let point = match snap {
+        Some(Snap::Pile(tile)) => game.presentation.camera.to_screen(super::tile_center(tile)),
+        _ => point,
+    };
     let reach = super::reticle::reach(input).in_world(input.ui, game.presentation.camera.zoom);
     super::world_order(game, input, bindings, point, reach);
 }
