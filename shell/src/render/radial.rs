@@ -171,7 +171,7 @@ fn draw_slice(
         draw_triangle(base + across, base - across, tip, fade(TEXT_BODY));
     }
     let centered = |text: &str, size: f32, baseline: f32, color: Color| {
-        let width = measure_text(text, None, numeric::font_size(size), 1.0).width;
+        let width = crate::typography::measure_body(text, numeric::font_size(size)).width;
         draw_text(text, center.x - width * 0.5, baseline, size, fade(color));
     };
     if let Pick::Group(number) = slice.pick
@@ -224,7 +224,7 @@ fn draw_slice(
     if slice.count > 0 {
         let text = slice.count.to_string();
         let size = Type::Small.at(k);
-        let width = measure_text(&text, None, numeric::font_size(size), 1.0).width;
+        let width = crate::typography::measure_body(&text, numeric::font_size(size)).width;
         let badge = (size * 0.75).max(width * 0.5 + 4.0 * k);
         let at = center + vec2(radius * 0.72, -radius * 0.72);
         fill_circle(at, badge, fade(SCRAP_COLOR));
@@ -248,7 +248,7 @@ fn draw_hub(
     let k = geometry.scale;
     let room = (geometry.radius() - geometry.slice()) * 2.0 - 16.0 * k;
     let centered = |text: &str, size: f32, baseline: f32, color: Color| {
-        let width = measure_text(text, None, numeric::font_size(size), 1.0).width;
+        let width = crate::typography::measure_body(text, numeric::font_size(size)).width;
         draw_text(
             text,
             geometry.center.x - width * 0.5,

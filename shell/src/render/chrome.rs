@@ -104,7 +104,7 @@ fn draw_group_slot(
                     layers,
                 );
                 let size = crate::theme::Type::Small.at(s);
-                let dims = measure_text(&text, None, numeric::font_size(size), 1.0);
+                let dims = crate::typography::measure_body(&text, numeric::font_size(size));
                 draw_text(
                     &text,
                     rect.x + rect.w - dims.width - 3.0 * s,
@@ -114,7 +114,7 @@ fn draw_group_slot(
                 );
             } else {
                 let mut size = crate::theme::Type::Body.at(s);
-                while measure_text(&text, None, numeric::font_size(size), 1.0).width
+                while crate::typography::measure_body(&text, numeric::font_size(size)).width
                     > rect.w - 14.0 * s
                     && size > 11.0 * s
                 {
@@ -122,7 +122,7 @@ fn draw_group_slot(
                 }
                 // Centered on the glyphs' own box, not the baseline, so the
                 // count sits in the middle of the slot at any size.
-                let dims = measure_text(&text, None, numeric::font_size(size), 1.0);
+                let dims = crate::typography::measure_body(&text, numeric::font_size(size));
                 draw_text(
                     &text,
                     rect.x + (rect.w - dims.width) * 0.5,
@@ -426,7 +426,7 @@ pub(crate) fn draw_army_tooltip(
     let text = army_tooltip(reach, count, &key, !crate::platform::hands().keys);
     let size = crate::theme::Type::Body.at(s);
     let pad = 12.0 * s;
-    let width = measure_text(&text, None, numeric::font_size(size), 1.0).width + pad * 2.0;
+    let width = crate::typography::measure_body(&text, numeric::font_size(size)).width + pad * 2.0;
     let height = 22.0 * s + pad * 1.5;
     let origin = crate::layout::tooltip_origin(
         *anchor,
@@ -762,7 +762,7 @@ pub(crate) fn draw_overlay_info(game: &crate::game::Scene<'_>) {
         60.0 * s
     };
     let size = crate::theme::Type::Small.at(s);
-    let width = measure_text(&info, None, numeric::font_size(size), 1.0).width;
+    let width = crate::typography::measure_body(&info, numeric::font_size(size)).width;
     draw_text(
         &info,
         (screen_width() - width - 12.0 * s).max(0.0),
@@ -1521,7 +1521,7 @@ fn draw_patrol_start(sprites: &Sprites, buttons: &PatrolButtons, input: &InputSt
             start_ink,
         );
     } else {
-        let word_w = measure_text(PATROL_START, None, numeric::font_size(size), 1.0).width;
+        let word_w = crate::typography::measure_body(PATROL_START, numeric::font_size(size)).width;
         draw_text(
             PATROL_START,
             start.x + (start.w - word_w) * 0.5,
@@ -1746,7 +1746,12 @@ pub(super) fn top_bar_layout(
     use super::hud::Face;
     use crate::action::{Action, BindingMap};
     let s = env.ui;
+    let keyless = hands.pad_mode() || !crate::platform::hands().keys;
+    // Keyless badges name no key, so none is spelled out for them.
     let label = |action| {
+        if keyless {
+            return String::new();
+        }
         bindings
             .chord_for(action)
             .map(BindingMap::chord_label)
@@ -1762,7 +1767,6 @@ pub(super) fn top_bar_layout(
         .count();
     let scrap = scrap.to_string();
     let units = my_units.to_string();
-    let keyless = hands.pad_mode() || !crate::platform::hands().keys;
     // A seat out of the match has no harvester left to order.
     let idle = if game.state.accepts_commands(game.presentation.human) {
         crate::input::idle_harvesters(game).len()
@@ -1841,7 +1845,8 @@ fn draw_top_bar(top: &TopBarLayout, sprites: &Sprites, s: f32) {
     // words.
     let icon_after = |x: f32, size: f32, measured: f32, button, tint| {
         if let Some(family) = hands.names() {
-            let x = x + measured + measure_text(" ", None, numeric::font_size(size), 1.0).width;
+            let x =
+                x + measured + crate::typography::measure_body(" ", numeric::font_size(size)).width;
             crate::hint_line::draw_icon(
                 sprites,
                 crate::pad::button_icon(family, button),
@@ -1889,7 +1894,8 @@ fn draw_top_bar(top: &TopBarLayout, sprites: &Sprites, s: f32) {
         TEXT_PRIMARY,
     );
     let body = crate::theme::Type::Body.at(s);
-    let body_width = |text: &str| measure_text(text, None, numeric::font_size(body), 1.0).width;
+    let body_width =
+        |text: &str| crate::typography::measure_body(text, numeric::font_size(body)).width;
     if let Some(text) = idle {
         fill_rect(bar.idle_badge, crate::theme::BADGE);
         let x = bar.idle_badge.x + 9.0 * s;
@@ -2005,7 +2011,7 @@ pub(crate) fn draw_hud(
         let fade = (1.0 - (toast.age - 1.5).max(0.0)).clamp(0.0, 1.0);
         let (size, lines) =
             toast_lines(&toast.text, (right - newest.x).max(1.0), s, |text, size| {
-                measure_text(text, None, numeric::font_size(size), 1.0).width
+                crate::typography::measure_body(text, numeric::font_size(size)).width
             });
         let color = Color {
             a: fade,
@@ -2020,7 +2026,7 @@ pub(crate) fn draw_hud(
         };
         for (index, line) in lines.iter().enumerate() {
             let at = origin(lines_below + lines.len() - 1 - index);
-            let width = measure_text(line, None, numeric::font_size(size), 1.0).width;
+            let width = crate::typography::measure_body(line, numeric::font_size(size)).width;
             draw_rectangle(
                 at.x - 6.0 * s,
                 at.y - size,
@@ -2044,11 +2050,9 @@ pub(crate) fn draw_hud(
         } else {
             "ELIMINATED - SPECTATING"
         };
-        let dims = measure_text(
+        let dims = crate::typography::measure_body(
             text,
-            None,
             numeric::font_size(crate::theme::Type::Heading.at(s)),
-            1.0,
         );
         let x = (screen_width() - dims.width) * 0.5;
         draw_rectangle(
@@ -2067,7 +2071,7 @@ pub(crate) fn draw_hud(
             game.state.result().is_none() && !game.state.accepts_commands(game.presentation.human);
         let top = if spectating { 76.0 } else { 40.0 } * s;
         let size = crate::theme::Type::Heading.at(s);
-        let dims = measure_text(text, None, numeric::font_size(size), 1.0);
+        let dims = crate::typography::measure_body(text, numeric::font_size(size));
         let x = (screen_width() - dims.width) * 0.5;
         draw_rectangle(
             x - 12.0 * s,

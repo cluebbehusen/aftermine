@@ -1187,12 +1187,17 @@ pub(crate) fn build_for_input(
     let construction_scrap = input
         .construction_open()
         .then(|| crate::input::available_construction_scrap(game, input));
+    let keys = crate::platform::hands().keys;
     for card in &mut panel.cards {
         if let CardAction::ArmBuild(kind) = card.action {
             if game.state.prerequisites_met(game.presentation.human, kind) {
                 let cost = kind.base_stats().construction.cost;
                 card.enabled = construction_scrap.unwrap_or(0) >= cost;
                 card.why = (!card.enabled).then(|| format!("needs {cost} scrap"));
+            }
+            // Without a keyboard every hotkey is stripped below anyway.
+            if !keys {
+                continue;
             }
             let category = crate::action::building_category(kind);
             let key = bindings.labels(Action::Build(kind));
@@ -1221,7 +1226,7 @@ pub(crate) fn build_for_input(
     {
         *card = fill;
     }
-    if !crate::platform::hands().keys {
+    if !keys {
         strip_hotkeys(&mut panel);
     }
     Some(panel)

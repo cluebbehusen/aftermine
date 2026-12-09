@@ -178,7 +178,7 @@ pub(crate) fn draw_icon(
     tint: Color,
 ) -> f32 {
     let width = icon_width(size);
-    let cap = measure_text("H", None, numeric::font_size(size), 1.0).offset_y;
+    let cap = crate::typography::measure_body("H", numeric::font_size(size)).offset_y;
     let dpi = screen_dpi_scale();
     let snap = |v: f32| (v * dpi).round() / dpi;
     let extent = snap(width);
@@ -194,7 +194,7 @@ pub(crate) fn draw_icon(
 
 /// How wide a run of copy is at text `size`.
 fn measure(copy: &str, size: f32) -> f32 {
-    measure_text(copy, None, numeric::font_size(size), 1.0).width
+    crate::typography::measure_body(copy, numeric::font_size(size)).width
 }
 
 #[cfg(test)]
