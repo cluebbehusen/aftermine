@@ -18,6 +18,7 @@ pub struct Sprites {
     textures: Vec<Texture2D>,
     entity_lod: crate::entity_lod::EntityLod,
     ground_blend: crate::render::GroundBlend,
+    fog_shade: crate::render::FogShade,
     reticle_ink: crate::render::reticle::Ink,
     page_height: f32,
     regions: Regions,
@@ -1083,6 +1084,7 @@ impl Sprites {
 
         let entity_lod = crate::entity_lod::EntityLod::load(&rects.rects, &pages, page_height)?;
         let ground_blend = crate::render::GroundBlend::load()?;
+        let fog_shade = crate::render::FogShade::load()?;
         let reticle_ink = crate::render::reticle::Ink::load()?;
         let wordmark = Texture2D::from_image(
             &load_resource_image("assets/wordmark.png").context("loading assets/wordmark.png")?,
@@ -1093,6 +1095,7 @@ impl Sprites {
             textures,
             entity_lod,
             ground_blend,
+            fog_shade,
             reticle_ink,
             page_height,
             regions: Regions::read(&rects)?,
@@ -1142,6 +1145,11 @@ impl Sprites {
     /// The shaders the terrain cache bakes and composites with.
     pub(crate) fn ground_blend(&self) -> &crate::render::GroundBlend {
         &self.ground_blend
+    }
+
+    /// The shader the fog veil draws with.
+    pub(crate) fn fog_shade(&self) -> &crate::render::FogShade {
+        &self.fog_shade
     }
 
     /// Draw an atlas region from its page while preserving its authored canvas.
