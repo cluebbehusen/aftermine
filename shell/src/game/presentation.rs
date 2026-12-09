@@ -16,6 +16,8 @@ pub enum AlertKind {
     /// Own forces under fire, or a hostile warhead inbound.
     Attack,
     /// A hostile experimental of this kind is assembling or has stood up.
+    /// It marks the minimap and the jump target; a toast carries its words,
+    /// so it never takes the under-attack badge.
     Assembly(aftermine_sim::UnitKind),
 }
 
@@ -619,9 +621,27 @@ impl Presentation {
         self.sounds_pending.push((SoundKind::IncomingWarning, None));
     }
 
-    /// Marks a hostile assembly cradle the moment its first work makes it
+    /// Warns of a hostile assembly cradle the moment its first work makes it
     /// public. It bypasses the under-attack gate: each cradle warns once.
     pub(super) fn raise_cradle_alert(&mut self, world: Vec2, kind: aftermine_sim::UnitKind) {
+        self.mark_experimental(world, kind);
+        self.danger_toast(format!(
+            "Enemy {} assembling",
+            crate::typography::entity_name(kind.name())
+        ));
+    }
+
+    /// Warns that a hostile experimental has stood up where its public
+    /// cradle stood.
+    pub(super) fn raise_assembled_alert(&mut self, world: Vec2, kind: aftermine_sim::UnitKind) {
+        self.mark_experimental(world, kind);
+        self.danger_toast(format!(
+            "Enemy {} assembled",
+            crate::typography::entity_name(kind.name())
+        ));
+    }
+
+    fn mark_experimental(&mut self, world: Vec2, kind: aftermine_sim::UnitKind) {
         self.alerts.push((world, 0.0, AlertKind::Assembly(kind)));
         self.last_alert = Some(world);
         self.sounds_pending.push((SoundKind::Alert, None));
