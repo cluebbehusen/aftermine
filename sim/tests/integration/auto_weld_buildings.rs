@@ -551,6 +551,30 @@ fn a_seen_enemy_keeps_idle_workers_off_a_structure_but_one_in_fog_does_not() {
 }
 
 #[test]
+fn an_idle_worker_already_beside_a_structure_welds_it_under_seen_fire() {
+    let mut state = build(
+        vec![
+            unit(0, UnitKind::Harvester, 11, 9),
+            unit(1, UnitKind::Bombard, 23, 9),
+            unit(0, UnitKind::Surveyor, 16, 4),
+        ],
+        vec![building(0, BuildingKind::Fabricator, 12, 8)],
+        500,
+    );
+    let fabricator = site(&state, BuildingKind::Fabricator, 12, 8);
+    let wounded = wound(&mut state, fabricator, 200);
+    let welder = ids(&state)[0];
+    assert!(state.vision(PlayerId(0)).visible(TilePos::new(23, 9)));
+    run(&mut state, 20);
+    assert_eq!(
+        patient(&state, welder),
+        Some(Target::Building(fabricator)),
+        "a worker beside it has no walk into danger to avoid"
+    );
+    assert!(hp(&state, fabricator) > wounded);
+}
+
+#[test]
 fn armed_units_that_outweigh_the_enemy_let_idle_workers_weld() {
     for (sentinels, welds) in [(2, false), (3, true)] {
         let (mut state, welder, fabricator) = under_fire(true, sentinels);
