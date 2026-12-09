@@ -43,7 +43,8 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The workspace patch pins a miniquad fork for iOS scene support.
+# The workspace patch pins forks of miniquad and macroquad.
 allow-git = [
+    "https://github.com/cluebbehusen/macroquad",
     "https://github.com/cluebbehusen/miniquad",
 ]

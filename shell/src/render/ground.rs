@@ -1069,6 +1069,19 @@ fn draw_chunk_part(target: &RenderTarget, whole: (Vec2, Vec2), part: (Vec2, Vec2
     });
 }
 
+/// macroquad's sprite vertex stage in Metal, for the bake and composite
+/// shaders.
+const METAL_SPRITE: &str = r"struct Uniforms { float4x4 Projection; float4x4 Model; float4 _Time; };
+struct Varyings { float4 position [[position]]; float2 uv; float4 color; };
+vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
+    Varyings out;
+    out.position = u.Projection * u.Model * float4(v.position, 1.0);
+    out.uv = v.texcoord;
+    out.color = v.color0 / 255.0;
+    return out;
+}
+";
+
 impl GroundBlend {
     pub(crate) fn load() -> anyhow::Result<Self> {
         use anyhow::Context;
@@ -1095,39 +1108,80 @@ void main(){ gl_Position=Projection*Model*vec4(position,1.0); color=color0/255.0
             },
             ..Default::default()
         };
+        let bake_metal = format!(
+            "{}{METAL_SPRITE}{}",
+            crate::shader::METAL_VERTEX,
+            r"fragment float4 fragmentShader(Varyings in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
+    float4 pixel = in.color * tex.sample(smp, in.uv);
+    return float4(pixel.rgb * pixel.a, pixel.a);
+}
+"
+        );
         let bake = load_material(
-            ShaderSource::Glsl {
-                vertex: VERTEX,
-                fragment: r"#version 100
+            crate::shader::source(
+                VERTEX,
+                r"#version 100
 precision mediump float;
 varying lowp vec2 uv;
 varying lowp vec4 color;
 uniform sampler2D Texture;
 void main(){ vec4 pixel=color*texture2D(Texture,uv); gl_FragColor=vec4(pixel.rgb*pixel.a,pixel.a); }
 ",
-            },
+                &bake_metal,
+            ),
             premultiplied(),
         )
         .context("loading the terrain bake shader")?;
+        let composite_metal = format!(
+            "{}{METAL_SPRITE}{}",
+            crate::shader::METAL_VERTEX,
+            r"fragment float4 fragmentShader(Varyings in [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
+    return in.color * tex.sample(smp, in.uv);
+}
+"
+        );
         let composite = load_material(
-            ShaderSource::Glsl {
-                vertex: VERTEX,
-                fragment: r"#version 100
+            crate::shader::source(
+                VERTEX,
+                r"#version 100
 precision mediump float;
 varying lowp vec2 uv;
 varying lowp vec4 color;
 uniform sampler2D Texture;
 void main(){ gl_FragColor=color*texture2D(Texture,uv); }
 ",
-            },
+                &composite_metal,
+            ),
             premultiplied(),
         )
         .context("loading the terrain composite shader")?;
         // A clipped fragment is one whose center lies outside `Clip`, which is
         // how a chunk's own mesh decides which pixels are its.
+        let clipped_metal = format!(
+            "{}{}",
+            crate::shader::METAL_VERTEX,
+            r"struct Uniforms { float4x4 Projection; float4x4 Model; float4 _Time; float4 Clip; };
+struct Varyings { float4 position [[position]]; float2 uv; float4 color; float2 at; };
+vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
+    Varyings out;
+    float4 world = u.Model * float4(v.position, 1.0);
+    out.position = u.Projection * world;
+    out.uv = v.texcoord;
+    out.color = v.color0 / 255.0;
+    out.at = world.xy;
+    return out;
+}
+fragment float4 fragmentShader(Varyings in [[stage_in]], constant Uniforms& u [[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
+    if (in.at.x < u.Clip.x || in.at.y < u.Clip.y || in.at.x >= u.Clip.z || in.at.y >= u.Clip.w) {
+        discard_fragment();
+    }
+    return in.color * tex.sample(smp, in.uv);
+}
+"
+        );
         let clipped = load_material(
-            ShaderSource::Glsl {
-                vertex: r"#version 100
+            crate::shader::source(
+                r"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
@@ -1138,7 +1192,7 @@ uniform mat4 Model;
 uniform mat4 Projection;
 void main(){ vec4 world=Model*vec4(position,1.0); gl_Position=Projection*world; color=color0/255.0; uv=texcoord; at=world.xy; }
 ",
-                fragment: r"#version 100
+                r"#version 100
 precision mediump float;
 varying lowp vec2 uv;
 varying lowp vec4 color;
@@ -1147,7 +1201,8 @@ uniform highp vec4 Clip;
 uniform sampler2D Texture;
 void main(){ if(at.x<Clip.x||at.y<Clip.y||at.x>=Clip.z||at.y>=Clip.w) discard; gl_FragColor=color*texture2D(Texture,uv); }
 ",
-            },
+                &clipped_metal,
+            ),
             MaterialParams {
                 pipeline_params: PipelineParams {
                     color_blend: Some(BlendState::new(

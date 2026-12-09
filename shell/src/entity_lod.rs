@@ -500,6 +500,64 @@ void main(){{
     )
 }
 
+/// The sprite shader in Metal, over `pages` page textures. Material textures
+/// bind from 2, after the draw's own texture.
+fn sprite_metal_shader(pages: usize) -> String {
+    let textures = (0..pages)
+        .map(|page| {
+            format!(
+                ",\n    texture2d<float> {name} [[texture({slot})]], sampler {name}Sampler [[sampler({slot})]]",
+                name = page_name(page),
+                slot = page + 2
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let choose = |into: &str, index: &str, at: &str| {
+        (0..pages)
+            .map(|page| {
+                format!(
+                    "    {}if ({index} < {page}.5) {{ {into} = {name}.sample({name}Sampler, {at}); }}\n",
+                    if page == 0 { "" } else { "else " },
+                    name = page_name(page)
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat()
+    };
+    let full = choose("full", "in.pages.x", "in.uv");
+    let reduced = choose("reduced", "in.pages.y", "in.sampling.xy");
+    format!(
+        r"{header}struct Uniforms {{ float4x4 Projection; float4x4 Model; float4 _Time; }};
+struct Varyings {{ float4 position [[position]]; float2 uv; float4 color; float4 sampling; float2 pages; }};
+vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffer(0)]]) {{
+    Varyings out;
+    out.position = u.Projection * u.Model * float4(v.position, 1.0);
+    out.uv = v.texcoord;
+    out.color = v.color0 / 255.0;
+    out.sampling = v.normal;
+    float packed = v.normal.w - 1.0;
+    out.pages = float2(packed - {MAX_PAGES}.0 * floor(packed / {MAX_PAGES}.0), floor(packed / {MAX_PAGES}.0));
+    return out;
+}}
+fragment float4 fragmentShader(Varyings in [[stage_in]],
+    texture2d<float> Texture [[texture(0)]], sampler TextureSampler [[sampler(0)]]{textures}) {{
+    float4 pixel;
+    if (in.sampling.w > 0.5) {{
+        float4 full = float4(0.0);
+        float4 reduced = float4(0.0);
+{full}{reduced}        pixel = mix(full, reduced, in.sampling.z);
+    }} else {{
+        pixel = Texture.sample(TextureSampler, in.uv);
+        pixel.rgb *= pixel.a;
+    }}
+    return float4(pixel.rgb * in.color.rgb * in.color.a, pixel.a * in.color.a);
+}}
+",
+        header = crate::shader::METAL_VERTEX
+    )
+}
+
 /// One material over every page. Sprites pick their pages by vertex and draw
 /// with macroquad's white texture, so neither a page change nor an ordinary 2D
 /// draw between two sprites ends a batch.
@@ -507,10 +565,11 @@ fn blend_material(pages: &[Texture2D]) -> Result<Material> {
     use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
     anyhow::ensure!(pages.len() <= MAX_PAGES, "too many sprite pages");
     let material = load_material(
-        ShaderSource::Glsl {
-            vertex: &sprite_vertex_shader(),
-            fragment: &sprite_fragment_shader(pages.len()),
-        },
+        crate::shader::source(
+            &sprite_vertex_shader(),
+            &sprite_fragment_shader(pages.len()),
+            &sprite_metal_shader(pages.len()),
+        ),
         MaterialParams {
             pipeline_params: PipelineParams {
                 color_blend: Some(BlendState::new(

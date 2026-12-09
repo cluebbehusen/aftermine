@@ -551,6 +551,10 @@ white texture, so neither a page change nor an untextured fill between sprites
 ends a batch. Keep it that way: each macroquad draw call keeps a vertex buffer
 for the life of the app.
 
+Apple platforms draw with Metal and the others with OpenGL. Every custom
+material carries both a Metal program and a GLSL pair that draw the same pixels,
+and a render target reads back the same way up under either.
+
 Map tiles show authoritative simulation fog. The replay viewer is fog-free, and
 so is a seat out of an undecided match once no LAN teammate plays on whom it
 could tip off. The off-map quarry margin's exploration is presentation-only and

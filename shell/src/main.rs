@@ -63,6 +63,7 @@ mod saves;
 mod screens;
 mod seat_style;
 mod seating;
+mod shader;
 mod slide_motion;
 mod soundtrack;
 mod sprite_contact;
@@ -232,6 +233,12 @@ fn window_conf() -> macroquad::conf::Conf {
         // Notification Center or Control Center and cancel the tap.
         platform: macroquad::miniquad::conf::Platform {
             ios_defer_top_edge_gestures: true,
+            // Apple's OpenGL translates every call into Metal, and on the
+            // Apple TV that layer was the main thread's largest cost.
+            apple_gfx_api: macroquad::miniquad::conf::AppleGfxApi::Metal,
+            // The CPU prepares a frame while the GPU finishes the last one.
+            // At 1, each frame waits for the GPU instead.
+            metal_frames_in_flight: 2,
             ..Default::default()
         },
         ..Default::default()
