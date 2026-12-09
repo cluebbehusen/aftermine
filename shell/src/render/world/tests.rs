@@ -36,8 +36,66 @@ fn quarry_dressing_is_stable_varied_and_preserves_mirrored_placement() {
 
 const FOG_STATES: [Fog; 3] = [Fog::Visible, Fog::Explored, Fog::Unexplored];
 
+/// The veil's alpha over ground of `fog` alone.
+fn alpha(fog: Fog) -> f32 {
+    match fog {
+        Fog::Visible => 0.0,
+        Fog::Explored => FOG_EXPLORED.a,
+        Fog::Unexplored => 1.0,
+    }
+}
+
+/// Veil alpha layered over a known tile's own cover at tile-local
+/// `(u, v)`. `neighborhood[row][col]` holds fog states with this tile at
+/// the center.
+///
+/// The veil blends a fade toward hidden ground with a fade toward
+/// unexplored ground. Neither depends on the drawing tile's own state, so
+/// neighbors agree along every shared edge, including where visible,
+/// explored, and unexplored ground meet.
+fn fog_feather_alpha(neighborhood: &[[Fog; 3]; 3], u: f32, v: f32) -> f32 {
+    let current = alpha(neighborhood[1][1]);
+    if current >= 1.0 {
+        return 0.0;
+    }
+    let explored = alpha(Fog::Explored);
+    let occlusion = explored * fog_reach(neighborhood, u, v, Fog::Explored)
+        + (1.0 - explored) * fog_reach(neighborhood, u, v, Fog::Unexplored);
+    ((occlusion - current) / (1.0 - current)).max(0.0)
+}
+
+/// How strongly tiles at least as fogged as `floor` reach tile-local
+/// `(u, v)`: fully on such a tile, fading with distance from one, and
+/// rounded off where two such sides meet so the corner does not jut.
+fn fog_reach(neighborhood: &[[Fog; 3]; 3], u: f32, v: f32, floor: Fog) -> f32 {
+    let fogged = |row: usize, col: usize| neighborhood[row][col] >= floor;
+    let gap = |index: usize, offset: f32| match index {
+        0 => offset,
+        1 => 0.0,
+        _ => 1.0 - offset,
+    };
+    let mut reach = 0.0_f32;
+    for row in 0..3 {
+        for col in 0..3 {
+            if fogged(row, col) {
+                let distance = gap(col, u).hypot(gap(row, v));
+                reach = reach.max((1.0 - distance / FOG_FEATHER).clamp(0.0, 1.0));
+            }
+        }
+    }
+    for (row, col) in [(0, 0), (0, 2), (2, 0), (2, 2)] {
+        if fogged(1, col) && fogged(row, 1) {
+            let inset = (FOG_FEATHER - gap(col, u))
+                .max(0.0)
+                .hypot((FOG_FEATHER - gap(row, v)).max(0.0));
+            reach = reach.max((inset / FOG_FEATHER).min(1.0));
+        }
+    }
+    reach
+}
+
 fn fog_composite(neighborhood: &[[Fog; 3]; 3], u: f32, v: f32) -> f32 {
-    let current = neighborhood[1][1].alpha();
+    let current = alpha(neighborhood[1][1]);
     current + (1.0 - current) * fog_feather_alpha(neighborhood, u, v)
 }
 
@@ -50,7 +108,7 @@ fn fog_feather_fades_linearly_into_a_darker_side() {
             for step in 0..=20 {
                 let u = step as f32 / 20.0;
                 let fade = (1.0 - (1.0 - u) / FOG_FEATHER).max(0.0);
-                let expected = light.alpha() + (dark.alpha() - light.alpha()) * fade;
+                let expected = alpha(light) + (alpha(dark) - alpha(light)) * fade;
                 let occlusion = fog_composite(&neighborhood, u, 0.5);
                 assert!(
                     (occlusion - expected).abs() < 1e-5,
@@ -87,7 +145,7 @@ fn fog_feather_meets_across_tile_edges_without_overdarkening() {
         let darkest = left.iter().flatten().max().copied().unwrap_or(Fog::Visible);
         for (u, v) in (0..=10).flat_map(|u| (0..=10).map(move |v| (u, v))) {
             let occlusion = fog_composite(&left, u as f32 / 10.0, v as f32 / 10.0);
-            assert!(occlusion <= darkest.alpha() + 1e-5, "{left:?} at {u}, {v}");
+            assert!(occlusion <= alpha(darkest) + 1e-5, "{left:?} at {u}, {v}");
         }
     }
 }
@@ -359,42 +417,6 @@ fn shipped_maps_exercise_every_industrial_blocker() {
     assert_eq!(industrial, (0..GROUND_BLOCKER_FOOTPRINTS.len()).collect());
 }
 
-#[test]
-fn every_fog_neighborhood_and_step_count_keeps_its_own_feather() {
-    let mut keys = BTreeSet::new();
-    for pattern in 0..3_usize.pow(9) {
-        // Cell `row * 3 + col` holds the pattern's base-3 digit of that place.
-        let neighborhood: [[Fog; 3]; 3] = std::array::from_fn(|row| {
-            std::array::from_fn(|col| {
-                let place = (0..row * 3 + col).fold(1, |place, _| place * 3);
-                FOG_STATES[pattern / place % 3]
-            })
-        });
-        for steps in 1..=8 {
-            keys.insert(feather_key(&neighborhood, steps));
-        }
-    }
-    assert_eq!(keys.len(), 3_usize.pow(9) * 8);
-}
-
-#[test]
-fn feather_grid_lines_fall_on_the_band_edges() {
-    for steps in 1..=8 {
-        let side = 2 * (steps + 1);
-        let lines: Vec<f32> = (0..side).map(|index| feather_coord(index, steps)).collect();
-        let near = |line: f32, at: f32| (line - at).abs() < 1e-6;
-        assert_eq!(lines[0], 0.0);
-        assert!(near(lines[steps], FOG_FEATHER));
-        assert!(near(lines[steps + 1], 1.0 - FOG_FEATHER));
-        assert!(near(lines[side - 1], 1.0));
-        assert!(lines.windows(2).all(|pair| pair[0] < pair[1]));
-        assert_eq!(
-            feather_alphas(&[[Fog::Explored; 3]; 3], steps).len(),
-            side * side
-        );
-    }
-}
-
 /// A 6×5 map whose fog varies tile by tile, with explored and visible
 /// ground in its boundary margin too; everything past the margin is
 /// unexplored, as the boundary fog leaves it.
@@ -427,10 +449,10 @@ fn a_scan_reads_the_fog_once_per_tick_viewer_and_tiles() {
     };
     let (lo, hi) = (TilePos::new(-2, -2), TilePos::new(8, 7));
     let mut veil = FogVeil::default();
-    veil.scan(scanned(10, lo, hi), fog);
+    assert!(veil.scan(scanned(10, lo, hi), fog));
     assert!(reads.get() > 0);
     reads.set(0);
-    veil.scan(scanned(10, lo, hi), fog);
+    assert!(!veil.scan(scanned(10, lo, hi), fog));
     assert_eq!(reads.get(), 0, "an unchanged scan reads nothing");
     for again in [
         scanned(11, lo, hi),
@@ -440,48 +462,40 @@ fn a_scan_reads_the_fog_once_per_tick_viewer_and_tiles() {
         },
         scanned(11, lo, TilePos::new(9, 7)),
     ] {
-        veil.scan(again, fog);
-        assert!(reads.get() > 0, "{again:?} scans again");
+        assert!(veil.scan(again, fog), "{again:?} scans again");
+        assert!(reads.get() > 0);
         reads.set(0);
     }
     veil.forget();
-    veil.scan(scanned(11, lo, TilePos::new(9, 7)), fog);
+    assert!(veil.scan(scanned(11, lo, TilePos::new(9, 7)), fog));
     assert!(reads.get() > 0, "a forgotten scan reads again");
 }
 
+/// Each of the 3⁹ neighborhoods, with a tile at its center.
+fn every_neighborhood() -> impl Iterator<Item = [[Fog; 3]; 3]> {
+    (0..3_usize.pow(9)).map(|pattern| {
+        // Cell `row * 3 + col` holds the pattern's base-3 digit of that place.
+        std::array::from_fn(|row| {
+            std::array::from_fn(|col| {
+                let place = (0..row * 3 + col).fold(1, |place, _| place * 3);
+                FOG_STATES[pattern / place % 3]
+            })
+        })
+    })
+}
+
 #[test]
-fn the_scan_and_the_rest_of_the_view_veil_every_tile_as_its_own_fog_does() {
+fn a_scan_writes_each_tile_its_texel_in_view_order() {
     let pad = crate::boundary_fog::PAD;
-    for (min, max) in [
-        (TilePos::new(-30, -25), TilePos::new(40, 33)),
+    for (lo, hi) in [
+        (TilePos::new(-pad, -pad), TilePos::new(6 + pad, 5 + pad)),
         (TilePos::new(2, 1), TilePos::new(4, 3)),
-        (TilePos::new(-40, -40), TilePos::new(-20, -20)),
     ] {
-        let lo = TilePos::new(min.x.max(-pad), min.y.max(-pad));
-        let hi = TilePos::new(max.x.min(6 + pad), max.y.min(5 + pad));
         let mut veil = FogVeil::default();
-        veil.scan(scanned(1, lo, hi), patchy_fog);
-        let mut cover = BTreeMap::new();
-        for (from, to) in beyond(min, max, veil.scanned) {
-            for y in from.y..to.y {
-                for x in from.x..to.x {
-                    assert!(cover.insert((y, x), Fog::Unexplored).is_none());
-                }
-            }
-        }
-        for run in &veil.runs {
-            for x in run.from..run.to {
-                assert!(cover.insert((run.y, x), run.fog).is_none());
-            }
-        }
-        let mut edges = Vec::new();
-        for y in min.y..max.y {
-            for x in min.x..max.x {
-                let fog = patchy_fog(TilePos::new(x, y));
-                assert_eq!(
-                    cover.get(&(y, x)).copied(),
-                    (fog != Fog::Visible).then_some(fog)
-                );
+        assert!(veil.scan(scanned(1, lo, hi), patchy_fog));
+        let mut expected = Vec::new();
+        for y in lo.y..hi.y {
+            for x in lo.x..hi.x {
                 let neighborhood: [[Fog; 3]; 3] = std::array::from_fn(|row| {
                     std::array::from_fn(|col| {
                         patchy_fog(TilePos::new(
@@ -490,64 +504,176 @@ fn the_scan_and_the_rest_of_the_view_veil_every_tile_as_its_own_fog_does() {
                         ))
                     })
                 });
-                if fog != Fog::Unexplored && neighborhood.iter().flatten().any(|&n| n > fog) {
-                    edges.push(Edge {
-                        tile: TilePos::new(x, y),
-                        neighborhood,
-                    });
-                }
+                expected.extend(texel(&neighborhood));
             }
         }
-        assert_eq!(veil.edges, edges, "feathers in view order");
+        assert_eq!(veil.texels, expected);
     }
 }
 
 #[test]
-fn an_unexplored_veil_reaches_every_screen_edge_in_the_far_corner() {
+fn a_texel_holds_its_tile_and_which_neighbors_are_fogged() {
+    for neighborhood in every_neighborhood() {
+        let [own, at_least, hidden, opaque] = texel(&neighborhood);
+        assert_eq!(own, neighborhood[1][1].code());
+        assert_eq!(opaque, u8::MAX);
+        for (bit, &(row, col)) in NEIGHBORS.iter().enumerate() {
+            let fog = neighborhood[row][col];
+            assert_eq!(at_least >> bit & 1 == 1, fog >= Fog::Explored);
+            assert_eq!(hidden >> bit & 1 == 1, fog == Fog::Unexplored);
+        }
+    }
+}
+
+// The fog shader's arithmetic, line for line, so the tests can hold it to
+// the veil's definition above.
+
+fn bit(mask: f32, place: f32) -> f32 {
+    (mask / place).floor() % 2.0
+}
+
+fn fade(gap: Vec2) -> f32 {
+    (1.0 - gap.length() / FOG_FEATHER).clamp(0.0, 1.0)
+}
+
+fn corner(gap: Vec2) -> f32 {
+    ((Vec2::splat(FOG_FEATHER) - gap).max(Vec2::ZERO).length() / FOG_FEATHER).min(1.0)
+}
+
+fn shader_reach(own: f32, mask: f32, near: Vec2) -> f32 {
+    let far = Vec2::ONE - near;
+    let top = bit(mask, 2.0);
+    let left = bit(mask, 8.0);
+    let right = bit(mask, 16.0);
+    let bottom = bit(mask, 64.0);
+    let mut r = own;
+    r = r.max(bit(mask, 1.0) * fade(near));
+    r = r.max(top * fade(vec2(0.0, near.y)));
+    r = r.max(bit(mask, 4.0) * fade(vec2(far.x, near.y)));
+    r = r.max(left * fade(vec2(near.x, 0.0)));
+    r = r.max(right * fade(vec2(far.x, 0.0)));
+    r = r.max(bit(mask, 32.0) * fade(vec2(near.x, far.y)));
+    r = r.max(bottom * fade(vec2(0.0, far.y)));
+    r = r.max(bit(mask, 128.0) * fade(far));
+    r = r.max(left * top * corner(near));
+    r = r.max(right * top * corner(vec2(far.x, near.y)));
+    r = r.max(left * bottom * corner(vec2(near.x, far.y)));
+    r.max(right * bottom * corner(far))
+}
+
+fn shader_alpha(texel: [u8; 4], near: Vec2) -> f32 {
+    let [own, at_least, hidden, _] = texel.map(f32::from);
+    let explored = FOG_EXPLORED.a;
+    if own < 0.5 && at_least < 0.5 {
+        0.0
+    } else if own > 0.5 && own < 1.5 && hidden < 0.5 {
+        explored
+    } else if own < 1.5 {
+        let occlusion = explored * shader_reach(own, at_least, near)
+            + (1.0 - explored) * shader_reach(0.0, hidden, near);
+        (own * explored).max(occlusion)
+    } else {
+        1.0
+    }
+}
+
+#[test]
+fn the_shader_veils_every_neighborhood_as_cover_and_feather_did() {
+    let steps = 12;
+    for neighborhood in every_neighborhood() {
+        let texel = texel(&neighborhood);
+        for row in 0..=steps {
+            for col in 0..=steps {
+                let (u, v) = (col as f32 / steps as f32, row as f32 / steps as f32);
+                let expected = fog_composite(&neighborhood, u, v);
+                let drawn = shader_alpha(texel, vec2(u, v));
+                assert!(
+                    (drawn - expected).abs() < 1e-5,
+                    "{neighborhood:?} at ({u}, {v}): {drawn} against {expected}"
+                );
+            }
+        }
+    }
+}
+
+/// The shader's tile lookup: the tile whose floored edges hold `p`, with
+/// those edges.
+fn tile_of(p: f32, origin: f32, zoom: f32) -> (f32, f32, f32) {
+    let edge = |line: f32| (line * zoom + origin).floor();
+    let mut t = ((p - origin) / zoom).floor();
+    if p < edge(t) {
+        t -= 1.0;
+    } else if p >= edge(t + 1.0) {
+        t += 1.0;
+    }
+    (t, edge(t), edge(t + 1.0))
+}
+
+/// The views a far-corner camera shows while gliding out and in, and when
+/// a blast jolts it at the widest zoom.
+fn far_corner_views(width: usize, height: usize, viewport: Vec2) -> Vec<GroundView> {
     use crate::camera::Camera;
+    let far = vec2(width as f32, height as f32);
+    let mut camera = Camera::new(far, width.fit(), height.fit(), viewport);
+    let mut views = vec![GroundView::live(&camera)];
+    let glide = |camera: &mut Camera, notches: f32, views: &mut Vec<GroundView>| {
+        camera.pan(far);
+        camera.zoom_at(viewport * 0.5, notches);
+        while camera.zooming() {
+            camera.update(1.0 / 60.0);
+            views.push(GroundView::live(camera));
+        }
+    };
+    for _ in 0..10 {
+        glide(&mut camera, -1.0, &mut views);
+    }
+    // A blast's jolt at the widest zoom moves the view more than a tile.
+    camera.kick(9.0);
+    for _ in 0..30 {
+        camera.update(1.0 / 60.0);
+        views.push(GroundView::live(&camera));
+    }
+    for _ in 0..6 {
+        glide(&mut camera, 1.0, &mut views);
+    }
+    views
+}
+
+#[test]
+fn every_pixel_falls_in_the_tile_whose_floored_edges_hold_it() {
+    let viewport = vec2(1920.0, 1080.0);
+    for view in far_corner_views(120, 72, viewport) {
+        let origin = view.to_screen(Vec2::ZERO);
+        let zoom = view.zoom();
+        for (axis, span) in [(0, viewport.x), (1, viewport.y)] {
+            let origin = origin[axis];
+            // Pixel centers at a display scale of two.
+            for half in 0..numeric::to_i32(span * 4.0) {
+                let p = half as f32 * 0.5 + 0.25;
+                let (t, lo, hi) = tile_of(p, origin, zoom);
+                let floored = |line: f32| {
+                    let mut corner = Vec2::ZERO;
+                    corner[axis] = line;
+                    view.to_screen(corner).floor()[axis]
+                };
+                assert!(lo <= p && p < hi, "{p} outside tile {t}'s [{lo}, {hi})");
+                assert_eq!((lo, hi), (floored(t), floored(t + 1.0)));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_veil_covers_every_screen_edge_in_the_far_corner() {
     let viewport = vec2(1920.0, 1080.0);
     for (width, height) in [(120, 72), (100, 100)] {
-        let rows = vec![".".repeat(width); height];
-        let map = aftermine_sim::map::Map::parse(&rows).expect("rows parse").0;
-        let far = vec2(width as f32, height as f32);
-        let mut camera = Camera::new(far, width.fit(), height.fit(), viewport);
-        let check = |camera: &Camera| {
-            let view = GroundView::live(camera);
-            let (lo, hi) = scan_tiles(&view, &map);
-            let mut veil = FogVeil::default();
-            veil.scan(scanned(1, lo, hi), |_| Fog::Unexplored);
-            veil.project(&view);
-            let corners = veil.meshes[..veil.filled]
-                .iter()
-                .flat_map(|mesh| &mesh.vertices)
-                .map(|vertex| vec2(vertex.position.x, vertex.position.y));
-            let near = corners.clone().fold(Vec2::INFINITY, Vec2::min);
-            let reach = corners.fold(Vec2::NEG_INFINITY, Vec2::max);
+        for view in far_corner_views(width, height, viewport) {
+            let (near, far) = veil_rect(&view);
             assert!(
-                near.cmple(Vec2::ZERO).all() && reach.cmpge(viewport).all(),
-                "{width}x{height} at zoom {}: the veil spans {near} to {reach}",
-                camera.zoom
+                near.cmple(Vec2::ZERO).all() && far.cmpge(viewport).all(),
+                "{width}x{height} at zoom {}: the veil spans {near} to {far}",
+                view.zoom()
             );
-        };
-        let glide = |camera: &mut Camera, notches: f32| {
-            camera.pan(far);
-            camera.zoom_at(viewport * 0.5, notches);
-            while camera.zooming() {
-                camera.update(1.0 / 60.0);
-                check(camera);
-            }
-        };
-        for _ in 0..10 {
-            glide(&mut camera, -1.0);
-        }
-        // A blast's jolt at the widest zoom moves the view more than a tile.
-        camera.kick(9.0);
-        for _ in 0..30 {
-            camera.update(1.0 / 60.0);
-            check(&camera);
-        }
-        for _ in 0..6 {
-            glide(&mut camera, 1.0);
         }
     }
 }
