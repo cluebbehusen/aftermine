@@ -1,5 +1,5 @@
 use super::*;
-use crate::game::Game;
+use crate::game::{AlertKind, Game};
 use crate::tests::support::{issue_tick, own_building, sandbox};
 use aftermine_sim::{BuildingId, BuildingKind, Target, UnitId, UnitKind};
 
@@ -3392,4 +3392,28 @@ fn a_drop_off_is_heard_from_the_foundry_that_took_it() {
         [(SoundKind::Deposit, Some(center))],
         "positioned, so the camera's distance applies to it"
     );
+}
+
+#[test]
+fn a_hostile_experimental_says_when_it_starts_and_when_it_stands_up() {
+    let mut game = Game::new(aftermine_sim::Scenario::skirmish()).unwrap();
+    game.presentation
+        .raise_cradle_alert(Vec2::new(10.0, 10.0), UnitKind::Roc);
+    game.presentation
+        .raise_assembled_alert(Vec2::new(11.5, 11.5), UnitKind::Roc);
+    let toasts: Vec<_> = game
+        .presentation
+        .toasts
+        .iter()
+        .map(|toast| toast.text.as_str())
+        .collect();
+    assert_eq!(toasts, ["Enemy Roc assembling", "Enemy Roc assembled"]);
+    assert!(
+        game.presentation
+            .alerts
+            .iter()
+            .all(|&(_, _, kind)| kind == AlertKind::Assembly(UnitKind::Roc)),
+        "both mark the minimap"
+    );
+    assert_eq!(game.presentation.last_alert, Some(Vec2::new(11.5, 11.5)));
 }

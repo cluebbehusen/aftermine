@@ -2,6 +2,7 @@
 
 use crate::assets::Sprites;
 use crate::game::Scene;
+use crate::input::reticle::{Picked, Snap};
 use crate::input::{InputState, PaintCursor, Pointer};
 use crate::numeric;
 use anyhow::{Context, Result};
@@ -67,12 +68,18 @@ fn target(game: &Scene<'_>, input: &InputState, scale: f32) -> Frame {
     if cursor != PaintCursor::Idle {
         return frame;
     }
-    let Some(pick) = input.reticle.snap().filter(|pick| pick.seen(game)) else {
+    let Some(snap) = input.reticle.snap().filter(|snap| snap.seen(game)) else {
         return frame;
     };
     let camera = &game.presentation.camera;
-    match pick {
-        crate::input::reticle::Picked::Unit(id, _) => {
+    // A scrap node is bracketed like a one-tile structure.
+    let rect = |min: Vec2, (w, h): (i32, i32)| {
+        let a = camera.to_screen(min);
+        let b = camera.to_screen(min + vec2(w as f32, h as f32));
+        ((a + b) * 0.5, (b - a) * 0.5 + Vec2::splat(5.0 * scale))
+    };
+    match snap {
+        Snap::Entity(Picked::Unit(id, _)) => {
             let Some(unit) = game.state.unit(id) else {
                 return frame;
             };
@@ -84,16 +91,15 @@ fn target(game: &Scene<'_>, input: &InputState, scale: f32) -> Frame {
             frame.half =
                 Vec2::splat(crate::input::unit_pick_radius(unit.kind) * camera.zoom + 6.0 * scale);
         }
-        crate::input::reticle::Picked::Building(id, _) => {
+        Snap::Entity(Picked::Building(id, _)) => {
             let Some(building) = game.state.building(id) else {
                 return frame;
             };
-            let (w, h) = building.kind.size();
             let min = vec2(building.anchor.x as f32, building.anchor.y as f32);
-            let a = camera.to_screen(min);
-            let b = camera.to_screen(min + vec2(w as f32, h as f32));
-            frame.center = (a + b) * 0.5;
-            frame.half = (b - a) * 0.5 + Vec2::splat(5.0 * scale);
+            (frame.center, frame.half) = rect(min, building.kind.size());
+        }
+        Snap::Pile(tile) => {
+            (frame.center, frame.half) = rect(vec2(tile.x as f32, tile.y as f32), (1, 1));
         }
     }
     frame.round = 4.0 * scale;

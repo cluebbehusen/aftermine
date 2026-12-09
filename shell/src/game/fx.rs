@@ -1586,8 +1586,7 @@ impl Presentation {
                             .push((SoundKind::TrainDone, Some(world_vec(*pos))));
                         self.toast(format!("{name} assembled"));
                     } else if state.hostile(self.human, *player) {
-                        self.raise_cradle_alert(world_vec(*pos), *kind);
-                        self.danger_toast(format!("Enemy {name} assembled"));
+                        self.raise_assembled_alert(world_vec(*pos), *kind);
                     }
                 }
                 // A bay is heard only where its host is seen.

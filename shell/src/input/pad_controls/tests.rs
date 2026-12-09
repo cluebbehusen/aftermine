@@ -5,6 +5,7 @@ use super::super::tests::pad_scene::{
     FRAME, PAD, down, feed, pad_input, press, push_until, rest_on, up,
 };
 use super::*;
+use crate::input::select::Picked;
 use crate::tests::support::{
     CENTER, building_at, denied, pos, scene, unit_at, units_of, wound_building,
 };
@@ -31,13 +32,14 @@ fn only_command(game: &Game) -> Command {
 #[test]
 fn a_selects_what_the_reticle_brackets() {
     let mut game = scene(&[(0, SENTINEL, 30, 20), (0, SENTINEL, 34, 20)], &[]);
+    wide_reach(&mut game);
     let mut input = pad_input(&mut game);
     let near = unit_at(&game, 30, 20);
     // Beside it, inside the reticle's reach but off its body.
-    rest_on(&mut game, &mut input, vec2(31.1, 20.5));
+    rest_on(&mut game, &mut input, vec2(31.3, 20.5));
     assert_eq!(
         input.reticle.snap(),
-        Some(Picked::Unit(near, aftermine_sim::PlayerId(0)))
+        Some(Snap::Entity(Picked::Unit(near, aftermine_sim::PlayerId(0))))
     );
     press(&mut game, &mut input, PadButton::South);
     assert_eq!(game.presentation.selection.units(), vec![near]);
@@ -51,7 +53,7 @@ fn a_tap_selects_what_was_bracketed_as_a_went_down() {
     rest_on(&mut game, &mut input, vec2(30.5, 20.5));
     feed(&mut game, &mut input, &[down(PadButton::South)]);
     // Most of the way to the next unit, but inside the tap's slop.
-    push_until(&mut game, &mut input, (0.4, 0.0), FRAME, |g| g.x >= 31.1);
+    push_until(&mut game, &mut input, (0.4, 0.0), FRAME, |g| g.x >= 30.95);
     feed(&mut game, &mut input, &[up(PadButton::South)]);
     assert_eq!(game.presentation.selection.units(), vec![first]);
 }
@@ -190,10 +192,10 @@ fn x_attacks_an_enemy_in_reach_even_beside_your_own_unit() {
     );
     game.presentation.selection.set_units(vec![army]);
     // Nearer your own Sentinel, which the bracket prefers.
-    rest_on(&mut game, &mut input, vec2(30.9, 20.5));
+    rest_on(&mut game, &mut input, vec2(30.95, 20.5));
     assert_eq!(
         input.reticle.snap(),
-        Some(Picked::Unit(own, aftermine_sim::PlayerId(0)))
+        Some(Snap::Entity(Picked::Unit(own, aftermine_sim::PlayerId(0))))
     );
     press(&mut game, &mut input, PadButton::West);
     assert_eq!(
@@ -204,6 +206,156 @@ fn x_attacks_an_enemy_in_reach_even_beside_your_own_unit() {
             queue: false,
         }
     );
+}
+
+#[test]
+fn an_enemy_brackets_only_for_a_selection_that_can_attack_it() {
+    let mut game = scene(
+        &[
+            (0, HARVESTER, 28, 20),
+            (0, LANCER, 28, 22),
+            (0, UnitKind::Flakhound, 28, 18),
+            (1, SENTINEL, 31, 20),
+        ],
+        &[],
+    );
+    let mut input = pad_input(&mut game);
+    let enemy = unit_at(&game, 31, 20);
+    let bracketed = Some(Snap::Entity(Picked::Unit(
+        enemy,
+        aftermine_sim::PlayerId(1),
+    )));
+    // Nothing selected reads the enemy, a Lancer fires on it, and neither
+    // a worker nor a gun that only shoots aircraft can.
+    for (selected, brackets) in [
+        (None, true),
+        (Some((28, 20)), false),
+        (Some((28, 22)), true),
+        (Some((28, 18)), false),
+    ] {
+        game.presentation.selection = match selected {
+            None => crate::game::Selection::Empty,
+            Some((x, y)) => crate::game::Selection::Units(vec![unit_at(&game, x, y)]),
+        };
+        rest_on(&mut game, &mut input, vec2(31.5, 20.5));
+        assert_eq!(input.reticle.snap() == bracketed, brackets, "{selected:?}");
+    }
+}
+
+#[test]
+fn workers_harvest_bracketed_scrap_beneath_an_enemy() {
+    // An enemy flyer hovers over the scrap at (40, 20).
+    let mut game = scene(
+        &[(0, HARVESTER, 36, 20), (1, UnitKind::Buzzard, 40, 20)],
+        &[],
+    );
+    let harvester = unit_at(&game, 36, 20);
+    let node = chassis::grid::TilePos::new(40, 20);
+    let mut input = pad_input(&mut game);
+    game.presentation.selection.set_units(vec![harvester]);
+    // Off the scrap, inside the reticle's reach of it.
+    rest_on(&mut game, &mut input, vec2(39.7, 20.5));
+    assert_eq!(input.reticle.snap(), Some(Snap::Pile(node)));
+    press(&mut game, &mut input, PadButton::West);
+    assert_eq!(
+        only_command(&game),
+        Command::Harvest {
+            units: vec![harvester],
+            node,
+            queue: false,
+        }
+    );
+}
+
+#[test]
+fn workers_bracket_scrap_beside_the_reticle_and_act_on_it() {
+    let mut game = scene(&[(0, HARVESTER, 36, 20), (0, SENTINEL, 30, 24)], &[]);
+    let mut input = pad_input(&mut game);
+    let (harvester, sentinel) = (unit_at(&game, 36, 20), unit_at(&game, 30, 24));
+    let node = chassis::grid::TilePos::new(40, 20);
+    game.presentation.selection.set_units(vec![harvester]);
+    // Off the scrap at (40, 20), inside the reticle's reach.
+    let beside = vec2(39.7, 20.5);
+    rest_on(&mut game, &mut input, beside);
+    assert_eq!(input.reticle.snap(), Some(Snap::Pile(node)));
+    press(&mut game, &mut input, PadButton::West);
+    assert_eq!(
+        only_command(&game),
+        Command::Harvest {
+            units: vec![harvester],
+            node,
+            queue: false,
+        }
+    );
+    game.pending.clear();
+    press(&mut game, &mut input, PadButton::South);
+    assert_eq!(
+        game.presentation.selection,
+        crate::game::Selection::Pile(node)
+    );
+    // An army selection has no use for scrap.
+    game.presentation.selection.set_units(vec![sentinel]);
+    rest_on(&mut game, &mut input, beside);
+    assert_eq!(input.reticle.snap(), None);
+}
+
+#[test]
+fn battle_wreck_never_brackets() {
+    let mut game = scene(
+        &[
+            (0, HARVESTER, 20, 20),
+            (0, HARVESTER, 50, 30),
+            (0, UnitKind::Surveyor, 20, 12),
+            (1, LANCER, 22, 20),
+            (1, LANCER, 22, 21),
+        ],
+        &[],
+    );
+    let (doomed, worker) = (unit_at(&game, 20, 20), unit_at(&game, 50, 30));
+    for _ in 0..2_000 {
+        if game.state.unit(doomed).is_none() {
+            break;
+        }
+        game.do_tick();
+    }
+    assert!(game.state.unit(doomed).is_none(), "the Lancers cut it down");
+    let view = game.view();
+    let wreck = (16..=24)
+        .flat_map(|y| (16..=24).map(move |x| chassis::grid::TilePos::new(x, y)))
+        .find(|&tile| {
+            matches!(
+                view.known_salvage(tile),
+                Some(crate::game::Salvage::Wreck(_))
+            )
+        })
+        .expect("the Surveyor sees the wreck it left");
+    let mut input = pad_input(&mut game);
+    game.presentation.selection.set_units(vec![worker]);
+    rest_on(&mut game, &mut input, crate::input::tile_center(wreck));
+    assert_eq!(input.reticle.snap(), None);
+}
+
+#[test]
+fn workers_beside_an_enemy_send_x_to_the_ground_yet_a_still_reads_it() {
+    let mut game = scene(&[(0, HARVESTER, 28, 20), (1, SENTINEL, 31, 20)], &[]);
+    wide_reach(&mut game);
+    let mut input = pad_input(&mut game);
+    let (harvester, enemy) = (unit_at(&game, 28, 20), unit_at(&game, 31, 20));
+    game.presentation.selection.set_units(vec![harvester]);
+    // Inside the reticle's reach of the enemy but off its body.
+    rest_on(&mut game, &mut input, vec2(32.4, 20.5));
+    assert_eq!(input.reticle.snap(), None);
+    press(&mut game, &mut input, PadButton::West);
+    let order = only_command(&game);
+    assert!(
+        !matches!(order, Command::Attack { .. }),
+        "workers were sent at the enemy: {order:?}"
+    );
+    game.pending.clear();
+    // Aimed right at it, A still selects it to read.
+    rest_on(&mut game, &mut input, vec2(31.5, 20.5));
+    press(&mut game, &mut input, PadButton::South);
+    assert_eq!(game.presentation.selection.units(), vec![enemy]);
 }
 
 #[test]
@@ -595,7 +747,7 @@ fn x_from_workers_names_their_own_structure_before_an_enemy_beside_it() {
     let (array, enemy) = (building_at(&game, 30, 20), unit_at(&game, 31, 20));
     wound_building(&mut game, array, 10);
     // On the Array's tile, with the enemy inside the reticle's reach.
-    rest_on(&mut game, &mut input, vec2(30.9, 20.5));
+    rest_on(&mut game, &mut input, vec2(30.95, 20.5));
     game.presentation.selection.set_units(vec![harvester]);
     press(&mut game, &mut input, PadButton::West);
     assert_eq!(
@@ -638,7 +790,10 @@ fn x_from_riders_boards_the_transport_bracketed_before_an_enemy_beside_it() {
     rest_on(&mut game, &mut input, vec2(31.5, 20.5));
     assert_eq!(
         input.reticle.snap(),
-        Some(Picked::Unit(skyhook, aftermine_sim::PlayerId(0)))
+        Some(Snap::Entity(Picked::Unit(
+            skyhook,
+            aftermine_sim::PlayerId(0)
+        )))
     );
     game.presentation.selection.set_units(vec![lancer]);
     press(&mut game, &mut input, PadButton::West);
@@ -709,8 +864,11 @@ fn x_moves_to_the_ground_beside_your_own_unit_not_onto_it() {
     let sentinel = unit_at(&game, 30, 20);
     game.presentation.selection.set_units(vec![sentinel]);
     // Inside the reticle's reach of the Harvester, which it brackets.
-    rest_on(&mut game, &mut input, vec2(36.5, 24.5));
-    assert!(matches!(input.reticle.snap(), Some(Picked::Unit(..))));
+    rest_on(&mut game, &mut input, vec2(36.9, 24.9));
+    assert!(matches!(
+        input.reticle.snap(),
+        Some(Snap::Entity(Picked::Unit(..)))
+    ));
     press(&mut game, &mut input, PadButton::West);
     assert_eq!(
         only_command(&game),
@@ -795,7 +953,7 @@ fn x_from_defenses_takes_the_nearest_enemy_they_can_fire_at() {
     game.presentation.selection.set_buildings(vec![turret]);
     // Nearer the aircraft, which a Turret cannot fire at, with the
     // Sentinel also in reach.
-    rest_on(&mut game, &mut input, vec2(31.3, 20.5));
+    rest_on(&mut game, &mut input, vec2(31.6, 20.5));
     press(&mut game, &mut input, PadButton::West);
     assert_eq!(
         only_command(&game),
@@ -872,7 +1030,7 @@ fn x_from_workers_on_scrap_harvests_beside_an_enemy_an_army_attacks() {
     let enemy = unit_at(&game, 41, 21);
     // On the drill's scrap at (40, 20), inside the reticle's reach of the
     // enemy but off its body.
-    rest_on(&mut game, &mut input, vec2(40.5, 20.5));
+    rest_on(&mut game, &mut input, vec2(40.9, 20.9));
     game.presentation.selection.set_units(vec![harvester]);
     press(&mut game, &mut input, PadButton::West);
     assert_eq!(

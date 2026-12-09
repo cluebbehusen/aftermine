@@ -6,7 +6,8 @@
 //! by the box's priority ([`select::kept`]), so a paint keeps every rule a
 //! box keeps. Nothing selects before A comes up, and B abandons the sweep.
 
-use super::select::{self, Kept, Picked};
+use super::reticle::Snap;
+use super::select::{self, Kept};
 use super::{InputState, Pointer};
 use crate::game::Game;
 use aftermine_sim::{BuildingId, UnitId};
@@ -35,7 +36,7 @@ pub(crate) struct Press {
     /// carried a press that had not yet begun to paint.
     ground: Vec2,
     /// What the reticle bracketed as A went down, which a tap selects.
-    picked: Option<Picked>,
+    picked: Option<Snap>,
     /// The wall clock as A went down.
     at: f64,
     /// The ground under the reticle as the last frame left it.
@@ -83,7 +84,7 @@ impl Sweep {
 pub(super) enum Release {
     /// The reticle never left the spot: a tap at this ground, on what the
     /// reticle bracketed as A went down.
-    Tap(Vec2, Option<Picked>),
+    Tap(Vec2, Option<Snap>),
     /// A sweep selected what it caught.
     Swept,
     /// No press of this controller was held.
@@ -91,7 +92,7 @@ pub(super) enum Release {
 }
 
 /// A goes down with the reticle over `ground`, bracketing `picked`.
-pub(super) fn press(input: &mut InputState, pad: u64, ground: Vec2, picked: Option<Picked>) {
+pub(super) fn press(input: &mut InputState, pad: u64, ground: Vec2, picked: Option<Snap>) {
     input.pad_press = Some(Press {
         pad,
         ground,

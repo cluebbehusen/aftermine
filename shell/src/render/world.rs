@@ -11,22 +11,29 @@ const FOG_FEATHER: f32 = 0.45;
 
 /// Fog of war from the local player's perspective: unexplored is void,
 /// explored-but-unseen is dimmed.
-pub(super) fn draw_fog(game: &crate::game::Scene<'_>, view: &GroundView) {
-    game.presentation.fog_veil.borrow_mut().draw(game, view);
+pub(super) fn draw_fog(game: &crate::game::Scene<'_>, view: &GroundView, sprites: &Sprites) {
+    game.presentation
+        .fog_veil
+        .borrow_mut()
+        .draw(game, view, sprites.fog_shade());
 }
 
-/// Most distinct feathers kept before the memo starts over. A frame's fog
-/// edge holds a few dozen; this bound only stops a long zoom session from
-/// collecting every step count of every pattern.
-const FEATHER_MEMO: usize = 4096;
+/// Fog textures the veil writes in turn, so it never rewrites one the GPU
+/// may still be drawing an earlier frame from.
+const FIELDS: usize = 3;
 
-/// Most a veil mesh holds: well inside one macroquad draw call, whose
-/// `geometry` clamps anything larger.
-const MESH_VERTICES: usize = 4096;
-const MESH_INDICES: usize = 6144;
-
-/// The most grid steps a feather band takes.
-const MAX_STEPS: usize = 8;
+/// A tile's eight neighbors as `(row, col)` in its 3×3 neighborhood, in the
+/// order of their bits in a texel's masks.
+const NEIGHBORS: [(usize, usize); 8] = [
+    (0, 0),
+    (0, 1),
+    (0, 2),
+    (1, 0),
+    (1, 2),
+    (2, 0),
+    (2, 1),
+    (2, 2),
+];
 
 /// What a scan of the fog read: fog changes only with a tick, and only the
 /// viewer's.
@@ -39,62 +46,23 @@ struct Scanned {
     hi: TilePos,
 }
 
-/// A row's run of equal fog that covers its ground.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Run {
-    y: i32,
-    /// The run's tiles, `[from, to)`.
-    from: i32,
-    to: i32,
-    fog: Fog,
-}
-
-/// A known tile beside more fogged ground, which feathers into it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Edge {
-    tile: TilePos,
-    neighborhood: [[Fog; 3]; 3],
-}
-
-/// The fog veil's working memory, owned by a presentation. Its runs and
-/// feathered tiles are kept in tile space until the tick, viewer or tiles in
-/// view change, and its meshes in screen space until the view moves. Only
-/// the map and the boundary fog's margin can hold anything but unexplored
-/// ground, so the scan stops there and the rest of the view is covered by a
-/// few opaque rects. A tile's feather depends only on its fog neighborhood
-/// and its grid size, and the same few neighborhoods recur all along a fog
-/// edge, so their alphas are kept too.
+/// The fog veil's working memory, owned by a presentation. The fog of the
+/// tiles in view goes into a texture, a texel a tile, whenever the tick,
+/// viewer or tiles in view change, and a shader draws the whole veil from
+/// it, cover and feather, in one quad over the view. Only the map and the
+/// boundary fog's margin can hold anything but unexplored ground, so the
+/// texture spans them and a ring past them that stays unexplored; the
+/// shader veils everything beyond as unexplored too.
+#[derive(Default)]
 pub(crate) struct FogVeil {
     scanned: Option<Scanned>,
-    /// Counts scans, so a projection knows which one it drew.
-    scans: u64,
+    /// The fog of the scanned tiles and a ring around them, row by row.
     states: Vec<Fog>,
-    runs: Vec<Run>,
-    edges: Vec<Edge>,
-    projected: Option<(u64, GroundView)>,
-    feathers: std::collections::HashMap<u32, Box<[f32]>>,
-    /// Each step count's triangle list over its `side`×`side` vertex grid.
-    indices: [Vec<u16>; MAX_STEPS],
-    meshes: Vec<Mesh>,
-    /// The meshes the projection fills, in drawing order.
-    filled: usize,
-}
-
-impl Default for FogVeil {
-    fn default() -> Self {
-        Self {
-            scanned: None,
-            scans: 0,
-            states: Vec::new(),
-            runs: Vec::new(),
-            edges: Vec::new(),
-            projected: None,
-            feathers: std::collections::HashMap::new(),
-            indices: std::array::from_fn(|_| Vec::new()),
-            meshes: Vec::new(),
-            filled: 0,
-        }
-    }
+    /// The scanned tiles' texels, row by row.
+    texels: Vec<u8>,
+    fields: Vec<Texture2D>,
+    /// The field holding the latest scan.
+    shown: usize,
 }
 
 impl FogVeil {
@@ -103,216 +71,286 @@ impl FogVeil {
         self.scanned = None;
     }
 
-    fn draw(&mut self, game: &crate::game::Scene<'_>, view: &GroundView) {
-        let (lo, hi) = scan_tiles(view, game.state.map());
+    fn draw(&mut self, game: &crate::game::Scene<'_>, view: &GroundView, shade: &FogShade) {
+        let map = game.state.map();
+        let (origin, size) = field_span(map);
+        let fits = |field: &Texture2D| field.size() == vec2(f32::from(size.0), f32::from(size.1));
+        if self.fields.len() != FIELDS || !self.fields.iter().all(fits) {
+            let unexplored = texel(&[[Fog::Unexplored; 3]; 3]);
+            let bytes = unexplored.repeat(usize::from(size.0) * usize::from(size.1));
+            self.fields = (0..FIELDS)
+                .map(|_| {
+                    let field = Texture2D::from_rgba8(size.0, size.1, &bytes);
+                    field.set_filter(FilterMode::Nearest);
+                    field
+                })
+                .collect();
+            self.scanned = None;
+        }
+        let (lo, hi) = scan_tiles(view, map);
         let scanned = Scanned {
             tick: game.state.current_tick(),
             viewer: game.presentation.human,
             lo,
             hi,
         };
-        self.scan(scanned, |tile| tile_fog(game, tile));
-        self.project(view);
-        for mesh in &self.meshes[..self.filled] {
-            draw_mesh(mesh);
+        if self.scan(scanned, |tile| tile_fog(game, tile)) {
+            self.shown = (self.shown + 1) % FIELDS;
+            let image = Image {
+                bytes: std::mem::take(&mut self.texels),
+                width: (hi.x - lo.x).fit(),
+                height: (hi.y - lo.y).fit(),
+            };
+            self.fields[self.shown].update_part(
+                &image,
+                lo.x - origin.x,
+                lo.y - origin.y,
+                hi.x - lo.x,
+                hi.y - lo.y,
+            );
+            self.texels = image.bytes;
         }
+        shade.draw(view, &self.fields[self.shown], origin, size);
     }
 
-    /// Reads the fog over `scanned`'s tiles unless they are what the last
-    /// scan read.
-    fn scan(&mut self, scanned: Scanned, fog: impl Fn(TilePos) -> Fog) {
+    /// Reads the fog over `scanned`'s tiles into texels unless they are what
+    /// the last scan read; whether there are new texels to upload.
+    fn scan(&mut self, scanned: Scanned, fog: impl Fn(TilePos) -> Fog) -> bool {
         if self.scanned == Some(scanned) {
-            return;
+            return false;
         }
         self.scanned = Some(scanned);
-        self.scans += 1;
-        self.runs.clear();
-        self.edges.clear();
         let Scanned { lo, hi, .. } = scanned;
         if lo.x >= hi.x || lo.y >= hi.y {
-            return;
+            return false;
         }
         // One extra ring so every scanned tile sees all eight neighbors.
         let stride = as_index(hi.x - lo.x + 2);
         self.states.clear();
-        let fog = &fog;
-        self.states.extend(
-            (lo.y - 1..=hi.y).flat_map(|y| (lo.x - 1..=hi.x).map(move |x| fog(TilePos::new(x, y)))),
-        );
-        let states = &self.states;
-        let at = |x: i32, y: i32| states[as_index(y - lo.y + 1) * stride + as_index(x - lo.x + 1)];
-        // One run per stretch of equal fog along a row: zoomed out, the view
-        // holds thousands of tiles.
-        for y in lo.y..hi.y {
-            let mut x = lo.x;
-            while x < hi.x {
-                let fog = at(x, y);
-                let from = x;
-                while x < hi.x && at(x, y) == fog {
-                    x += 1;
-                }
-                if fog.alpha() != 0.0 {
-                    self.runs.push(Run {
-                        y,
-                        from,
-                        to: x,
-                        fog,
-                    });
-                }
+        for y in lo.y - 1..=hi.y {
+            for x in lo.x - 1..=hi.x {
+                self.states.push(fog(TilePos::new(x, y)));
             }
         }
-        // Feather inward into known ground. Unknown tiles retain their opaque veil.
+        let states = &self.states;
+        let at = |x: i32, y: i32| states[as_index(y - lo.y + 1) * stride + as_index(x - lo.x + 1)];
+        self.texels.clear();
         for y in lo.y..hi.y {
             for x in lo.x..hi.x {
-                let current = at(x, y);
-                if current == Fog::Unexplored {
-                    continue;
-                }
                 let neighborhood: [[Fog; 3]; 3] = std::array::from_fn(|row| {
                     std::array::from_fn(|col| {
                         at(x + col.fit::<i32>() - 1, y + row.fit::<i32>() - 1)
                     })
                 });
-                if neighborhood.iter().flatten().all(|&state| state <= current) {
-                    continue;
-                }
-                self.edges.push(Edge {
-                    tile: TilePos::new(x, y),
-                    neighborhood,
-                });
+                self.texels.extend(texel(&neighborhood));
             }
         }
-    }
-
-    /// Lays the scan out on screen unless `view` and the scan are what the
-    /// meshes already show.
-    fn project(&mut self, view: &GroundView) {
-        if self
-            .projected
-            .as_ref()
-            .is_some_and(|(scans, shown)| *scans == self.scans && shown == view)
-        {
-            return;
-        }
-        self.projected = Some((self.scans, view.clone()));
-        self.filled = 0;
-        let (min, max) = view_tiles(view);
-        let unexplored = Fog::Unexplored.cover();
-        // Exact shared edges: translucent rects that overlap draw double-dark
-        // seams, so each rect ends where the next begins.
-        let screen = |x: i32, y: i32| view.to_screen(vec2(x as f32, y as f32)).floor();
-        let rect = |veil: &mut Self, from: TilePos, to: TilePos, color: Color| {
-            if from.x < to.x && from.y < to.y {
-                veil.quad(screen(from.x, from.y), screen(to.x, to.y), color);
-            }
-        };
-        for (from, to) in beyond(min, max, self.scanned) {
-            rect(self, from, to, unexplored);
-        }
-        for index in 0..self.runs.len() {
-            let Run { y, from, to, fog } = self.runs[index];
-            rect(
-                self,
-                TilePos::new(from, y),
-                TilePos::new(to, y + 1),
-                fog.cover(),
-            );
-        }
-        for index in 0..self.edges.len() {
-            let Edge { tile, neighborhood } = self.edges[index];
-            let a = screen(tile.x, tile.y);
-            let b = screen(tile.x + 1, tile.y + 1);
-            self.feather(a, b, &neighborhood);
-        }
-    }
-
-    /// A mesh with room for `vertices` and `indices` more, after those
-    /// already filled.
-    fn room(&mut self, vertices: usize, indices: usize) -> &mut Mesh {
-        let fits = self.filled > 0 && {
-            let mesh = &self.meshes[self.filled - 1];
-            mesh.vertices.len() + vertices <= MESH_VERTICES
-                && mesh.indices.len() + indices <= MESH_INDICES
-        };
-        if !fits {
-            if self.filled == self.meshes.len() {
-                self.meshes.push(Mesh {
-                    vertices: Vec::new(),
-                    indices: Vec::new(),
-                    texture: None,
-                });
-            }
-            let mesh = &mut self.meshes[self.filled];
-            mesh.vertices.clear();
-            mesh.indices.clear();
-            self.filled += 1;
-        }
-        &mut self.meshes[self.filled - 1]
-    }
-
-    /// The quad `draw_rectangle` queues over the screen rect from `a` to `b`.
-    fn quad(&mut self, a: Vec2, b: Vec2, color: Color) {
-        let (x, y, w, h) = (a.x, a.y, b.x - a.x, b.y - a.y);
-        let mesh = self.room(4, 6);
-        let base = mesh.vertices.len().fit::<u16>();
-        mesh.vertices.extend([
-            Vertex::new(x, y, 0., 0.0, 0.0, color),
-            Vertex::new(x + w, y, 0., 1.0, 0.0, color),
-            Vertex::new(x + w, y + h, 0., 1.0, 1.0, color),
-            Vertex::new(x, y + h, 0., 0.0, 1.0, color),
-        ]);
-        mesh.indices
-            .extend([0, 1, 2, 0, 2, 3].map(|index| base + index));
-    }
-
-    /// Samples [`fog_feather_alpha`] on a grid over one tile's screen rect.
-    fn feather(&mut self, a: Vec2, b: Vec2, neighborhood: &[[Fog; 3]; 3]) {
-        let band = (b - a).max_element() * FOG_FEATHER;
-        let steps = numeric::to_usize((band / 6.0).ceil().clamp(1.0, MAX_STEPS as f32));
-        let side = 2 * (steps + 1);
-        if self.indices[steps - 1].is_empty() {
-            self.indices[steps - 1] = feather_indices(side);
-        }
-        if self.feathers.len() >= FEATHER_MEMO {
-            self.feathers.clear();
-        }
-        let key = feather_key(neighborhood, steps);
-        self.feathers
-            .entry(key)
-            .or_insert_with(|| feather_alphas(neighborhood, steps));
-        let count = self.indices[steps - 1].len();
-        self.room(side * side, count);
-        let alphas = &self.feathers[&key];
-        let indices = &self.indices[steps - 1];
-        let mesh = &mut self.meshes[self.filled - 1];
-        let base = mesh.vertices.len().fit::<u16>();
-        mesh.vertices.extend((0..side).flat_map(|row| {
-            (0..side).map(move |col| {
-                let p = a + (b - a) * vec2(feather_coord(col, steps), feather_coord(row, steps));
-                let alpha = alphas[row * side + col];
-                let color = Color::new(FOG_UNEXPLORED.r, FOG_UNEXPLORED.g, FOG_UNEXPLORED.b, alpha);
-                Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, color)
-            })
-        }));
-        mesh.indices
-            .extend(indices.iter().map(|index| base + index));
+        true
     }
 }
 
-/// The parts of the view's tiles `[min, max)` that `scanned` left out, each
-/// `[from, to)`: unexplored ground, every one of them.
-fn beyond(min: TilePos, max: TilePos, scanned: Option<Scanned>) -> [(TilePos, TilePos); 4] {
-    let none = (min, min);
-    match scanned {
-        Some(Scanned { lo, hi, .. }) if lo.x < hi.x && lo.y < hi.y => [
-            (min, TilePos::new(max.x, lo.y)),
-            (TilePos::new(min.x, hi.y), max),
-            (TilePos::new(min.x, lo.y), TilePos::new(lo.x, hi.y)),
-            (TilePos::new(hi.x, lo.y), TilePos::new(max.x, hi.y)),
-        ],
-        _ => [(min, max), none, none, none],
+/// The tile of a fog texture's first texel, and the texture's size in
+/// tiles: the map, the boundary fog's margin, and a ring past it.
+fn field_span(map: &aftermine_sim::map::Map) -> (TilePos, (u16, u16)) {
+    let reach = crate::boundary_fog::PAD + 1;
+    (
+        TilePos::new(-reach, -reach),
+        (
+            (map.width() + 2 * reach).fit(),
+            (map.height() + 2 * reach).fit(),
+        ),
+    )
+}
+
+/// A tile's texel: its own fog in red, and which of its eight neighbors are
+/// at least explored in green and unexplored in blue, a bit each in
+/// [`NEIGHBORS`] order.
+fn texel(neighborhood: &[[Fog; 3]; 3]) -> [u8; 4] {
+    let mask = |floor: Fog| {
+        NEIGHBORS
+            .iter()
+            .enumerate()
+            .filter(|&(_, &(row, col))| neighborhood[row][col] >= floor)
+            .fold(0_u8, |mask, (bit, _)| mask | 1 << bit)
+    };
+    [
+        neighborhood[1][1].code(),
+        mask(Fog::Explored),
+        mask(Fog::Unexplored),
+        u8::MAX,
+    ]
+}
+
+/// The shader that draws the fog veil from a fog texture.
+pub(crate) struct FogShade(Material);
+
+impl FogShade {
+    pub(crate) fn load() -> anyhow::Result<Self> {
+        use anyhow::Context;
+        use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
+        let fragment = FOG_FRAGMENT.replace("FEATHER_WIDTH", &format!("{FOG_FEATHER:?}"));
+        load_material(
+            ShaderSource::Glsl {
+                vertex: FOG_VERTEX,
+                fragment: &fragment,
+            },
+            MaterialParams {
+                uniforms: vec![
+                    UniformDesc::new("Origin", UniformType::Float2),
+                    UniformDesc::new("Zoom", UniformType::Float1),
+                    UniformDesc::new("Field", UniformType::Float4),
+                    UniformDesc::new("Shade", UniformType::Float4),
+                ],
+                pipeline_params: PipelineParams {
+                    color_blend: Some(BlendState::new(
+                        Equation::Add,
+                        BlendFactor::One,
+                        BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+                    )),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .map(Self)
+        .context("loading the fog shader")
+    }
+
+    /// Veils the whole of `view` from `field`, whose first texel is tile
+    /// `origin` and which spans `size` tiles.
+    fn draw(&self, view: &GroundView, field: &Texture2D, origin: TilePos, size: (u16, u16)) {
+        let (near, far) = veil_rect(view);
+        self.0.set_uniform("Origin", view.to_screen(Vec2::ZERO));
+        self.0.set_uniform("Zoom", view.zoom());
+        self.0.set_uniform(
+            "Field",
+            vec4(
+                origin.x as f32,
+                origin.y as f32,
+                f32::from(size.0),
+                f32::from(size.1),
+            ),
+        );
+        self.0.set_uniform(
+            "Shade",
+            vec4(
+                FOG_UNEXPLORED.r,
+                FOG_UNEXPLORED.g,
+                FOG_UNEXPLORED.b,
+                FOG_EXPLORED.a,
+            ),
+        );
+        gl_use_material(&self.0);
+        // The field goes in as the draw's own texture, which a draw call
+        // keeps, where a material's textures are read when the batch draws.
+        draw_texture_ex(
+            field,
+            near.x,
+            near.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(far - near),
+                ..Default::default()
+            },
+        );
+        gl_use_default_material();
     }
 }
+
+/// The screen rect the veil's quad covers: all of `view`, with a pixel to
+/// spare on every side.
+fn veil_rect(view: &GroundView) -> (Vec2, Vec2) {
+    let (lo, hi) = view.world_rect();
+    (
+        view.to_screen(lo).floor() - Vec2::ONE,
+        view.to_screen(hi).ceil() + Vec2::ONE,
+    )
+}
+
+const FOG_VERTEX: &str = r"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+uniform mat4 Model;
+uniform mat4 Projection;
+varying highp vec2 at;
+void main() { vec4 world = Model * vec4(position, 1.0); at = world.xy; gl_Position = Projection * world; }
+";
+
+/// The veil over each logical pixel `at`. A tile's edges are its corners'
+/// screen positions floored to whole pixels, as the ground's are, and its
+/// alpha is the larger of its own fog's and the occlusion its fogged
+/// neighbors cast: an even blend of their reach at least explored and at
+/// unexplored, weighted by the explored alpha. The tests in
+/// `world/tests.rs` hold the same arithmetic on the CPU.
+const FOG_FRAGMENT: &str = r"#version 100
+precision highp float;
+varying highp vec2 at;
+uniform sampler2D Texture;
+uniform vec2 Origin;
+uniform float Zoom;
+uniform vec4 Field;
+uniform vec4 Shade;
+const float FEATHER = FEATHER_WIDTH;
+
+float edge(float line, float origin) { return floor(line * Zoom + origin); }
+
+vec3 tile(float p, float origin) {
+    float t = floor((p - origin) / Zoom);
+    if (p < edge(t, origin)) { t -= 1.0; } else if (p >= edge(t + 1.0, origin)) { t += 1.0; }
+    return vec3(t, edge(t, origin), edge(t + 1.0, origin));
+}
+
+float bit(float mask, float place) { return mod(floor(mask / place), 2.0); }
+
+float fade(vec2 gap) { return clamp(1.0 - length(gap) / FEATHER, 0.0, 1.0); }
+
+float corner(vec2 gap) { return min(length(max(vec2(FEATHER) - gap, 0.0)) / FEATHER, 1.0); }
+
+float reach(float own, float mask, vec2 near) {
+    vec2 far = 1.0 - near;
+    float top = bit(mask, 2.0);
+    float left = bit(mask, 8.0);
+    float right = bit(mask, 16.0);
+    float bottom = bit(mask, 64.0);
+    float r = own;
+    r = max(r, bit(mask, 1.0) * fade(near));
+    r = max(r, top * fade(vec2(0.0, near.y)));
+    r = max(r, bit(mask, 4.0) * fade(vec2(far.x, near.y)));
+    r = max(r, left * fade(vec2(near.x, 0.0)));
+    r = max(r, right * fade(vec2(far.x, 0.0)));
+    r = max(r, bit(mask, 32.0) * fade(vec2(near.x, far.y)));
+    r = max(r, bottom * fade(vec2(0.0, far.y)));
+    r = max(r, bit(mask, 128.0) * fade(far));
+    r = max(r, left * top * corner(near));
+    r = max(r, right * top * corner(vec2(far.x, near.y)));
+    r = max(r, left * bottom * corner(vec2(near.x, far.y)));
+    r = max(r, right * bottom * corner(far));
+    return r;
+}
+
+void main() {
+    vec3 x = tile(at.x, Origin.x);
+    vec3 y = tile(at.y, Origin.y);
+    vec2 cell = vec2(x.x, y.x) - Field.xy;
+    float alpha = 1.0;
+    if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < Field.z && cell.y < Field.w) {
+        vec4 texel = floor(texture2D(Texture, (cell + 0.5) / Field.zw) * 255.0 + 0.5);
+        float explored = Shade.a;
+        if (texel.r < 0.5 && texel.g < 0.5) {
+            alpha = 0.0;
+        } else if (texel.r > 0.5 && texel.r < 1.5 && texel.b < 0.5) {
+            alpha = explored;
+        } else if (texel.r < 1.5) {
+            vec2 near = vec2((at.x - x.y) / (x.z - x.y), (at.y - y.y) / (y.z - y.y));
+            float occlusion = explored * reach(texel.r, texel.g, near)
+                + (1.0 - explored) * reach(0.0, texel.b, near);
+            alpha = max(texel.r * explored, occlusion);
+        }
+    }
+    gl_FragColor = vec4(Shade.rgb * alpha, alpha);
+}
+";
 
 /// The tiles of `view` a scan reads, `[lo, hi)`: those on `map` or in the
 /// boundary fog's margin, where any fog but unexplored can lie.
@@ -343,104 +381,6 @@ fn view_tiles(view: &GroundView) -> (TilePos, TilePos) {
     )
 }
 
-/// Where grid line `index` of a feather with `steps` steps per band sits
-/// across a tile. Grid lines fall on the feather band boundaries so
-/// straight fades interpolate exactly; only the rounded corners are
-/// approximated.
-fn feather_coord(index: usize, steps: usize) -> f32 {
-    if index <= steps {
-        FOG_FEATHER * index as f32 / steps as f32
-    } else {
-        1.0 - FOG_FEATHER + FOG_FEATHER * (index - steps - 1) as f32 / steps as f32
-    }
-}
-
-/// A distinct key for each neighborhood and step count.
-fn feather_key(neighborhood: &[[Fog; 3]; 3], steps: usize) -> u32 {
-    let pattern = neighborhood
-        .iter()
-        .flatten()
-        .fold(0, |code, &state| code * 3 + state as u32);
-    pattern * 9 + steps.fit::<u32>()
-}
-
-/// A feather's alphas at its grid's vertices, row by row.
-fn feather_alphas(neighborhood: &[[Fog; 3]; 3], steps: usize) -> Box<[f32]> {
-    let side = 2 * (steps + 1);
-    (0..side)
-        .flat_map(|row| {
-            (0..side).map(move |col| {
-                fog_feather_alpha(
-                    neighborhood,
-                    feather_coord(col, steps),
-                    feather_coord(row, steps),
-                )
-            })
-        })
-        .collect()
-}
-
-fn feather_indices(side: usize) -> Vec<u16> {
-    (0..side - 1)
-        .flat_map(|row| {
-            (0..side - 1).flat_map(move |col| {
-                let top = (row * side + col).fit::<u16>();
-                let bottom = top + side.fit::<u16>();
-                [top, top + 1, bottom + 1, top, bottom + 1, bottom]
-            })
-        })
-        .collect()
-}
-
-/// Veil alpha layered over a known tile's own cover at tile-local
-/// `(u, v)`. `neighborhood[row][col]` holds fog states with this tile at
-/// the center.
-///
-/// The veil blends a fade toward hidden ground with a fade toward
-/// unexplored ground. Neither depends on the drawing tile's own state, so
-/// neighbors agree along every shared edge, including where visible,
-/// explored, and unexplored ground meet.
-fn fog_feather_alpha(neighborhood: &[[Fog; 3]; 3], u: f32, v: f32) -> f32 {
-    let current = neighborhood[1][1].alpha();
-    if current >= 1.0 {
-        return 0.0;
-    }
-    let explored = Fog::Explored.alpha();
-    let occlusion = explored * fog_reach(neighborhood, u, v, Fog::Explored)
-        + (1.0 - explored) * fog_reach(neighborhood, u, v, Fog::Unexplored);
-    ((occlusion - current) / (1.0 - current)).max(0.0)
-}
-
-/// How strongly tiles at least as fogged as `floor` reach tile-local
-/// `(u, v)`: fully on such a tile, fading with distance from one, and
-/// rounded off where two such sides meet so the corner does not jut.
-fn fog_reach(neighborhood: &[[Fog; 3]; 3], u: f32, v: f32, floor: Fog) -> f32 {
-    let fogged = |row: usize, col: usize| neighborhood[row][col] >= floor;
-    let gap = |index: usize, offset: f32| match index {
-        0 => offset,
-        1 => 0.0,
-        _ => 1.0 - offset,
-    };
-    let mut reach = 0.0_f32;
-    for row in 0..3 {
-        for col in 0..3 {
-            if fogged(row, col) {
-                let distance = gap(col, u).hypot(gap(row, v));
-                reach = reach.max((1.0 - distance / FOG_FEATHER).clamp(0.0, 1.0));
-            }
-        }
-    }
-    for (row, col) in [(0, 0), (0, 2), (2, 0), (2, 2)] {
-        if fogged(1, col) && fogged(row, 1) {
-            let inset = (FOG_FEATHER - gap(col, u))
-                .max(0.0)
-                .hypot((FOG_FEATHER - gap(row, v)).max(0.0));
-            reach = reach.max((inset / FOG_FEATHER).min(1.0));
-        }
-    }
-    reach
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Fog {
     Visible,
@@ -449,22 +389,13 @@ enum Fog {
 }
 
 impl Fog {
-    fn alpha(self) -> f32 {
+    /// The fog's code in a texel's red channel.
+    fn code(self) -> u8 {
         match self {
-            Fog::Visible => 0.0,
-            Fog::Explored => FOG_EXPLORED.a,
-            Fog::Unexplored => 1.0,
+            Fog::Visible => 0,
+            Fog::Explored => 1,
+            Fog::Unexplored => 2,
         }
-    }
-
-    /// The veil over a tile of this fog.
-    fn cover(self) -> Color {
-        Color::new(
-            FOG_UNEXPLORED.r,
-            FOG_UNEXPLORED.g,
-            FOG_UNEXPLORED.b,
-            self.alpha(),
-        )
     }
 }
 

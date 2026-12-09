@@ -129,7 +129,7 @@ use entities::{
 pub use minimap::*;
 use panel_draw::{draw_panel, draw_panel_tooltip};
 pub(crate) use reticle::draw as draw_reticle;
-pub(crate) use world::FogVeil;
+pub(crate) use world::{FogShade, FogVeil};
 use world::{draw_fog, draw_scorches};
 
 use crate::game::{EffectKind, Scene};
@@ -592,7 +592,7 @@ pub(crate) fn draw_world(game: &crate::game::Scene<'_>, sprites: &Sprites, input
         if game.presentation.overlay {
             draw_overlay(game, alpha);
         } else if !game.presentation.all_seeing() {
-            draw_fog(game, &view);
+            draw_fog(game, &view, sprites);
         }
     });
     // Own-order acknowledgments, rally flags, and radar blips sit above
