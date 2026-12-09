@@ -476,7 +476,7 @@ fn team_danger<'a>(
 }
 
 mod combat;
-pub(super) use combat::unit_weapon_reach;
+pub(super) use combat::{follows_on_the_move, unit_weapon_reach};
 pub(in crate::tick) mod contact;
 mod economy;
 mod kiln;

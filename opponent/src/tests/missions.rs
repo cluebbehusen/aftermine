@@ -4124,9 +4124,9 @@ fn a_defense_counts_its_units_by_what_they_trade_against_the_attackers() {
 
 #[test]
 fn defenders_that_trade_poorly_against_the_attackers_leave_a_shortfall() {
-    // Fourteen Scuttlers cost more than the Lancers press, but trade for a
+    // Twelve Scuttlers cost more than the Lancers press, but trade for a
     // fraction of it: production answers the shortfall at the Fabricator.
-    let mut scenario = lancers_far_out(&[UnitKind::Scuttler; 14]);
+    let mut scenario = lancers_far_out(&[UnitKind::Scuttler; 12]);
     scenario.players[0].scrap = 600;
     let state = scenario.build().unwrap();
     let fabricator = state

@@ -14,11 +14,13 @@
 //! its own side where there is room and otherwise pulls aside when parked
 //! ([`make_way`]).
 
+mod chase;
 mod cruise;
 mod ground;
 mod hulls;
 pub(in crate::tick) mod march;
 
+pub(in crate::tick) use chase::{apparent_velocity, moving_away};
 pub(in crate::tick) use hulls::{make_way, round_standing_hulls, route_round_hulls};
 
 use super::crowding::Post;
@@ -597,7 +599,16 @@ pub(super) fn run(state: &mut State) -> (Vec<Vec2Fx>, Vec<bool>) {
         .iter()
         .map(|unit| work_aim(state, unit))
         .collect();
-    let caps = march::caps(state);
+    // A marcher keeps its march's pace and a chaser its victim's: the
+    // stricter of the two holds.
+    let caps: Vec<_> = march::caps(state)
+        .into_iter()
+        .zip(chase::caps(state))
+        .map(|(march, chase)| match (march, chase) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (cap, None) | (None, cap) => cap,
+        })
+        .collect();
     // Friendly bodies at rest, per side: a ground follower will not admit
     // a lookahead leg through one, though it still walks its planned tiles.
     let parked: Vec<ParkedBodies> = (0..state.players.len())
