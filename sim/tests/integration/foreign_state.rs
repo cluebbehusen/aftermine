@@ -103,6 +103,21 @@ fn building_values_over_a_lowered_limit_come_down_to_it() {
 }
 
 #[test]
+fn queued_units_past_a_lowered_cap_are_cancelled_and_refunded() {
+    let mut over = snapshot();
+    let foundry = kind_index(&over, "foundry");
+    let owner = usize::try_from(over["buildings"][foundry]["player"].as_u64().unwrap()).unwrap();
+    let bank = over["players"][owner]["scrap"].as_u64().unwrap();
+    over["buildings"][foundry]["queue"] = json!(vec!["harvester"; RULES.queue_cap + 2]);
+    let state = conformed(over);
+    assert_eq!(state.buildings()[foundry].queue.len(), RULES.queue_cap);
+    assert_eq!(
+        u64::from(state.players()[owner].scrap),
+        bank + 2 * u64::from(UnitKind::Harvester.stats().cost)
+    );
+}
+
+#[test]
 fn magazine_rounds_over_a_smaller_magazine_come_down_to_it() {
     let mut over = strike();
     let spire = kind_index(&over, "spire");

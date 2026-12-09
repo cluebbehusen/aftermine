@@ -97,11 +97,11 @@ the same checks. Validation covers, among other things:
 - canonical ordering for every collection whose order is observable.
 
 Each new serialized field needs an invariant decision. A check that bounds a
-saved value by a stat also needs its adjustment in `state/conform.rs`. The
-integrity tests exercise meaningful malformed relationships and bounds, and
-round-trip states the real simulation produces, so validation never becomes
-stricter than reachable play. Extend the owning contract's coverage rather than
-adding a primitive decoding check for each field.
+saved value by a stat also gets its adjustment in `state/conform.rs` where one
+can be made. The integrity tests exercise meaningful malformed relationships and
+bounds, and round-trip states the real simulation produces, so validation never
+becomes stricter than reachable play. Extend the owning contract's coverage
+rather than adding a primitive decoding check for each field.
 
 ## Tick pipeline
 

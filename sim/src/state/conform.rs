@@ -32,6 +32,7 @@ impl State {
         for building in &mut self.buildings {
             conform_building(building);
         }
+        self.conform_training_queues();
         for crash in &mut self.aircraft_crashes {
             if let Some((started, arrival)) =
                 refit_flight(tick, crash.arrival, stats::RULES.aircraft_crash_ticks)
@@ -61,6 +62,21 @@ impl State {
         }
         for vision in &mut self.vision {
             vision.conform_to_stats(tick);
+        }
+    }
+
+    /// Cancels queued units past a lowered queue cap from the back, refunding
+    /// each as a cancel would; the unit in training stays.
+    fn conform_training_queues(&mut self) {
+        for building in &mut self.buildings {
+            while building.queue.len() > stats::RULES.queue_cap {
+                let Some(kind) = building.queue.pop_back() else {
+                    break;
+                };
+                if let Some(owner) = self.players.get_mut(usize::from(building.player.0)) {
+                    owner.scrap = owner.scrap.saturating_add(kind.stats().cost);
+                }
+            }
         }
     }
 
