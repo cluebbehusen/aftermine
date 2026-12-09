@@ -306,13 +306,10 @@ pub(crate) fn unit(kind: UnitKind) -> UnitLook {
         },
         UnitKind::Surveyor => UnitLook {
             rig: true,
-            scale: 2.0,
-            // The production art packs the body into 72 of 128 pixels.
-            extent: 72.0 / 128.0,
+            scale: 1.125,
             gait: Gait::Treads,
-            // The side casings, packed like the body; the hull covers the
-            // nose track's run.
-            belts: &[[44., 60., 48., 81.], [80., 60., 84., 81.]],
+            // The side casings; the hull covers the nose track's run.
+            belts: &[[29., 57., 35., 94.], [93., 57., 99., 94.]],
             marker: M::Scout,
             ..plain
         },

@@ -169,7 +169,7 @@ class ProductionSpriteSourceTests(unittest.TestCase):
         self.assertEqual(len(mounts), 120)
         self.assertEqual(
             digest.hexdigest(),
-            "000e91b69f35066f88c1e67685df75a731d5463892d2cb166986cc9106a7a920",
+            "133ffc0fc56a61e3221ad215a1a24f7c089fc307db167aae07d8d863e539a721",
         )
 
     def test_piledriver_preserves_approved_body_and_reload_closes(self) -> None:
