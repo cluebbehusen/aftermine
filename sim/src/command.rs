@@ -318,7 +318,8 @@ pub enum Command {
     /// Scout a tile using only the issuer's knowledge: go there while the
     /// way and the tile are safe from known enemy reach, otherwise stop at
     /// the safe tile nearest it that still sees it, and wait or give up
-    /// when no safe view exists. Only scouts take it.
+    /// when no safe view exists. When no ground sees the tile, stop at the
+    /// reachable safe tile nearest it instead. Only scouts take it.
     Scout {
         /// The units to commit (only scouts are accepted).
         units: Vec<UnitId>,
