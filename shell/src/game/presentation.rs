@@ -106,17 +106,21 @@ pub struct Presentation {
     pub(super) fx_clock: f32,
     /// What recent fighting asks of the music, from this seat's knowledge.
     pub(super) pressure: crate::soundtrack::Pressure,
-    /// When each remembered tile (ghost anchors, scrap, wrecks) was
-    /// last actually seen, on the fx clock; drives the staleness fade. A
-    /// `RefCell` because drawing borrows presentation.
-    pub last_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
+    /// When each remembered structure, by anchor, was last actually seen,
+    /// on the fx clock; drives the staleness fade. A `RefCell` because
+    /// drawing borrows presentation.
+    pub structure_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
+    /// The same for remembered scrap and wreck tiles. Kept apart from
+    /// structures so that seeing salvage never refreshes a structure
+    /// memory on the same tile.
+    pub salvage_seen: std::cell::RefCell<HashMap<(i32, i32), f32>>,
     /// The minimap's cached terrain-and-fog texture layer. Presentation
     /// only, lazily created by the first minimap draw (headless sessions
     /// never touch the GPU). A `RefCell` because drawing borrows presentation.
     pub minimap_layer: std::cell::RefCell<Option<crate::render::MinimapLayer>>,
-    /// Slabs, blockers, pits and terraces, laid out from the map by the
-    /// first draw. A Presentation never outlives its map.
-    ground: std::cell::OnceCell<crate::render::GroundLayout>,
+    /// Slabs, blockers, pits and terraces, laid out from the map by match
+    /// setup or else the first draw. A Presentation never outlives its map.
+    ground: std::cell::OnceCell<std::sync::Arc<crate::render::GroundLayout>>,
     /// The fixed ground baked into textures, filled by settled frames. A
     /// `RefCell` because drawing borrows presentation.
     pub(crate) ground_cache: std::cell::RefCell<Box<crate::render::GroundCache>>,
@@ -297,11 +301,17 @@ impl<'a> Scene<'a> {
             b.player == human && !b.provisional() && b.kind == aftermine_sim::BuildingKind::Foundry
         })
     }
-    /// The map's ground layouts, built by the first call.
+    /// The map's ground layouts: match setup's prefetch, or else built by
+    /// the first call.
     pub(crate) fn ground(&self) -> &'a crate::render::GroundLayout {
-        self.presentation
-            .ground
-            .get_or_init(|| crate::render::GroundLayout::build(self.state.map(), self.scenario))
+        self.presentation.ground.get_or_init(|| {
+            crate::render::ground_prefetch::take(self.scenario).unwrap_or_else(|| {
+                std::sync::Arc::new(crate::render::GroundLayout::build(
+                    self.state.map(),
+                    self.scenario,
+                ))
+            })
+        })
     }
     /// The local player's fog view (what rendering and targeting honor).
     pub fn my_vision(&self) -> &aftermine_sim::Vision {
@@ -428,7 +438,8 @@ impl Presentation {
             fx: Vec::new(),
             sounds_pending: Vec::new(),
             fogged_blasts: Vec::new(),
-            last_seen: std::cell::RefCell::new(HashMap::new()),
+            structure_seen: std::cell::RefCell::new(HashMap::new()),
+            salvage_seen: std::cell::RefCell::new(HashMap::new()),
             minimap_layer: std::cell::RefCell::new(None),
             ground: std::cell::OnceCell::new(),
             ground_cache: std::cell::RefCell::default(),

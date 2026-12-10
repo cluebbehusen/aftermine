@@ -145,15 +145,14 @@ pub(crate) struct Ink(Material);
 
 impl Ink {
     pub(crate) fn load() -> Result<Self> {
+        let metal = format!("{}{METAL}", crate::shader::METAL_VERTEX);
         load_material(
-            ShaderSource::Glsl {
-                vertex: VERTEX,
-                fragment: FRAGMENT,
-            },
+            crate::shader::source(VERTEX, FRAGMENT, &metal),
             MaterialParams {
+                // Widest first, so Metal's uniform block needs no padding.
                 uniforms: vec![
-                    UniformDesc::new("Center", UniformType::Float2),
                     UniformDesc::new("Shape", UniformType::Float4),
+                    UniformDesc::new("Center", UniformType::Float2),
                     UniformDesc::new("Look", UniformType::Float2),
                 ],
                 pipeline_params: PipelineParams {
@@ -234,6 +233,43 @@ void main() {
     float alpha=bone+shade*(1.0-bone);
     vec3 color=(vec3(0.91,0.895,0.855)*bone+vec3(0.04)*shade*(1.0-bone))/max(alpha,0.001);
     gl_FragColor=vec4(color,alpha);
+}
+";
+
+/// [`FRAGMENT`] in Metal.
+const METAL: &str = r"struct Uniforms { float4x4 Projection; float4x4 Model; float4 _Time; float4 Shape; float2 Center; float2 Look; };
+struct Varyings { float4 position [[position]]; float2 at; };
+vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
+    Varyings out;
+    out.at = v.position.xy;
+    out.position = u.Projection * u.Model * float4(v.position, 1.0);
+    return out;
+}
+fragment float4 fragmentShader(Varyings in [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
+    float4 shape = u.Shape;
+    float2 look = u.Look;
+    float2 p = in.at - u.Center;
+    float2 q = abs(p) - shape.xy + shape.z;
+    float d = length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - shape.z;
+    float rim = 1.0 - smoothstep(0.45, 1.25, abs(d));
+    float shade = (1.0 - smoothstep(1.0, 3.0, abs(d))) * 0.48;
+    float corner = smoothstep(shape.x - shape.w - 0.6, shape.x - shape.w + 0.6, abs(p.x))
+        * smoothstep(shape.y - shape.w - 0.6, shape.y - shape.w + 0.6, abs(p.y));
+    float turned = atan2(p.y, p.x) + 0.785398;
+    float angle = abs(turned - 1.570796 * floor(turned / 1.570796) - 0.785398);
+    float arcs = 1.0 - smoothstep(0.48, 0.51, angle);
+    float gate = mix(arcs, corner, look.y);
+    float inside = 1.0 - smoothstep(-0.8, 0.8, d);
+    float featherGate = mix(1.0 - smoothstep(0.46, 0.53, angle), corner, look.y);
+    float soft = (1.0 - smoothstep(0.0, 4.5, abs(d + 1.8))) * 0.12 * look.x * featherGate;
+    float fill = 0.03 * look.x * inside;
+    rim *= mix(1.0, 0.82, look.x);
+    rim *= gate * 0.86;
+    shade *= gate;
+    float bone = clamp(rim + fill + soft, 0.0, 1.0);
+    float alpha = bone + shade * (1.0 - bone);
+    float3 color = (float3(0.91, 0.895, 0.855) * bone + float3(0.04) * shade * (1.0 - bone)) / max(alpha, 0.001);
+    return float4(color, alpha);
 }
 ";
 

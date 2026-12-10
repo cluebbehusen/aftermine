@@ -188,18 +188,22 @@ impl FogShade {
     pub(crate) fn load() -> anyhow::Result<Self> {
         use anyhow::Context;
         use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
-        let fragment = FOG_FRAGMENT.replace("FEATHER_WIDTH", &format!("{FOG_FEATHER:?}"));
+        let feather = format!("{FOG_FEATHER:?}");
+        let fragment = FOG_FRAGMENT.replace("FEATHER_WIDTH", &feather);
+        let metal = format!(
+            "{}{}",
+            crate::shader::METAL_VERTEX,
+            FOG_METAL.replace("FEATHER_WIDTH", &feather)
+        );
         load_material(
-            ShaderSource::Glsl {
-                vertex: FOG_VERTEX,
-                fragment: &fragment,
-            },
+            crate::shader::source(FOG_VERTEX, &fragment, &metal),
             MaterialParams {
+                // Widest first, so Metal's uniform block needs no padding.
                 uniforms: vec![
-                    UniformDesc::new("Origin", UniformType::Float2),
-                    UniformDesc::new("Zoom", UniformType::Float1),
                     UniformDesc::new("Field", UniformType::Float4),
                     UniformDesc::new("Shade", UniformType::Float4),
+                    UniformDesc::new("Origin", UniformType::Float2),
+                    UniformDesc::new("Zoom", UniformType::Float1),
                 ],
                 pipeline_params: PipelineParams {
                     color_blend: Some(BlendState::new(
@@ -349,6 +353,78 @@ void main() {
         }
     }
     gl_FragColor = vec4(Shade.rgb * alpha, alpha);
+}
+";
+
+/// [`FOG_FRAGMENT`] in Metal.
+const FOG_METAL: &str = r"struct Uniforms { float4x4 Projection; float4x4 Model; float4 _Time; float4 Field; float4 Shade; float2 Origin; float Zoom; };
+struct Varyings { float4 position [[position]]; float2 at; };
+constant float FEATHER = FEATHER_WIDTH;
+
+vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
+    Varyings out;
+    float4 world = u.Model * float4(v.position, 1.0);
+    out.at = world.xy;
+    out.position = u.Projection * world;
+    return out;
+}
+
+float edge(float line, float origin, float zoom) { return floor(line * zoom + origin); }
+
+float3 tile(float p, float origin, float zoom) {
+    float t = floor((p - origin) / zoom);
+    if (p < edge(t, origin, zoom)) { t -= 1.0; } else if (p >= edge(t + 1.0, origin, zoom)) { t += 1.0; }
+    return float3(t, edge(t, origin, zoom), edge(t + 1.0, origin, zoom));
+}
+
+float bit(float mask, float place) { float shifted = floor(mask / place); return shifted - 2.0 * floor(shifted / 2.0); }
+
+float fade(float2 gap) { return clamp(1.0 - length(gap) / FEATHER, 0.0, 1.0); }
+
+float corner(float2 gap) { return min(length(max(float2(FEATHER) - gap, float2(0.0))) / FEATHER, 1.0); }
+
+float reach(float own, float mask, float2 near) {
+    float2 far = 1.0 - near;
+    float top = bit(mask, 2.0);
+    float left = bit(mask, 8.0);
+    float right = bit(mask, 16.0);
+    float bottom = bit(mask, 64.0);
+    float r = own;
+    r = max(r, bit(mask, 1.0) * fade(near));
+    r = max(r, top * fade(float2(0.0, near.y)));
+    r = max(r, bit(mask, 4.0) * fade(float2(far.x, near.y)));
+    r = max(r, left * fade(float2(near.x, 0.0)));
+    r = max(r, right * fade(float2(far.x, 0.0)));
+    r = max(r, bit(mask, 32.0) * fade(float2(near.x, far.y)));
+    r = max(r, bottom * fade(float2(0.0, far.y)));
+    r = max(r, bit(mask, 128.0) * fade(far));
+    r = max(r, left * top * corner(near));
+    r = max(r, right * top * corner(float2(far.x, near.y)));
+    r = max(r, left * bottom * corner(float2(near.x, far.y)));
+    r = max(r, right * bottom * corner(far));
+    return r;
+}
+
+fragment float4 fragmentShader(Varyings in [[stage_in]], constant Uniforms& u [[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
+    float3 x = tile(in.at.x, u.Origin.x, u.Zoom);
+    float3 y = tile(in.at.y, u.Origin.y, u.Zoom);
+    float2 cell = float2(x.x, y.x) - u.Field.xy;
+    float alpha = 1.0;
+    if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < u.Field.z && cell.y < u.Field.w) {
+        float4 texel = floor(tex.sample(smp, (cell + 0.5) / u.Field.zw) * 255.0 + 0.5);
+        float explored = u.Shade.a;
+        if (texel.r < 0.5 && texel.g < 0.5) {
+            alpha = 0.0;
+        } else if (texel.r > 0.5 && texel.r < 1.5 && texel.b < 0.5) {
+            alpha = explored;
+        } else if (texel.r < 1.5) {
+            float2 near = float2((in.at.x - x.y) / (x.z - x.y), (in.at.y - y.y) / (y.z - y.y));
+            float occlusion = explored * reach(texel.r, texel.g, near)
+                + (1.0 - explored) * reach(0.0, texel.b, near);
+            alpha = max(texel.r * explored, occlusion);
+        }
+    }
+    return float4(u.Shade.rgb * alpha, alpha);
 }
 ";
 
@@ -990,7 +1066,7 @@ pub(super) fn draw_salvage(
             ),
             (aftermine_sim::map::Terrain::Ground, 0) => (None, false),
             (aftermine_sim::map::Terrain::Ground, s) => {
-                (Some(sprites.scrap(s, SCRAP_NODE_AMOUNT)), false)
+                (Some(sprites.scrap(s, RULES.scrap_node_amount)), false)
             }
         };
         let Some(source) = overlay else {

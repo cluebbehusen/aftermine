@@ -257,7 +257,7 @@ pub(in crate::tick) fn resolve(state: &mut State, mut pending: Pending, events: 
         // Claim drop tiles in square rings outward from the drop point,
         // center first, in the order's approach frame.
         let open: Vec<TilePos> =
-            super::super::goals::ring_scan(at, crate::stats::UNLOAD_SCAN_RADIUS, reverse)
+            super::super::goals::ring_scan(at, crate::stats::RULES.unload_scan_radius, reverse)
                 .filter(|&t| state.passable(t))
                 .collect();
         let mut placed = 0usize;

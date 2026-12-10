@@ -4,7 +4,7 @@
 use crate::Event;
 use crate::ids::{BuildingId, PlayerId, UnitId};
 use crate::state::{Building, Order, State, Unit};
-use crate::stats::{ASSEMBLY_CREW_CAP, BuildingKind};
+use crate::stats::{BuildingKind, RULES};
 use chassis::grid::TilePos;
 use std::cmp::Reverse;
 
@@ -39,7 +39,7 @@ fn rank(unit: &Unit, newcomer: bool) -> (Reverse<u32>, bool, UnitId) {
 
 impl State {
     /// The workers whose current order holds `cradle`, in id order: its
-    /// crew, at most [`ASSEMBLY_CREW_CAP`] of them.
+    /// crew, at most [`RULES.assembly_crew_cap`](crate::stats::Rules::assembly_crew_cap) of them.
     pub fn cradle_crew(&self, cradle: BuildingId) -> Vec<UnitId> {
         self.building(cradle)
             .filter(|b| b.kind.assembles().is_some())
@@ -48,7 +48,7 @@ impl State {
 
     /// How a build order from `units` on the cradle of `kind` at `anchor`
     /// lands, for a kind that assembles an experimental. At most
-    /// [`ASSEMBLY_CREW_CAP`] workers hold a cradle; a newcomer that builds
+    /// [`RULES.assembly_crew_cap`](crate::stats::Rules::assembly_crew_cap) workers hold a cradle; a newcomer that builds
     /// strictly faster than a holder takes its place, and otherwise the
     /// crew stands as it is. A queued joiner is admitted or refused when
     /// its turn comes. `None` for any other kind.
@@ -95,7 +95,7 @@ impl State {
         ranked.sort_unstable_by_key(|(key, _)| *key);
         for (slot, (key, unit)) in ranked.into_iter().enumerate() {
             let (_, newcomer, _) = key;
-            match (slot < ASSEMBLY_CREW_CAP, newcomer) {
+            match (slot < RULES.assembly_crew_cap, newcomer) {
                 (true, true) => admission.admitted.push(unit.id),
                 (true, false) => {}
                 (false, true) => admission.refused.push(unit.id),
@@ -178,7 +178,7 @@ fn settle_pass(
     for &id in cradles {
         let cradle = state.building(id).expect("collected cradle");
         let holders = crew(state, cradle);
-        if holders.len() <= ASSEMBLY_CREW_CAP {
+        if holders.len() <= RULES.assembly_crew_cap {
             continue;
         }
         released = true;
@@ -196,7 +196,7 @@ fn settle_pass(
             .collect();
         ranked.sort_unstable_by_key(|(key, _)| *key);
         let (player, kind, anchor) = (cradle.player, cradle.kind, cradle.anchor);
-        for (key, unit) in ranked.into_iter().skip(ASSEMBLY_CREW_CAP) {
+        for (key, unit) in ranked.into_iter().skip(RULES.assembly_crew_cap) {
             let (_, newcomer, _) = key;
             let pos = state.unit(unit).expect("holder lives").pos;
             super::commands::release_site_orders(state, unit, id, kind, anchor);
@@ -231,7 +231,7 @@ pub(super) fn stand_up(state: &mut State, assembled: &[BuildingId], events: &mut
         let pos = crate::geometry::footprint_center(anchor, building_kind.size());
         state.stamp_building_occupancy(index, false);
         crate::vision::forget_public_building(state, player, building_kind, anchor);
-        crate::vision::forget_observed_building(state, id, false);
+        crate::vision::forget_observed_building(state, id);
         super::commands::clear_site_orders(state, player, id);
         state.buildings.retain(|b| b.id != id);
         let unit = state.spawn_unit(player, kind, pos);

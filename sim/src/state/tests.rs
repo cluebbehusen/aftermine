@@ -185,7 +185,7 @@ fn the_progress_ceiling_keeps_the_construction_ramp_in_u32() {
     ];
     for kind in KINDS {
         let stats = kind.base_stats();
-        let ramp = u64::from(stats.max_hp - stats.max_hp / 5);
+        let ramp = u64::from(stats.max_hp - crate::stats::site_start_hp(stats.max_hp));
         assert!(
             u32::try_from(ramp * (u64::from(PROGRESS_ENVELOPE) + 1)).is_ok(),
             "{}: the ramp math must stay inside u32 at the ceiling",
@@ -303,7 +303,7 @@ fn a_rider_keeps_its_damage_stamp_through_the_ride() {
 
 /// The full per-query scan [`ChargeLens`] replaced, kept as the reference.
 fn scanned_charge_detection(state: &State, viewer: PlayerId, anchor: TilePos) -> bool {
-    let scout_r = crate::stats::CHARGE_SCOUT_DETECT_RADIUS;
+    let scout_r = crate::stats::RULES.charge_scout_detect_radius;
     let scouted = state.units.iter().any(|u| {
         u.hp > 0
             && !state.hostile(viewer, u.player)
@@ -313,8 +313,8 @@ fn scanned_charge_detection(state: &State, viewer: PlayerId, anchor: TilePos) ->
     if scouted {
         return true;
     }
-    let deep_r = crate::stats::CHARGE_ARRAY_DETECT_RADIUS;
-    let base_r = crate::stats::CHARGE_BASE_ARRAY_DETECT_RADIUS;
+    let deep_r = crate::stats::RULES.charge_array_detect_radius;
+    let base_r = crate::stats::RULES.charge_base_array_detect_radius;
     state.buildings.iter().any(|b| {
         b.hp > 0
             && b.built()

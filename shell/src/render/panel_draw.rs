@@ -1431,8 +1431,8 @@ pub(crate) fn draw_card_icon(
                 sprites.wreck_pile()
             } else {
                 sprites.scrap(
-                    aftermine_sim::stats::SCRAP_NODE_AMOUNT,
-                    aftermine_sim::stats::SCRAP_NODE_AMOUNT,
+                    aftermine_sim::stats::RULES.scrap_node_amount,
+                    aftermine_sim::stats::RULES.scrap_node_amount,
                 )
             };
             blit(dest, pile, tint);

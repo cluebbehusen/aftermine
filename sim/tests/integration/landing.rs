@@ -8,7 +8,7 @@ use common::{CommandExt, building, cmd, orders, players, unit};
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, ScenarioMode, UnitSpec};
 use aftermine_sim::state::Order;
-use aftermine_sim::stats::{AUTO_LAND_IDLE_TICKS, BuildingKind};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Event, PlayerCommand, PlayerId, Scenario, State, Target, UnitKind};
 
 use chassis::fx::{Fx, HALF};
@@ -182,7 +182,8 @@ fn a_condor_lands_on_the_ordered_tile_via_a_run_in() {
     let parked = state.unit(condor).unwrap();
     assert_eq!(parked.tile(), TilePos::new(16, 8));
     assert!(
-        parked.pos.dist(TilePos::new(16, 8).center()) <= aftermine_sim::stats::LANDING_TOUCHDOWN,
+        parked.pos.dist(TilePos::new(16, 8).center())
+            <= aftermine_sim::stats::RULES.landing_touchdown,
         "rests where it met the tile, {:?}",
         parked.pos
     );
@@ -364,7 +365,7 @@ fn an_idle_condor_lands_itself_after_orbiting() {
         .unwrap();
     let condor = state.units()[0].id;
     let start = state.unit(condor).unwrap().tile();
-    for _ in 0..u32::from(AUTO_LAND_IDLE_TICKS) - 5 {
+    for _ in 0..u32::from(RULES.auto_land_idle_ticks) - 5 {
         state.tick(&[]);
         assert!(
             !state.unit(condor).unwrap().landed(),
@@ -380,7 +381,7 @@ fn an_idle_condor_lands_itself_after_orbiting() {
     assert_eq!(flight.pinned, 0);
     let parked = state.unit(condor).unwrap();
     assert!(
-        parked.tile().chebyshev(start) <= aftermine_sim::stats::AUTO_LAND_SCAN_RADIUS + 4,
+        parked.tile().chebyshev(start) <= aftermine_sim::stats::RULES.auto_land_scan_radius + 4,
         "auto-land wandered to {:?} from {:?}",
         parked.tile(),
         start
@@ -412,7 +413,8 @@ fn a_tile_filled_during_the_approach_sends_the_landing_around() {
     let blocker = state.unit(sentinel).unwrap().tile();
     assert_ne!(parked.tile(), blocker, "landed on top of the Sentinel");
     assert!(
-        parked.tile().chebyshev(TilePos::new(16, 8)) <= aftermine_sim::stats::LANDING_REPLAN_RADIUS,
+        parked.tile().chebyshev(TilePos::new(16, 8))
+            <= aftermine_sim::stats::RULES.landing_replan_radius,
         "went around to {:?}",
         parked.tile()
     );
@@ -817,9 +819,9 @@ fn an_idle_condor_sets_down_on_a_tile_ahead_within_seconds() {
     let flight = fly_and_watch(&mut state, condor, 600, true);
     let landed_at = flight.landed_at.expect("an idle airframe sets itself down");
     assert!(
-        landed_at <= u64::from(AUTO_LAND_IDLE_TICKS) + 120,
+        landed_at <= u64::from(RULES.auto_land_idle_ticks) + 120,
         "the self-landing took {} ticks after the orbit ran out",
-        landed_at - u64::from(AUTO_LAND_IDLE_TICKS)
+        landed_at - u64::from(RULES.auto_land_idle_ticks)
     );
     assert_eq!(flight.pinned, 0);
 }

@@ -234,7 +234,7 @@ impl Reach {
 
     /// Whether unit `id` touches a parked body of its own layer that
     /// connects, through touching parked bodies, to one within
-    /// [`crate::stats::ARRIVAL_NEAR`] of `endpoint`, counting only bodies
+    /// [`crate::stats::Rules::arrival_near`] of `endpoint`, counting only bodies
     /// its side may count. A short walk that meets the crowd already
     /// standing at its endpoint has gone as far as it can.
     pub(super) fn crowd_touches(
@@ -247,10 +247,10 @@ impl Reach {
         let Some(unit) = state.unit(id) else {
             return false;
         };
-        // Every chain body's edge lies within CROWD_CHAIN_REACH of the
+        // Every chain body's edge lies within RULES.crowd_chain_reach of the
         // endpoint and any touch spans less than the contact window.
         let window = index.contact_window();
-        let span = crate::stats::CROWD_CHAIN_REACH
+        let span = crate::stats::RULES.crowd_chain_reach
             + Fx::from_num(index.wide_reach())
             + Fx::from_num(window);
         if unit.pos.dist_sq(endpoint.center()) > span * span {
@@ -309,10 +309,10 @@ impl Reach {
         };
         let mut chain = Vec::new();
         let mut frontier = Vec::new();
-        let seed = crate::stats::ARRIVAL_NEAR.to_num::<i32>() + 1 + index.wide_reach();
+        let seed = crate::stats::RULES.arrival_near.to_num::<i32>() + 1 + index.wide_reach();
         for y in endpoint.y - seed..=endpoint.y + seed {
             for &(_, slot) in index.row_span(y, endpoint.x - seed, endpoint.x + seed) {
-                if countable(slot, crate::stats::ARRIVAL_NEAR) {
+                if countable(slot, crate::stats::RULES.arrival_near) {
                     chain.push(slot);
                     frontier.push(slot);
                 }
@@ -325,7 +325,7 @@ impl Reach {
             let tile = body.tile();
             for y in tile.y - window..=tile.y + window {
                 for &(_, other) in index.row_span(y, tile.x - window, tile.x + window) {
-                    if !countable(other, crate::stats::CROWD_CHAIN_REACH)
+                    if !countable(other, crate::stats::RULES.crowd_chain_reach)
                         || !touching(body, &state.units[other])
                     {
                         continue;

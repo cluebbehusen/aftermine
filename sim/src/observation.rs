@@ -692,7 +692,7 @@ pub fn downed_shells(state: &State, me: PlayerId) -> Vec<FireMark> {
 /// The direct rounds `me`'s team lately saw come out of the fog, sorted by
 /// (impact y, x, entry y, x, compass point, shooter).
 pub fn fog_shots(state: &State, me: PlayerId) -> Vec<ShotMark> {
-    let lasts = crate::stats::FOG_SHOT_MEMORY_TICKS + 1;
+    let lasts = crate::stats::RULES.fog_shot_memory_ticks + 1;
     state
         .vision(me)
         .fog_shots()

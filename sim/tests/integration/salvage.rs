@@ -5,7 +5,7 @@
 use crate::common;
 use common::{CommandExt, arena, building_id, cmd, orders, run_until, unit};
 
-use aftermine_sim::stats::{BuildingKind, WRECK_DECAY_TICKS, WRECK_VALUE_DEN, WRECK_VALUE_NUM};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Command, Event, Order, PlayerId, State, Target, UnitId, UnitKind};
 use chassis::grid::TilePos;
 
@@ -54,7 +54,7 @@ fn a_death_leaves_its_price_on_passable_ground() {
         state.units()[2].id,
     );
     let grave = kill_harvester(&mut state, killer, victim);
-    let expected = UnitKind::Harvester.stats().cost * WRECK_VALUE_NUM / WRECK_VALUE_DEN;
+    let expected = UnitKind::Harvester.stats().cost * RULES.wreck_value_num / RULES.wreck_value_den;
     let found = state.map().wreck_at(grave);
     // One decay step may have run between the death and this read.
     assert!(
@@ -127,7 +127,7 @@ fn wrecks_decay_back_into_the_dirt() {
     execute(&mut state, executioner, killer);
     let value = state.map().wreck_at(grave);
     assert!(value > 0);
-    for _ in 0..(u64::from(value) + 1) * WRECK_DECAY_TICKS {
+    for _ in 0..(u64::from(value) + 1) * RULES.wreck_decay_ticks {
         state.tick(&[]);
     }
     assert_eq!(state.map().wreck_at(grave), 0, "decay reclaims everything");
@@ -265,8 +265,8 @@ fn a_dead_building_splits_its_wreck_across_the_footprint() {
             .iter()
             .any(|e| matches!(e, Event::BuildingDestroyed { .. }))
     });
-    let expected =
-        BuildingKind::Turret.base_stats().construction.cost * WRECK_VALUE_NUM / WRECK_VALUE_DEN;
+    let expected = BuildingKind::Turret.base_stats().construction.cost * RULES.wreck_value_num
+        / RULES.wreck_value_den;
     let found = state.map().wreck_at(anchor);
     assert!(
         found > 0 && found <= expected,
@@ -380,8 +380,6 @@ fn a_flyer_downed_over_rock_leaves_no_wreck_bait() {
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::BuildingSpec;
-use aftermine_sim::stats::SALVAGE_REFUND_PERMILLE;
-
 fn standing(player: u8, kind: BuildingKind, x: i32, y: i32) -> BuildingSpec {
     common::building(player, kind, x, y)
 }
@@ -391,8 +389,8 @@ fn standing(player: u8, kind: BuildingKind, x: i32, y: i32) -> BuildingSpec {
 /// salvage/repair accounting and the always-on floor stay separately
 /// verifiable.
 fn drips_between(from_tick: u64, state: &aftermine_sim::State) -> u32 {
-    let period = aftermine_sim::stats::FOUNDRY_DRIP_PERIOD;
-    let start = aftermine_sim::stats::FOUNDRY_DRIP_START_TICK;
+    let period = aftermine_sim::stats::RULES.foundry_drip_period;
+    let start = aftermine_sim::stats::RULES.foundry_drip_start_tick;
     let credits_by = |tick: u64| {
         if tick < start {
             0
@@ -418,7 +416,7 @@ fn a_full_health_salvage_banks_exactly_its_permille() {
     let events = run_until(&mut state, 800, |s, _| s.building(turret).is_none());
     let stats = BuildingKind::Turret.base_stats();
     let cost = stats.construction.cost;
-    let refund = u32::try_from(u64::from(cost) * SALVAGE_REFUND_PERMILLE / 1000).unwrap();
+    let refund = u32::try_from(u64::from(cost) * RULES.salvage_refund_permille / 1000).unwrap();
     assert_eq!(
         state.player(PlayerId(0)).scrap,
         bank_before + refund + drips_between(tick_before, &state),
@@ -466,7 +464,8 @@ fn an_interrupted_salvage_credits_only_the_hp_it_drained() {
     let drained = stats.max_hp - state.building(turret).unwrap().hp;
     let cost = u64::from(stats.construction.cost);
     let credited = u32::try_from(
-        u64::from(drained) * cost * SALVAGE_REFUND_PERMILLE / (1000 * u64::from(stats.max_hp)),
+        u64::from(drained) * cost * RULES.salvage_refund_permille
+            / (1000 * u64::from(stats.max_hp)),
     )
     .unwrap();
     assert!(
@@ -571,7 +570,8 @@ fn fire_finishing_a_salvage_target_wins_and_forfeits_the_rest() {
     );
     let stats = BuildingKind::Array.base_stats();
     let full =
-        u32::try_from(u64::from(stats.construction.cost) * SALVAGE_REFUND_PERMILLE / 1000).unwrap();
+        u32::try_from(u64::from(stats.construction.cost) * RULES.salvage_refund_permille / 1000)
+            .unwrap();
     assert!(
         state.player(PlayerId(0)).scrap < bank_before + full,
         "the unfinished teardown must not pay the full refund"
@@ -653,7 +653,8 @@ fn a_salvaged_producer_refunds_its_prepaid_queue_in_full() {
     );
     let stats = BuildingKind::Fabricator.base_stats();
     let refund =
-        u32::try_from(u64::from(stats.construction.cost) * SALVAGE_REFUND_PERMILLE / 1000).unwrap();
+        u32::try_from(u64::from(stats.construction.cost) * RULES.salvage_refund_permille / 1000)
+            .unwrap();
     assert!(
         state.player(PlayerId(0)).scrap >= bank_after_orders + refund + 2 * lancer_cost
             && state.player(PlayerId(0)).scrap
@@ -773,7 +774,7 @@ fn salvage_walks_the_construction_ramp_backward_on_schedule() {
         }
     }
     let (start, end) = (first_drain.unwrap(), gone_at.unwrap());
-    let ramp = u64::from(stats.max_hp - stats.max_hp / 5);
+    let ramp = u64::from(stats.max_hp - aftermine_sim::stats::site_start_hp(stats.max_hp));
     let build_ticks = u64::from(stats.construction.build_ticks);
     // Total work ticks to drain max_hp on the ramp clock; the span
     // MEASURED starts at the first visible drop, which trails the
@@ -863,16 +864,17 @@ fn foundry_repair_bills_against_its_authored_price() {
             .any(|e| matches!(e, Event::OrderStalled { unit, .. } if *unit == welder))
     });
     assert!(
-        state.current_tick() < aftermine_sim::stats::FOUNDRY_DRIP_START_TICK,
+        state.current_tick() < aftermine_sim::stats::RULES.foundry_drip_start_tick,
         "test premise: the weld and its stall fit before the first drip credit"
     );
     assert_eq!(state.player(PlayerId(0)).scrap, 0, "the coin was spent");
     let healed = state.building(foundry).unwrap().hp - hp_before;
-    let ramp = u64::from(max_hp - max_hp / 5);
-    let ticks = u64::from(aftermine_sim::stats::FOUNDRY_REPAIR_TICKS);
-    let basis = u64::from(aftermine_sim::stats::FOUNDRY_REPAIR_PRICE);
+    let ramp = u64::from(max_hp - aftermine_sim::stats::site_start_hp(max_hp));
+    let ticks = u64::from(aftermine_sim::stats::RULES.foundry_repair_ticks);
+    let basis = u64::from(aftermine_sim::stats::RULES.foundry_repair_price);
     let millis = |t: u64| {
-        (ramp * t / ticks) * basis * aftermine_sim::stats::REPAIR_COST_PERMILLE / u64::from(max_hp)
+        (ramp * t / ticks) * basis * aftermine_sim::stats::RULES.repair_cost_permille
+            / u64::from(max_hp)
     };
     let stall = (0..ticks)
         .find(|&p| millis(p + 1).div_ceil(1000) > 1)
@@ -989,8 +991,6 @@ fn eviction_reaches_a_looping_programs_rotation() {
 
 // --- The anchored work-zone contract ---
 
-use aftermine_sim::stats::HARVEST_ZONE_RADIUS;
-
 #[test]
 fn a_dry_source_hops_only_inside_its_own_deposit() {
     // A wreck two tiles from the scrap nodes: when it runs dry, the
@@ -1028,7 +1028,7 @@ fn a_dry_source_hops_only_inside_its_own_deposit() {
     };
     let cheb = (node.x - grave.x).abs().max((node.y - grave.y).abs());
     assert!(
-        cheb <= HARVEST_ZONE_RADIUS,
+        cheb <= RULES.harvest_zone_radius,
         "the hop stays inside the anchored zone: {node:?} is {cheb} from {grave:?}"
     );
 }

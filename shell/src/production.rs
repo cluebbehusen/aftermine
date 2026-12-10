@@ -81,7 +81,7 @@ impl Production {
         }
         if candidates
             .iter()
-            .all(|b| b.queue.len() >= aftermine_sim::stats::QUEUE_CAP)
+            .all(|b| b.queue.len() >= aftermine_sim::stats::RULES.queue_cap)
         {
             batch.reason = Some(if batch.total == 1 {
                 "queue is full".into()
@@ -105,7 +105,7 @@ impl Production {
         for building in candidates {
             if !building.built() || !building.stats().produces.contains(&kind) {
                 offline += 1;
-            } else if building.queue.len() >= aftermine_sim::stats::QUEUE_CAP {
+            } else if building.queue.len() >= aftermine_sim::stats::RULES.queue_cap {
                 full += 1;
             } else {
                 ready.push(building);

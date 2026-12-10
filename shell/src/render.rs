@@ -70,10 +70,18 @@ pub fn staleness_fade(age: f32) -> f32 {
     (age / 90.0).clamp(0.0, 1.0) * 0.55
 }
 
+/// Seconds since the remembered structure anchored at `anchor` was last
+/// seen. Unstamped memories (from loaded saves) start aging now.
+pub(crate) fn structure_memory_age(game: &Scene<'_>, anchor: chassis::grid::TilePos) -> f32 {
+    let now = game.presentation.fx_time();
+    let mut seen = game.presentation.structure_seen.borrow_mut();
+    now - *seen.entry((anchor.x, anchor.y)).or_insert(now)
+}
+
 /// Draw opacity for a salvage tile: full while visible, then fading with
 /// the time since it was last seen on the presentation clock.
 pub(crate) fn resource_memory_opacity(game: &Scene<'_>, pos: chassis::grid::TilePos) -> f32 {
-    let mut seen = game.presentation.last_seen.borrow_mut();
+    let mut seen = game.presentation.salvage_seen.borrow_mut();
     let now = game.presentation.fx_time();
     if game.sees_tile(pos) {
         seen.insert((pos.x, pos.y), now);
@@ -92,6 +100,7 @@ pub(crate) mod entities;
 mod environment;
 pub(crate) mod grade;
 mod ground;
+pub(crate) mod ground_prefetch;
 pub(crate) use ground::{GroundBlend, GroundCache};
 pub(crate) mod hud;
 mod impacts;
@@ -134,7 +143,7 @@ use world::{draw_fog, draw_scorches};
 
 use crate::game::{EffectKind, Scene};
 use crate::input::InputState;
-use aftermine_sim::stats::SCRAP_NODE_AMOUNT;
+use aftermine_sim::stats::RULES;
 use chassis::grid::TilePos;
 use macroquad::prelude::*;
 
@@ -623,9 +632,9 @@ pub(crate) fn draw_world(game: &crate::game::Scene<'_>, sprites: &Sprites, input
 const FOG_UNEXPLORED: Color = color_u8!(13, 13, 17, 255);
 const FOG_EXPLORED: Color = color_u8!(13, 13, 17, 135);
 
-/// Ground layouts that read the map alone, built on a match's first draw and
-/// kept for it: terrain never changes once parsed, and the fog veil hides
-/// whatever the player has not explored.
+/// Ground layouts that read the map alone, built before a match's first draw
+/// where match setup allows and kept for it: terrain never changes once
+/// parsed, and the fog veil hides whatever the player has not explored.
 pub(crate) struct GroundLayout {
     blockers: world::Blockers,
     slabs: boulders::Slabs,
@@ -1483,7 +1492,7 @@ fn draw_unit_pass(
         // The gold dismantling meter, like a building's teardown bar, and
         // like it shown only for the viewer's own machines.
         if unit.player == game.presentation.human && unit.retiring() && unit.progress > 0 {
-            let fraction = unit.progress as f32 / aftermine_sim::stats::RETIRE_TICKS as f32;
+            let fraction = unit.progress as f32 / aftermine_sim::stats::RULES.retire_ticks as f32;
             let (x, y) = (
                 screen.x - w * 0.5,
                 screen.y + zoom * (draw_scale * 0.5 + 0.05),

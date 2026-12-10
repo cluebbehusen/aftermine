@@ -6,9 +6,7 @@ use chassis::grid::as_index;
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::BuildingSpec;
-use aftermine_sim::stats::{
-    BuildingKind, HARVEST_MOBILE_DANGER_MARGIN, HARVEST_RADAR_DANGER_RADIUS, HARVEST_ZONE_RADIUS,
-};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Event, Order, PlayerId, State, Target, UnitKind};
 use chassis::grid::TilePos;
 use serde_json::json;
@@ -107,8 +105,8 @@ fn harvesting_waits_for_physical_reach_from_each_approach() {
                 + (worker.pos.y - chassis::fx::Fx::from_num(7)).max(chassis::fx::Fx::ZERO);
             assert!(
                 dx * dx + dy * dy
-                    <= (kind.stats().radius + aftermine_sim::stats::WORK_REACH)
-                        * (kind.stats().radius + aftermine_sim::stats::WORK_REACH),
+                    <= (kind.stats().radius + aftermine_sim::stats::RULES.work_reach)
+                        * (kind.stats().radius + aftermine_sim::stats::RULES.work_reach),
                 "{kind:?} gathered from the far side of a neighboring tile: {:?}",
                 worker.pos
             );
@@ -303,7 +301,7 @@ fn set_building_hp(mut state: State, building: aftermine_sim::BuildingId, hp: u3
 #[test]
 fn the_fixed_anchor_reaches_the_widest_deposit_but_cannot_chain_past_it() {
     let anchor = TilePos::new(5, 5);
-    let edge = TilePos::new(anchor.x + HARVEST_ZONE_RADIUS, anchor.y);
+    let edge = TilePos::new(anchor.x + RULES.harvest_zone_radius, anchor.y);
     let beyond = edge.offset(1, 0);
     let mut state = state_with_salvage(
         24,
@@ -877,7 +875,7 @@ fn an_own_loss_with_nowhere_safe_to_go_leaves_a_worker_at_its_source() {
 fn a_far_radar_contact_does_not_withdraw_an_unrelated_zone() {
     let source = TilePos::new(13, 5);
     let contact = TilePos::new(20, 5);
-    assert!(contact.chebyshev(source) > HARVEST_RADAR_DANGER_RADIUS);
+    assert!(contact.chebyshev(source) > RULES.harvest_radar_danger_radius);
     let mut state = state_with_salvage(
         32,
         &[(source, 20)],
@@ -919,7 +917,7 @@ fn a_far_radar_contact_does_not_withdraw_an_unrelated_zone() {
 fn an_explicit_anchor_remains_authoritative_inside_a_local_radar_contact() {
     let source = TilePos::new(18, 5);
     let contact = TilePos::new(22, 5);
-    assert_eq!(contact.chebyshev(source), HARVEST_RADAR_DANGER_RADIUS);
+    assert_eq!(contact.chebyshev(source), RULES.harvest_radar_danger_radius);
     let mut state = state_with_salvage(
         34,
         &[(source, 20)],
@@ -961,7 +959,7 @@ fn an_explicit_anchor_remains_authoritative_inside_a_local_radar_contact() {
 fn an_explicit_source_avoids_unrelated_known_danger_on_the_way() {
     let source = TilePos::new(24, 5);
     let contact = TilePos::new(13, 5);
-    assert!(contact.chebyshev(source) > HARVEST_RADAR_DANGER_RADIUS);
+    assert!(contact.chebyshev(source) > RULES.harvest_radar_danger_radius);
     let mut state = state_with_salvage(
         36,
         &[(source, 20)],
@@ -1001,7 +999,7 @@ fn an_explicit_source_avoids_unrelated_known_danger_on_the_way() {
     assert!(
         path.waypoints
             .iter()
-            .all(|tile| tile.chebyshev(contact) > HARVEST_RADAR_DANGER_RADIUS),
+            .all(|tile| tile.chebyshev(contact) > RULES.harvest_radar_danger_radius),
         "the clicked endpoint stays authoritative without making the route danger-blind: {path:?}"
     );
     assert!(
@@ -1014,7 +1012,10 @@ fn an_explicit_source_avoids_unrelated_known_danger_on_the_way() {
 fn an_explicit_source_prefers_a_safe_doorstep_before_a_dangerous_fallback() {
     let source = TilePos::new(19, 5);
     let contact = TilePos::new(14, 5);
-    assert_eq!(contact.chebyshev(source), HARVEST_RADAR_DANGER_RADIUS + 1);
+    assert_eq!(
+        contact.chebyshev(source),
+        RULES.harvest_radar_danger_radius + 1
+    );
     let mut state = state_with_salvage(
         32,
         &[(source, 20)],
@@ -1051,13 +1052,13 @@ fn an_explicit_source_prefers_a_safe_doorstep_before_a_dangerous_fallback() {
         .as_ref()
         .expect("the source has safe and dangerous doorsteps");
     assert!(
-        path.goal.chebyshev(contact) > HARVEST_RADAR_DANGER_RADIUS,
+        path.goal.chebyshev(contact) > RULES.harvest_radar_danger_radius,
         "a dangerous near-side doorstep is a fallback, not the first choice: {path:?}"
     );
     assert!(
         path.waypoints
             .iter()
-            .all(|tile| tile.chebyshev(contact) > HARVEST_RADAR_DANGER_RADIUS),
+            .all(|tile| tile.chebyshev(contact) > RULES.harvest_radar_danger_radius),
         "the safe-first route must stay outside the contact envelope: {path:?}"
     );
 }
@@ -1100,7 +1101,7 @@ fn a_loaded_delivery_routes_around_known_danger() {
     assert!(
         path.waypoints
             .iter()
-            .all(|tile| tile.chebyshev(contact) > HARVEST_RADAR_DANGER_RADIUS),
+            .all(|tile| tile.chebyshev(contact) > RULES.harvest_radar_danger_radius),
         "the homeward leg must use the same danger envelope as outbound work: {path:?}"
     );
     assert!(
@@ -1237,7 +1238,8 @@ fn an_autonomous_retarget_routes_around_known_danger() {
         .path
         .as_ref()
         .expect("a safe detour exists around the radar envelope");
-    let threat_reach = UnitKind::Sentinel.stats().weapons[0].range + HARVEST_MOBILE_DANGER_MARGIN;
+    let threat_reach =
+        UnitKind::Sentinel.stats().weapons[0].range + RULES.harvest_mobile_danger_margin;
     assert!(
         path.waypoints
             .iter()

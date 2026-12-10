@@ -234,15 +234,15 @@ fn building_notes(kind: BuildingKind) -> Vec<String> {
         BuildingKind::Crucible => {
             notes.push(format!(
                 "Melts wrecks within {} tiles into scrap.",
-                tiles(aftermine_sim::stats::CRUCIBLE_SMELT_RADIUS)
+                tiles(aftermine_sim::stats::RULES.crucible_smelt_radius)
             ));
             notes.push("Units you Retire are taken apart here for a refund.".to_string());
         }
         BuildingKind::ScuttleCharge => {
             notes.push(format!(
                 "Deals {} damage to enemy ground units within {} tiles.",
-                aftermine_sim::stats::CHARGE_DAMAGE,
-                tiles(aftermine_sim::stats::CHARGE_BLAST_RADIUS)
+                aftermine_sim::stats::RULES.charge_damage,
+                tiles(aftermine_sim::stats::RULES.charge_blast_radius)
             ));
             notes.push("Enemies can see it while it is being built.".to_string());
             notes.push(format!("{} reveal it.", series(&charge_finders())));
@@ -250,12 +250,12 @@ fn building_notes(kind: BuildingKind) -> Vec<String> {
         BuildingKind::Array => notes.push(format!(
             "Its radar reaches {} tiles. It reveals Scuttle Charges within {} tiles where you also have sight.",
             base.radar.unwrap_or(0),
-            aftermine_sim::stats::CHARGE_BASE_ARRAY_DETECT_RADIUS
+            aftermine_sim::stats::RULES.charge_base_array_detect_radius
         )),
         BuildingKind::RepairBay => notes.push(format!(
             "Repairs up to {} units at a time within {} tiles, faster once they are out of combat.",
-            aftermine_sim::stats::REPAIR_BAY_PATIENTS,
-            tiles(aftermine_sim::stats::REPAIR_BAY_RADIUS)
+            aftermine_sim::stats::RULES.repair_bay_patients,
+            tiles(aftermine_sim::stats::RULES.repair_bay_radius)
         )),
         _ => {}
     }
@@ -316,7 +316,7 @@ fn building_notes(kind: BuildingKind) -> Vec<String> {
         if kind.upgrade_needs_foundry_support(tier - 1) {
             needed.push(format!(
                 "a Foundry within {} tiles",
-                aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS
+                aftermine_sim::stats::RULES.extractor_support_radius
             ));
         }
         let mut line = format!(
@@ -363,11 +363,12 @@ fn upgrade_figures(kind: BuildingKind, tier: u8) -> Vec<String> {
         }
         BuildingKind::Reclaimer => figures.push(format!(
             "{} scrap/min",
-            60 * u64::from(aftermine_sim::TICKS_PER_SECOND) / aftermine_sim::stats::REFINERY_PERIOD
+            60 * u64::from(aftermine_sim::TICKS_PER_SECOND)
+                / aftermine_sim::stats::RULES.refinery_period
         )),
         BuildingKind::Array => figures.push(format!(
             "reveals Scuttle Charges within {} tiles where you also have sight",
-            aftermine_sim::stats::CHARGE_ARRAY_DETECT_RADIUS
+            aftermine_sim::stats::RULES.charge_array_detect_radius
         )),
         _ => {}
     }

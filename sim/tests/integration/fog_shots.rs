@@ -7,7 +7,7 @@ use common::{building_id, cmd, open_arena_with, orders, run_until, unit};
 
 use aftermine_sim::observation::fog_shots;
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, FOG_SHOT_MEMORY_TICKS};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::vision::Shooter;
 use aftermine_sim::{Event, PlayerId, Scenario, State, Target, UnitKind};
 use chassis::compass::CompassPoint;
@@ -109,7 +109,7 @@ fn rounds_along_one_line_coalesce_and_are_forgotten_once_they_stop() {
     );
     assert_eq!(marks[0].at, state.current_tick() - 1, "dated by the later");
     state.tick(&[cmd(1, orders::run([lancer], TilePos::new(28, 5)))]);
-    for _ in 0..FOG_SHOT_MEMORY_TICKS {
+    for _ in 0..RULES.fog_shot_memory_ticks {
         state.tick(&[]);
     }
     assert!(fog_shots(&state, PlayerId(0)).is_empty());

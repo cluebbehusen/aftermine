@@ -80,7 +80,7 @@ fn a_crew_under_unseen_fire_beside_its_only_foundry_still_leaves_the_site() {
     let crew = crew.id;
     assert!(
         ring(foundry.anchor, foundry.kind.size())
-            .all(|tile| tile.chebyshev(anchor) <= HARVEST_INCIDENT_DANGER_RADIUS),
+            .all(|tile| tile.chebyshev(anchor) <= RULES.harvest_incident_danger_radius),
         "premise: the incident covers every tile beside the Foundry"
     );
     let mut ledger = Ledger::new(PlayerId(0), 0, 8);

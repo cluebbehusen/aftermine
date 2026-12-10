@@ -31,7 +31,7 @@ pub(crate) fn spacing(
         && a_post != Some(Post::Ranged)
         && b_post != Some(Post::Ranged);
     if packed {
-        distance * crate::stats::CONTACT_COMPRESSION
+        distance * crate::stats::RULES.contact_compression
     } else {
         distance
     }
@@ -91,7 +91,7 @@ impl Pressure {
     /// The neighbors that can affect [`rank`](Self::rank) at any point
     /// within `reach` of `center`. A neighbor counts only through a body or
     /// a destination closer to the point than their spacing, and a counted
-    /// destination lies within [`crate::stats::ARRIVAL_WINDOW`] of its body, so a body
+    /// destination lies within [`crate::stats::Rules::arrival_window`] of its body, so a body
     /// farther than `reach` plus both from `center` never counts.
     ///
     /// `index` must hold the bodies where they stand now. Only the tiles
@@ -109,7 +109,7 @@ impl Pressure {
         let window = reach
             + unit.kind.stats().radius
             + index.widest()
-            + crate::stats::ARRIVAL_WINDOW
+            + crate::stats::RULES.arrival_window
             + const { Fx::lit("0.125") };
         let low = TilePos::containing(center - Vec2Fx::new(window, window));
         let high = TilePos::containing(center + Vec2Fx::new(window, window));
@@ -129,7 +129,7 @@ impl Pressure {
                     let bound = reach
                         + unit.kind.stats().radius
                         + other.kind.stats().radius
-                        + crate::stats::ARRIVAL_WINDOW
+                        + crate::stats::RULES.arrival_window
                         + const { Fx::lit("0.0625") };
                     other.pos.dist_sq(center) < bound * bound
                 })
@@ -140,7 +140,8 @@ impl Pressure {
                         .map(|path| path.final_point.unwrap_or(path.goal.center()))
                         .filter(|&point| {
                             other.pos.dist_sq(point)
-                                <= crate::stats::ARRIVAL_WINDOW * crate::stats::ARRIVAL_WINDOW
+                                <= crate::stats::RULES.arrival_window
+                                    * crate::stats::RULES.arrival_window
                         });
                     let other_post = self::post(state, other);
                     Neighbor {
@@ -250,7 +251,7 @@ pub(in crate::tick) fn choose_admitted(
     mut route: impl FnMut(chassis::grid::TilePos) -> Option<Vec<chassis::grid::TilePos>>,
 ) -> Option<crate::state::PathFollow> {
     let unit = state.unit(id).expect("position owner");
-    let push = unit.kind.stats().radius * 2 + crate::stats::WAITING_CLEARANCE;
+    let push = unit.kind.stats().radius * 2 + crate::stats::RULES.waiting_clearance;
     // Waiting positions sit at most `push` beyond the candidates. A reach
     // that also covers candidates later refused ranks every point alike.
     let reach = candidates
@@ -371,7 +372,7 @@ pub(crate) fn post(state: &State, unit: &Unit) -> Option<Post> {
             .building(crucible)
             .is_some_and(|b| {
                 unit.pos.dist_sq(b.closest_point_to(unit.pos))
-                    <= crate::stats::RETIRE_REACH * crate::stats::RETIRE_REACH
+                    <= crate::stats::RULES.retire_reach * crate::stats::RULES.retire_reach
             })
             .then_some(Post::Contact),
         crate::Order::Attack { target, .. } => state

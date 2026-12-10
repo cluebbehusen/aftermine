@@ -200,7 +200,7 @@ fn allied_impact_memory_is_shared_bounded_and_cools_down() {
     );
     assert_eq!(
         west[0].expires_at,
-        state.current_tick() + crate::stats::HARVEST_INCIDENT_MEMORY_TICKS + 1
+        state.current_tick() + crate::stats::RULES.harvest_incident_memory_ticks + 1
     );
     let danger = GroundSalvageDanger::capture(&state, PlayerId(0));
     assert!(
@@ -448,10 +448,9 @@ fn static_egress_cannot_approach_an_overlapping_gun_or_cross_radar_or_mobile_fir
 /// cells must reproduce: `(mobile or radar, observed)`.
 fn linear_threats(danger: &GroundSalvageDanger, source: TilePos) -> (bool, bool) {
     let point = source.center();
-    let radar = danger
-        .contacts
-        .iter()
-        .any(|contact| contact.chebyshev(source) <= crate::stats::HARVEST_RADAR_DANGER_RADIUS);
+    let radar = danger.contacts.iter().any(|contact| {
+        contact.chebyshev(source) <= crate::stats::RULES.harvest_radar_danger_radius
+    });
     let (mut hostile, mut screen) = (0u64, 0u64);
     for pressure in &danger.mobile {
         if pressure.pos.dist_sq(point) <= pressure.reach_sq {
@@ -650,7 +649,7 @@ fn indexed_charges_agree_with_a_walk_over_every_charge() {
         let (x, y) = (coordinate(width), coordinate(height));
         danger.charges.push(TilePos::new(x, y));
     }
-    let radius = crate::stats::SCOUT_CHARGE_AVOID_RADIUS;
+    let radius = crate::stats::RULES.scout_charge_avoid_radius;
     let froms = [TilePos::new(0, 0), TilePos::new(width / 2, height / 2)];
     for y in -2..=height + 1 {
         for x in -2..=width + 1 {

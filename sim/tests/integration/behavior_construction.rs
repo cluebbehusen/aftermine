@@ -154,7 +154,10 @@ fn construction_ramps_and_completes() {
     let site = building_id(&state, |b| b.anchor == anchor);
     let b = state.building(site).unwrap();
     assert!(!b.built());
-    assert_eq!(b.hp, BuildingKind::Turret.base_stats().max_hp / 5);
+    assert_eq!(
+        b.hp,
+        aftermine_sim::stats::site_start_hp(BuildingKind::Turret.base_stats().max_hp)
+    );
     assert!(!state.passable(anchor), "sites block their footprint");
 
     let events = run_until(&mut state, 600, |_, events| {
@@ -848,7 +851,7 @@ fn queued_builds_chain_one_builder_through_two_sites() {
 
 #[test]
 fn a_queued_build_claim_protects_the_site_until_its_worker_arrives() {
-    use aftermine_sim::stats::{BuildingKind, SITE_DECAY_PERIOD};
+    use aftermine_sim::stats::{BuildingKind, RULES};
 
     let mut state = arena(vec![unit(0, UnitKind::Harvester, 3, 2)])
         .build()
@@ -874,7 +877,7 @@ fn a_queued_build_claim_protects_the_site_until_its_worker_arrives() {
         "premise: the distant site is a queued job"
     );
 
-    for _ in 0..SITE_DECAY_PERIOD * 4 {
+    for _ in 0..RULES.site_decay_period * 4 {
         state.tick(&[]);
     }
 

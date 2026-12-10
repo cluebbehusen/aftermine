@@ -217,7 +217,10 @@ impl State {
             charges::detonate_under_units(self, &mut events);
             cleanup(self, &salvaged, &mut events);
             construction::cancel_abandoned(self, &mut events);
-            if self.tick.is_multiple_of(crate::stats::WRECK_DECAY_TICKS) {
+            if self
+                .tick
+                .is_multiple_of(crate::stats::RULES.wreck_decay_ticks)
+            {
                 self.map.decay_wrecks();
             }
             self.refresh_vision();
@@ -251,7 +254,7 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
         .map(|b| b.id)
         .collect();
     for id in dead_charges {
-        crate::vision::forget_observed_building(state, id, false);
+        crate::vision::forget_observed_building(state, id);
     }
     crate::vision::forget_fallen_public_buildings(state);
     drones::fall_with_hosts(state);
@@ -265,8 +268,8 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
             pos: unit.pos,
             grounded: unit.domain() == crate::stats::Domain::Ground,
         });
-        let value =
-            unit.kind.stats().cost * crate::stats::WRECK_VALUE_NUM / crate::stats::WRECK_VALUE_DEN;
+        let value = unit.kind.stats().cost * crate::stats::RULES.wreck_value_num
+            / crate::stats::RULES.wreck_value_den;
         // A hull wider than a tile leaves its wreck spread over the ground it
         // covered, split like a building's: a small body's lands on its tile.
         let tiles: Vec<TilePos> = unit.body_tiles().collect();
@@ -281,8 +284,8 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
                 pos: unit.pos,
                 grounded: unit.domain() == crate::stats::Domain::Ground,
             });
-            let value = rider.kind.stats().cost * crate::stats::WRECK_VALUE_NUM
-                / crate::stats::WRECK_VALUE_DEN;
+            let value = rider.kind.stats().cost * crate::stats::RULES.wreck_value_num
+                / crate::stats::RULES.wreck_value_den;
             deposits.push((unit.tile(), value));
         }
     }
@@ -290,8 +293,9 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
     // damage source of the tick zeroed, comes apart at its Crucible:
     // refunded by its final hp, its cargo banked like a delivery, and no
     // wreck or death.
-    let complete =
-        |u: &crate::Unit| u.hp > 0 && u.retiring() && u.progress >= crate::stats::RETIRE_TICKS;
+    let complete = |u: &crate::Unit| {
+        u.hp > 0 && u.retiring() && u.progress >= crate::stats::RULES.retire_ticks
+    };
     let retired: Vec<(
         crate::ids::UnitId,
         crate::ids::PlayerId,
@@ -386,14 +390,15 @@ fn cleanup(state: &mut State, salvaged: &[crate::ids::BuildingId], events: &mut 
         });
         let stats = building.stats();
         let price = stats.construction.cost;
-        let mut value = price * crate::stats::WRECK_VALUE_NUM / crate::stats::WRECK_VALUE_DEN;
+        let mut value =
+            price * crate::stats::RULES.wreck_value_num / crate::stats::RULES.wreck_value_den;
         if building.kind.assembles().is_some() {
             // A cradle's price is the machine it would become, so its wreck
             // holds only the share its crew had raised: the hit points its
             // work had built, of the cradle's full health.
             let construction = stats.construction;
             let progress = u64::from(building.construction_progress().unwrap_or(0));
-            let start = u64::from(stats.max_hp / 5);
+            let start = u64::from(crate::stats::site_start_hp(stats.max_hp));
             let raised = start
                 + (u64::from(stats.max_hp) - start) * progress
                     / u64::from(construction.build_ticks.max(1));

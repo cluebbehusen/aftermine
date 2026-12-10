@@ -884,8 +884,8 @@ fn a_repair_bill_under_the_weld_floor_needs_only_itself() {
         let state = damaged(&state, foundry, max / 2);
         repairs(&seat_with(&scenario, 0, thrifty()).act(&state, &mut OwnEvents::default()))
     };
-    let bill = u64::from(aftermine_sim::stats::FOUNDRY_REPAIR_PRICE) / 2
-        * aftermine_sim::stats::REPAIR_COST_PERMILLE
+    let bill = u64::from(aftermine_sim::stats::RULES.foundry_repair_price) / 2
+        * aftermine_sim::stats::RULES.repair_cost_permille
         / 1_000;
     assert!(bill < u64::from(crate::workers::WELD_FLOOR), "premise");
     let enough = u32::try_from(bill).unwrap() + 2;

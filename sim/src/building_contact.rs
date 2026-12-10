@@ -915,10 +915,11 @@ impl State {
         let Some(b) = self.building(building) else {
             return false;
         };
-        let reach =
-            unit.kind.stats().radius + crate::stats::WORK_FOOTPRINT_GAP + crate::stats::WORK_REACH
-                - crate::stats::WORK_APPROACH_GAP
-                + const { Fx::lit("0.04") };
+        let reach = unit.kind.stats().radius
+            + crate::stats::RULES.work_footprint_gap
+            + crate::stats::RULES.work_reach
+            - crate::stats::RULES.work_approach_gap
+            + const { Fx::lit("0.04") };
         // Every outline point, rounding included, lies on the footprint, so
         // the surface is never nearer than the footprint's closest point.
         if unit.pos.dist_sq(b.closest_point_to(unit.pos)) > reach * reach {
@@ -940,7 +941,7 @@ impl State {
         &self,
         unit: &crate::Unit,
         site: &Building,
-    ) -> Option<[chassis::grid::TilePos; crate::stats::ASSEMBLY_CREW_CAP]> {
+    ) -> Option<[chassis::grid::TilePos; crate::stats::RULES.assembly_crew_cap]> {
         if unit.order != (crate::Order::Build { site: site.id }) {
             return None;
         }

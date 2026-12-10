@@ -226,7 +226,7 @@ fn production_cards_stay_inside_the_band_across_layouts_and_actions() {
             game.presentation.selection.set_buildings(vec![building]);
             if full_queue {
                 let unit = *kind.base_stats().produces.first().unwrap();
-                for _ in 0..aftermine_sim::stats::QUEUE_CAP {
+                for _ in 0..aftermine_sim::stats::RULES.queue_cap {
                     game.state.tick(&[PlayerCommand {
                         player: game.presentation.human,
                         command: Command::Train {
@@ -237,7 +237,7 @@ fn production_cards_stay_inside_the_band_across_layouts_and_actions() {
                 }
                 assert_eq!(
                     game.state.building(building).unwrap().queue.len(),
-                    aftermine_sim::stats::QUEUE_CAP
+                    aftermine_sim::stats::RULES.queue_cap
                 );
             }
             for rally in [false, true] {

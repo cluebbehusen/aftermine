@@ -206,7 +206,9 @@ fn a_provisional_site_cannot_shield_a_physical_building_from_blind_fire() {
     for building in snapshot["buildings"].as_array_mut().unwrap() {
         if building["id"] == serde_json::json!(provisional) {
             building["phase"] = serde_json::json!({"phase": "provisional"});
-            building["hp"] = (BuildingKind::Barricade.base_stats().max_hp / 5).into();
+            building["hp"] =
+                aftermine_sim::stats::site_start_hp(BuildingKind::Barricade.base_stats().max_hp)
+                    .into();
         }
         if building["id"] == serde_json::json!(physical) {
             building["anchor"] = serde_json::to_value(anchor).unwrap();
@@ -288,7 +290,10 @@ fn a_provisional_site_cannot_shield_a_physical_building_from_blind_fire() {
         if include_provisional {
             let site = state.building(provisional).unwrap();
             assert!(site.provisional());
-            assert_eq!(site.hp, site.stats().max_hp / 5);
+            assert_eq!(
+                site.hp,
+                aftermine_sim::stats::site_start_hp(site.stats().max_hp)
+            );
         }
         state.validate_invariants().unwrap();
     }

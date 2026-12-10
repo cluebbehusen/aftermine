@@ -6,10 +6,11 @@
 //! the safe tile nearest the tile that it can reach, as a walk settles for
 //! the reachable tile nearest its goal. When its own ground turns dangerous
 //! it backs away, and when no safe view exists it waits. Each tick spent
-//! that way is a tick of caution; past [`SCOUT_HOLD_TICKS`] of them the scout
-//! gives the leg up. An enemy the scout outruns turns it back only from close
-//! to its fire: farther out the scout keeps on toward its view, never
-//! stepping closer.
+//! that way is a tick of caution; past
+//! [`RULES.scout_hold_ticks`](crate::stats::Rules::scout_hold_ticks) of them
+//! the scout gives the leg up. An enemy the scout outruns turns it back only
+//! from close to its fire: farther out the scout keeps on toward its view,
+//! never stepping closer.
 
 use super::super::movement::half_turn_reversed;
 use super::super::reach::{Reach, label_at, label_set, nearest_settle, within};
@@ -20,10 +21,7 @@ use super::economy::{
 use crate::event::{Event, StallReason};
 use crate::ids::{PlayerId, UnitId};
 use crate::state::{PathFollow, State};
-use crate::stats::{
-    DANGER_HOLD_REPORT_PERIOD, HARVEST_DANGER_RETRY_TICKS, SCOUT_HOLD_TICKS, SCOUT_RETREAT_RADIUS,
-    SCOUT_ROUTE_ATTEMPTS,
-};
+use crate::stats::{DANGER_HOLD_REPORT_PERIOD, RULES, SCOUT_ROUTE_ATTEMPTS};
 use crate::vision::GroundSalvageDanger;
 use chassis::grid::TilePos;
 
@@ -95,7 +93,7 @@ pub(super) fn scout(
     let due = had_path
         || at_vantage
         || progress == 0
-        || u64::from(progress).is_multiple_of(HARVEST_DANGER_RETRY_TICKS);
+        || u64::from(progress).is_multiple_of(RULES.harvest_danger_retry_ticks);
     if due {
         let planned = plan(
             state,
@@ -182,7 +180,7 @@ fn plan(
     };
     let retreat = || {
         let reverse = half_turn_reversed(state, from, heading);
-        let refuges = super::super::goals::ring_scan(from, SCOUT_RETREAT_RADIUS, reverse)
+        let refuges = super::super::goals::ring_scan(from, RULES.scout_retreat_radius, reverse)
             .filter(|&at| eligible(at));
         route_first(state, danger, scout, from, refuges)
     };
@@ -292,7 +290,7 @@ fn hold(state: &mut State, id: UnitId, began: bool, events: &mut Vec<Event>) {
 fn caution(state: &mut State, id: UnitId, events: &mut Vec<Event>) -> bool {
     let unit = state.unit_mut(id).expect("caller checked");
     unit.progress = unit.progress.saturating_add(1);
-    if unit.progress < SCOUT_HOLD_TICKS {
+    if unit.progress < RULES.scout_hold_ticks {
         return false;
     }
     finish(state, id, Some(StallReason::NoSafeVantage), events);

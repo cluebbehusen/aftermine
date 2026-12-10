@@ -8,7 +8,7 @@ use crate::frame::{doubled, footprint_centre, gap};
 use crate::map::Gate;
 use aftermine_sim::BuildingKind;
 use aftermine_sim::observation::BuildingObs;
-use aftermine_sim::stats::{CHARGE_DAMAGE, Domain};
+use aftermine_sim::stats::{Domain, RULES};
 use chassis::grid::TilePos;
 use std::cmp::Reverse;
 
@@ -102,7 +102,7 @@ impl Guard<'_> {
                     .collect();
                 let open = open.iter().sum::<u64>() / open.len().max(1) as u64;
                 (health * 1_000 / ATTACKER_MARGIN * open / 2_000 * share.0 / share.1.max(1))
-                    .div_ceil(u64::from(CHARGE_DAMAGE))
+                    .div_ceil(u64::from(RULES.charge_damage))
             };
             let worth = asset.value * 2 * self.weight(approach, BuildingKind::ScuttleCharge);
             if let Some(cut) = &approach.cut {

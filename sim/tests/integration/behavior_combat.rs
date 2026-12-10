@@ -1818,7 +1818,7 @@ fn a_firing_line_keeps_full_body_spacing() {
                 a.pos.dist(b.pos),
             );
             assert!(
-                apart >= full - aftermine_sim::stats::COLLISION_SLOP,
+                apart >= full - aftermine_sim::stats::RULES.collision_slop,
                 "{:?} and {:?} fire {apart:?} apart",
                 a.id,
                 b.id

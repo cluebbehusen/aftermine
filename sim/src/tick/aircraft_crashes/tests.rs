@@ -35,7 +35,7 @@ fn crash_damage_waits_for_contact_and_survives_state_round_trip() {
         let crash = state.aircraft_crashes[0];
         assert!(crash.impact.x > crash.launch.x);
         assert_eq!(crash.impact.y, crash.launch.y);
-        for _ in 1..AIRCRAFT_CRASH_TICKS {
+        for _ in 1..RULES.aircraft_crash_ticks {
             state.tick(&[]);
             assert_eq!(state.unit(target).unwrap().hp, hp);
         }
@@ -83,7 +83,7 @@ fn crash_blast_uses_current_ground_targets_and_building_footprints() {
         .find(|u| u.id == entered)
         .unwrap()
         .pos = at(20, 16);
-    state.tick = AIRCRAFT_CRASH_TICKS;
+    state.tick = RULES.aircraft_crash_ticks;
     let mut events = Vec::new();
     land(&mut state, &mut events);
     assert_eq!(
@@ -115,7 +115,7 @@ fn crash_blast_uses_current_ground_targets_and_building_footprints() {
     );
     assert_eq!(
         state.unit(entered).unwrap().damaged_at,
-        Some(AIRCRAFT_CRASH_TICKS)
+        Some(RULES.aircraft_crash_ticks)
     );
     assert_eq!(state.unit(dodged).unwrap().damaged_at, None);
     assert_eq!(state.building(building).unwrap().hp, building_hp - 50);
@@ -143,7 +143,7 @@ fn pit_impacts_and_grounded_or_small_casualties_do_not_blast() {
     casualty(&mut state, UnitKind::Talon, Vec2Fx::ZERO);
     schedule(&mut state);
     assert_eq!(state.aircraft_crashes.len(), 1);
-    state.tick = AIRCRAFT_CRASH_TICKS;
+    state.tick = RULES.aircraft_crash_ticks;
     let mut events = Vec::new();
     land(&mut state, &mut events);
     assert_eq!(events.len(), 1);
@@ -170,7 +170,7 @@ fn pending_crash_does_not_delay_the_last_foundry_result() {
     assert_eq!(state.result, Some(crate::GameResult::Victory { team: 1 }));
     assert!(state.aircraft_crashes.is_empty());
     let hp = state.buildings[0].hp;
-    for _ in 0..AIRCRAFT_CRASH_TICKS {
+    for _ in 0..RULES.aircraft_crash_ticks {
         state.tick(&[]);
         state.validate_invariants().unwrap();
     }
@@ -229,7 +229,7 @@ fn simultaneous_crashes_are_ordered_and_cargo_does_not_schedule_another_blast() 
         [carrier, bomber]
     );
     state.validate_invariants().unwrap();
-    for _ in 1..AIRCRAFT_CRASH_TICKS {
+    for _ in 1..RULES.aircraft_crash_ticks {
         state.tick(&[]);
     }
     let impacts: Vec<_> = state

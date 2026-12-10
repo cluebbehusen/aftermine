@@ -928,7 +928,7 @@ fn land(state: &mut State) -> u64 {
 #[test]
 fn a_hostile_shell_seen_landing_is_remembered_until_it_expires() {
     use aftermine_sim::observation::ObservationData;
-    use aftermine_sim::stats::SHELL_IMPACT_MEMORY_TICKS;
+    use aftermine_sim::stats::RULES;
     use aftermine_sim::vision::RecentTile;
 
     let mut state = one_shell_in_flight();
@@ -938,7 +938,7 @@ fn a_hostile_shell_seen_landing_is_remembered_until_it_expires() {
     assert_eq!(from.index(), 8, "the Bombard fires from the west");
     let mut unseen = state.clone();
     let landed = land(&mut state);
-    let expires_at = landed + SHELL_IMPACT_MEMORY_TICKS + 1;
+    let expires_at = landed + RULES.shell_impact_memory_ticks + 1;
     assert_eq!(
         state.vision(PlayerId(1)).shell_impacts(),
         [RecentTile {

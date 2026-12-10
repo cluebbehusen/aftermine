@@ -1011,9 +1011,51 @@ fn a_breaker_hit_beside_a_buried_charge_destroys_the_charge() {
     assert!(state.building(barricade).is_some());
 }
 
-/// A Breaker shooting at a remembered charge's footprint after the charge
-/// is gone still bursts there: a hostile machine standing on the empty mark
-/// takes the splash.
+/// A remembered charge destroyed on ground its seat can see is forgotten,
+/// detected or not: the seat watched it go, so the mark and the attack on
+/// it end together.
+#[test]
+fn a_charge_destroyed_in_sight_leaves_no_memory() {
+    let mut scenario = open_arena(
+        40,
+        30,
+        vec![
+            unit(0, UnitKind::Breaker, 4, 8),
+            unit(0, UnitKind::Surveyor, 12, 8),
+        ],
+    );
+    scenario.buildings = vec![common::building(1, BuildingKind::ScuttleCharge, 14, 8)];
+    let mut state = scenario.build().unwrap();
+    let (breaker, surveyor) = (state.units()[0].id, state.units()[1].id);
+    let charge = building_id(&state, |b| b.kind == BuildingKind::ScuttleCharge);
+    let mark = state
+        .attack_objective(PlayerId(0), Target::Building(charge).into())
+        .expect("the Surveyor detects the charge");
+    state.tick(&[cmd(0, orders::run([surveyor], TilePos::new(2, 20)))]);
+    run_until(&mut state, 300, |state, _| {
+        !state.building_apparent(PlayerId(0), state.building(charge).unwrap())
+    });
+    state.tick(&[cmd(0, orders::attack([breaker], mark))]);
+    run_until(&mut state, 600, |state, _| state.building(charge).is_none());
+    assert!(state.can_see(PlayerId(0), TilePos::new(14, 8)));
+    state.tick(&[]);
+    assert!(
+        !state
+            .vision(PlayerId(0))
+            .ghosts()
+            .iter()
+            .any(|g| g.kind == BuildingKind::ScuttleCharge)
+    );
+    assert!(state.attack_view(PlayerId(0), mark).is_none());
+    assert!(!matches!(
+        state.unit(breaker).unwrap().order,
+        Order::Attack { target, .. } if target == mark
+    ));
+}
+
+/// A charge its owner took up out of sight stays remembered, and a Breaker
+/// shooting at the mark still bursts there: a hostile machine standing on
+/// the empty mark takes the splash.
 #[test]
 fn a_breaker_splashes_a_remembered_charge_mark_whose_charge_is_gone() {
     let mut scenario = open_arena(
@@ -1040,8 +1082,10 @@ fn a_breaker_splashes_a_remembered_charge_mark_whose_charge_is_gone() {
     run_until(&mut state, 300, |state, _| {
         !state.building_apparent(PlayerId(0), state.building(charge).unwrap())
     });
-    state.tick(&[cmd(0, orders::attack([breaker], mark))]);
+    state.tick(&[cmd(1, orders::salvage([harvester], charge))]);
     run_until(&mut state, 600, |state, _| state.building(charge).is_none());
+    assert!(!state.can_see(PlayerId(0), TilePos::new(14, 8)));
+    state.tick(&[cmd(0, orders::attack([breaker], mark))]);
     assert!(state.attack_view(PlayerId(0), mark).is_some());
     let hp = state.unit(harvester).unwrap().hp;
     state.tick(&[cmd(1, orders::run([harvester], TilePos::new(14, 8)))]);

@@ -5,7 +5,7 @@ use crate::missions::Scratch;
 use crate::profile::ResolvedProfile;
 use crate::workers::Routes;
 use aftermine_sim::observation::BuildingObs;
-use aftermine_sim::stats::HARVEST_INCIDENT_DANGER_RADIUS;
+use aftermine_sim::stats::RULES;
 use chassis::grid::as_index;
 
 /// The field with a scrap node beside West's Foundry and another at `far`.
@@ -875,7 +875,7 @@ fn routes_around_a_loss_judge_every_source_afresh_though_traced_before() {
             .zip(before.iter().zip(&fresh))
             .any(|(tile, (was, is))| {
                 *was && !*is
-                    && tile.chebyshev(incidents[0].tile) > HARVEST_INCIDENT_DANGER_RADIUS + 1
+                    && tile.chebyshev(incidents[0].tile) > RULES.harvest_incident_danger_radius + 1
             }),
         "premise: the loss cuts routes that pass it"
     );
@@ -913,7 +913,7 @@ fn workers_beyond_every_open_place_salvage_wreck_before_crowding_a_node() {
 /// `state` with West's team warned of a recent allied loss at `(x, y)`.
 fn warned(state: &State, x: i32, y: i32) -> State {
     let mut value = serde_json::to_value(state).unwrap();
-    let expires = state.current_tick() + aftermine_sim::stats::HARVEST_INCIDENT_MEMORY_TICKS;
+    let expires = state.current_tick() + aftermine_sim::stats::RULES.harvest_incident_memory_ticks;
     value["vision"][0]["salvage_incidents"] =
         serde_json::json!([{"tile": {"x": x, "y": y}, "from": 0, "expires_at": expires}]);
     serde_json::from_value(value).unwrap()

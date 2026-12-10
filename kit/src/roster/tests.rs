@@ -97,7 +97,7 @@ fn notes_read_from_the_stats_table() {
         building_notes(BuildingKind::Extractor).contains(&format!(
             "Upgrades to Deep Bore for {} scrap in {seconds:.0} s. Needs a Crucible and a Foundry within {} tiles.",
             bore.cost,
-            aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS
+            aftermine_sim::stats::RULES.extractor_support_radius
         ))
     );
     assert!(
@@ -127,7 +127,7 @@ fn a_cradle_page_gives_crew_times_not_one_worker_s_time() {
     assert!(!building_stat_line(cradle).contains("build"));
     assert!(!unit_stat_line(UnitKind::Maw).contains("build"));
     let ticks = cradle.base_stats().construction.build_ticks;
-    let crew = aftermine_sim::stats::ASSEMBLY_CREW_CAP;
+    let crew = aftermine_sim::stats::RULES.assembly_crew_cap;
     let seconds = |worker: UnitKind| {
         ticks as usize
             / crew
@@ -159,11 +159,11 @@ fn an_array_reveals_charges_only_where_its_owner_also_has_sight() {
     for line in [
         format!(
             "It reveals Scuttle Charges within {} tiles where you also have sight.",
-            aftermine_sim::stats::CHARGE_BASE_ARRAY_DETECT_RADIUS
+            aftermine_sim::stats::RULES.charge_base_array_detect_radius
         ),
         format!(
             "reveals Scuttle Charges within {} tiles where you also have sight",
-            aftermine_sim::stats::CHARGE_ARRAY_DETECT_RADIUS
+            aftermine_sim::stats::RULES.charge_array_detect_radius
         ),
     ] {
         assert!(notes.contains(&line), "{notes}");

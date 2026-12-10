@@ -1830,7 +1830,9 @@ impl Presentation {
                     self.fx.push(Effect {
                         kind: EffectKind::Burst {
                             at: world_vec(*at),
-                            radius: aftermine_sim::stats::CHARGE_BLAST_RADIUS.to_num::<f32>(),
+                            radius: aftermine_sim::stats::RULES
+                                .charge_blast_radius
+                                .to_num::<f32>(),
                         },
                         age: 0.0,
                     });

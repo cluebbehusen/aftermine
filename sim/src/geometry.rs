@@ -199,7 +199,7 @@ pub fn foundry_supports(foundry: TilePos, extractor: TilePos) -> bool {
         BuildingKind::Foundry.size(),
         extractor,
         BuildingKind::Extractor.size(),
-    ) <= crate::stats::EXTRACTOR_SUPPORT_RADIUS
+    ) <= crate::stats::RULES.extractor_support_radius
 }
 
 /// Center of a footprint in world coordinates. An even side puts it on a tile seam.
@@ -225,8 +225,8 @@ pub fn footprint_contact(
 
 /// Center clearance at a work position; the chassis nose may overhang the tile margin.
 pub fn work_approach_distance(radius: chassis::fx::Fx) -> chassis::fx::Fx {
-    (radius - crate::stats::WORK_FOOTPRINT_OVERHANG).max(chassis::fx::Fx::ZERO)
-        + crate::stats::WORK_FOOTPRINT_GAP
+    (radius - crate::stats::RULES.work_footprint_overhang).max(chassis::fx::Fx::ZERO)
+        + crate::stats::RULES.work_footprint_gap
 }
 
 /// Work position on the chosen doorstep, preserving its approach side.
@@ -276,7 +276,7 @@ pub fn work_tile(
 /// touching on the other.
 pub fn body_tiles(pos: chassis::fx::Vec2Fx, radius: chassis::fx::Fx) -> BodyTiles {
     use chassis::fx::Fx;
-    if radius <= crate::stats::SMALL_BODY_RADIUS {
+    if radius <= crate::stats::RULES.small_body_radius {
         return BodyTiles::block(TilePos::containing(pos), TilePos::containing(pos));
     }
     let excess = crate::stats::hull_excess(radius);
@@ -328,7 +328,7 @@ impl Iterator for BodyTiles {
 /// Whether a body of `radius` centred on `tile` finds every tile it claims
 /// open: the tile alone for a small body.
 pub fn hull_open(tile: TilePos, radius: chassis::fx::Fx, open: impl Fn(TilePos) -> bool) -> bool {
-    if radius <= crate::stats::SMALL_BODY_RADIUS {
+    if radius <= crate::stats::RULES.small_body_radius {
         return open(tile);
     }
     body_tiles(tile.center(), radius).all(open)

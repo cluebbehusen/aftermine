@@ -17,8 +17,8 @@ fn scanned_detonate_under_units(state: &mut State, events: &mut Vec<Event>) {
                 && state.hostile(b.player, u.player)
                 && u.domain() == Domain::Ground
                 && u.pos.dist_sq(b.center()) <= {
-                    let trigger =
-                        CHARGE_TRIGGER_RADIUS + crate::stats::hull_excess(u.kind.stats().radius);
+                    let trigger = RULES.charge_trigger_radius
+                        + crate::stats::hull_excess(u.kind.stats().radius);
                     trigger * trigger
                 }
                 && blast_reaches(

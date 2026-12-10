@@ -721,7 +721,7 @@ fn resolve_hits(
             let basis = stats.construction.cost;
             let target = u64::from(b.salvage_drained)
                 * u64::from(basis)
-                * crate::stats::SALVAGE_REFUND_PERMILLE
+                * crate::stats::RULES.salvage_refund_permille
                 / (1000 * u64::from(stats.max_hp));
             let due = u32::try_from(target).unwrap_or(u32::MAX) - b.salvage_credited;
             if after == 0 {
@@ -805,12 +805,13 @@ fn resolve_unit_heals(state: &mut State, heals: &[PendingUnitHeal], events: &mut
 }
 
 /// Hp a fast Repair Bay pulse restores to a patient of `max_hp`: its share
-/// of [`crate::stats::REPAIR_BAY_FAST_PERMILLE_PER_SECOND`], telescoped over
+/// of [`crate::stats::Rules::repair_bay_fast_permille_per_second`], telescoped over
 /// the global pulse index so fractions add up exactly with no state, and
-/// never less than [`crate::stats::REPAIR_BAY_STEP`].
+/// never less than [`crate::stats::Rules::repair_bay_step`].
 fn fast_step(max_hp: u32, pulse: u64) -> u32 {
-    use crate::stats::{REPAIR_BAY_FAST_PERMILLE_PER_SECOND, REPAIR_BAY_PERIOD, REPAIR_BAY_STEP};
-    let per_mille = u64::from(max_hp) * REPAIR_BAY_FAST_PERMILLE_PER_SECOND * REPAIR_BAY_PERIOD;
+    use crate::stats::RULES;
+    let per_mille =
+        u64::from(max_hp) * RULES.repair_bay_fast_permille_per_second * RULES.repair_bay_period;
     let per_pulse = 1000 * u64::from(crate::TICKS_PER_SECOND);
     let healed = |pulse: u64| per_mille * pulse / per_pulse;
     // The meter repeats every `per_pulse` pulses, so reducing the index keeps
@@ -818,15 +819,15 @@ fn fast_step(max_hp: u32, pulse: u64) -> u32 {
     let pulse = pulse % per_pulse;
     u32::try_from(healed(pulse + 1) - healed(pulse))
         .expect("one pulse heals less than a body's health")
-        .max(REPAIR_BAY_STEP)
+        .max(RULES.repair_bay_step)
 }
 
 /// Repair Bay healing. On its pulse cadence every built bay, in building-id
 /// order, offers each of its patients ([`State::repair_bay_patients`]) a
 /// fast or slow step and each damaged own completed structure inside
-/// [`crate::stats::REPAIR_BAY_RADIUS`] of its footprint one
-/// [`crate::stats::REPAIR_BAY_STEP`] of hp, billed from the owner's bank at
-/// [`crate::stats::REPAIR_COST_PERMILLE`] of the patient's active tier cost.
+/// [`crate::stats::Rules::repair_bay_radius`] of its footprint one
+/// [`crate::stats::Rules::repair_bay_step`] of hp, billed from the owner's bank at
+/// [`crate::stats::Rules::repair_cost_permille`] of the patient's active tier cost.
 /// A patient this tick's volley hits takes the slow step, and a step is
 /// priced from the hp other heals already queued for the patient, so no
 /// payment covers hp the patient cannot take. A patient the bank cannot
@@ -846,7 +847,7 @@ fn repair_bay_aura(
     use crate::stats::BuildingKind;
     if !state
         .current_tick()
-        .is_multiple_of(crate::stats::REPAIR_BAY_PERIOD)
+        .is_multiple_of(crate::stats::RULES.repair_bay_period)
     {
         return;
     }
@@ -856,8 +857,8 @@ fn repair_bay_aura(
         .filter(|b| b.built() && b.hp > 0 && b.kind == BuildingKind::RepairBay)
         .map(|b| b.id)
         .collect();
-    let radius = crate::stats::REPAIR_BAY_RADIUS;
-    let pulse = state.current_tick() / crate::stats::REPAIR_BAY_PERIOD;
+    let radius = crate::stats::RULES.repair_bay_radius;
+    let pulse = state.current_tick() / crate::stats::RULES.repair_bay_period;
     let struck: Vec<UnitId> = hits
         .iter()
         .filter(|hit| hit.damage > 0)
@@ -885,10 +886,10 @@ fn repair_bay_aura(
             };
             let offered = match pace {
                 crate::state::RepairPace::Fast => fast_step(stats.max_hp, pulse),
-                crate::state::RepairPace::Slow => crate::stats::REPAIR_BAY_STEP,
+                crate::state::RepairPace::Slow => crate::stats::RULES.repair_bay_step,
             };
             let millis = |hp: u32| -> u64 {
-                u64::from(hp) * u64::from(stats.cost) * crate::stats::REPAIR_COST_PERMILLE
+                u64::from(hp) * u64::from(stats.cost) * crate::stats::RULES.repair_cost_permille
                     / u64::from(stats.max_hp)
             };
             let due = |step: u32| millis(hp + step).div_ceil(1000) - millis(hp).div_ceil(1000);
@@ -952,13 +953,15 @@ fn repair_bay_aura(
             let target_kind = target.kind;
             let queued = in_flight.get(&id).copied().unwrap_or(0);
             let healed = (target.hp + queued).min(stats.max_hp);
-            let step = crate::stats::REPAIR_BAY_STEP.min(stats.max_hp - healed);
+            let step = crate::stats::RULES
+                .repair_bay_step
+                .min(stats.max_hp - healed);
             if step == 0 {
                 continue;
             }
             let basis = target.kind.repair_basis(target.tier);
             let millis = |hp: u32| -> u64 {
-                u64::from(hp) * u64::from(basis) * crate::stats::REPAIR_COST_PERMILLE
+                u64::from(hp) * u64::from(basis) * crate::stats::RULES.repair_cost_permille
                     / u64::from(stats.max_hp)
             };
             let due = millis(healed + step).div_ceil(1000) - millis(healed).div_ceil(1000);
@@ -1015,7 +1018,7 @@ fn crucible_smelter(state: &mut State, events: &mut Vec<Event>) {
     use crate::stats::BuildingKind;
     if !state
         .current_tick()
-        .is_multiple_of(crate::stats::CRUCIBLE_SMELT_PERIOD)
+        .is_multiple_of(crate::stats::RULES.crucible_smelt_period)
     {
         return;
     }
@@ -1031,7 +1034,7 @@ fn crucible_smelter(state: &mut State, events: &mut Vec<Event>) {
         })
         .map(|b| b.id)
         .collect();
-    let radius = crate::stats::CRUCIBLE_SMELT_RADIUS;
+    let radius = crate::stats::RULES.crucible_smelt_radius;
     for id in crucibles {
         let Some(b) = state.building(id) else {
             continue;

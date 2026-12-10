@@ -29,11 +29,12 @@ class FarScrapShare(unittest.TestCase):
         stats = (
             Path(__file__).resolve().parents[1] / "sim" / "src" / "stats.rs"
         ).read_text(encoding="utf-8")
+        rules = stats[stats.index("pub const RULES: Rules = Rules {") :]
         for name, value in (
-            ("SCRAP_NODE_AMOUNT", map_review.SCRAP_NODE_AMOUNT),
-            ("RICH_SCRAP_NODE_AMOUNT", map_review.RICH_SCRAP_NODE_AMOUNT),
+            ("scrap_node_amount", map_review.SCRAP_NODE_AMOUNT),
+            ("rich_scrap_node_amount", map_review.RICH_SCRAP_NODE_AMOUNT),
         ):
-            self.assertIn(f"pub const {name}: u32 = {value};", stats)
+            self.assertIn(f"\n    {name}: {value},\n", rules)
 
 
 class Rendering(unittest.TestCase):

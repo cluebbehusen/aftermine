@@ -1,6 +1,6 @@
 use super::*;
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::RECLAIMER_PERIOD;
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{AttackTarget, Command, PlayerCommand, PlayerId, Scenario};
 
 /// A 32-wide, 12-deep field: West's start at (2, 2) and East's at
@@ -828,7 +828,7 @@ fn damage_on_the_tick_a_machine_retires_is_still_its_shooters() {
         ticks += 1;
     }
     assert!(
-        ticks < aftermine_sim::stats::RETIRE_TICKS,
+        ticks < aftermine_sim::stats::RULES.retire_ticks,
         "premise: hit early"
     );
     let mut ledger = ImpactLedger::new(&state);
@@ -838,7 +838,8 @@ fn damage_on_the_tick_a_machine_retires_is_still_its_shooters() {
             let mut value = serde_json::to_value(&state).unwrap();
             for unit in value["units"].as_array_mut().unwrap() {
                 if unit["id"] == serde_json::json!(harvester) {
-                    unit["progress"] = serde_json::json!(aftermine_sim::stats::RETIRE_TICKS - 1);
+                    unit["progress"] =
+                        serde_json::json!(aftermine_sim::stats::RULES.retire_ticks - 1);
                 }
             }
             state = serde_json::from_value(value).unwrap();
@@ -949,7 +950,7 @@ fn construction_gain_follows_the_simulations_ramp() {
         .find(|body| matches!(body.building, Some((BuildingKind::Turret, ..))))
         .unwrap();
     site.building = Some((BuildingKind::Turret, 0, false));
-    let ramp = site.max_hp - site.max_hp / 5;
+    let ramp = site.max_hp - aftermine_sim::stats::site_start_hp(site.max_hp);
     let at = |progress: u32| Body { progress, ..site };
     assert_eq!(
         at(0).built_gain(&at(3)),
@@ -1058,7 +1059,8 @@ fn an_extractor_destroyed_on_its_payout_tick_is_still_credited_that_payout() {
             ledger.observe(&state, &report);
         }
         let fell = fell.expect("premise: the Extractor falls");
-        on_payout |= (fell + 1).is_multiple_of(aftermine_sim::stats::EXTRACTOR_REMOTE_YIELD.1);
+        on_payout |=
+            (fell + 1).is_multiple_of(aftermine_sim::stats::RULES.extractor_remote_yield.1);
         let ledgers = ledger.finish(&state);
         let passive: u64 = ledgers[0]
             .buildings
@@ -1135,7 +1137,7 @@ fn a_reclaimer_whose_upgrade_starts_on_its_payout_tick_earns_nothing_that_tick()
     let before = state.players()[0].scrap;
     let mut ledger = ImpactLedger::new(&state);
     for tick in 0..300 {
-        let orders = if tick == 2 * RECLAIMER_PERIOD {
+        let orders = if tick == 2 * RULES.reclaimer_period {
             vec![order(
                 0,
                 Command::UpgradeBuilding {
@@ -1274,7 +1276,7 @@ fn a_cancelled_upgrade_nets_out_of_the_ledger_however_it_falls() {
             },
         ),
     );
-    let payday = 2 * RECLAIMER_PERIOD;
+    let payday = 2 * RULES.reclaimer_period;
     // Bought and called off between snapshots; called off on a payday
     // after a snapshot saw it bought; and called off, bought again and
     // called off once more.
@@ -1284,7 +1286,7 @@ fn a_cancelled_upgrade_nets_out_of_the_ledger_however_it_falls() {
         vec![
             (payday - 5, vec![up.clone()]),
             (payday, vec![off.clone(), up.clone()]),
-            (payday + RECLAIMER_PERIOD, vec![off.clone()]),
+            (payday + RULES.reclaimer_period, vec![off.clone()]),
         ],
     ];
     for schedule in schedules {

@@ -358,7 +358,7 @@ fn a_lesson_card_holds_a_full_dock_under_it_at_the_floor_size() {
         },
     };
     game.state
-        .tick(&vec![train; aftermine_sim::stats::QUEUE_CAP]);
+        .tick(&vec![train; aftermine_sim::stats::RULES.queue_cap]);
     game.presentation.selection.set_buildings(vec![foundry]);
     let env = env(1133.0, 744.0);
     let input = InputState::new();
@@ -403,7 +403,10 @@ fn a_lesson_card_holds_a_full_dock_under_it_at_the_floor_size() {
         let hud = layout(&scene, &input, &BindingMap::classic(), env, None, &fixed);
         let (stop, _) = hud.layout.queue_stop;
         assert!(stop.w > 0.0, "a queue offers Stop");
-        assert_eq!(hud.layout.queue_count, aftermine_sim::stats::QUEUE_CAP);
+        assert_eq!(
+            hud.layout.queue_count,
+            aftermine_sim::stats::RULES.queue_cap
+        );
         for (rect, _) in std::iter::once(&hud.layout.queue_stop)
             .chain(&hud.layout.queue_slots[..hud.layout.queue_count])
         {

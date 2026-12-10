@@ -16,7 +16,7 @@ use crate::common;
 use common::{cmd, orders};
 
 use aftermine_sim::scenario::{BuildingSpec, PlayerSpec, ScenarioMode, UnitSpec};
-use aftermine_sim::stats::{BuildingKind, QUEUE_CAP};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{
     BuildingId, Command, PlayerCommand, PlayerId, Scenario, State, StateIntegrityError, UnitId,
     UnitKind,
@@ -433,12 +433,20 @@ fn well_formed_additions_are_accepted() {
     ]);
     base["vision"][0]["shell_impacts"] = json!([
         incident(4, 3, 100),
-        incident(2, 4, 100 + aftermine_sim::stats::SHELL_IMPACT_MEMORY_TICKS),
+        incident(
+            2,
+            4,
+            100 + aftermine_sim::stats::RULES.shell_impact_memory_ticks
+        ),
     ]);
     base["vision"][0]["downed_shells"] = json!([incident_from(4, 3, 12, 100)]);
     base["vision"][0]["fog_shots"] = json!([
         fog_shot(4, 3, 100),
-        fog_shot(2, 4, 100 + aftermine_sim::stats::FOG_SHOT_MEMORY_TICKS),
+        fog_shot(
+            2,
+            4,
+            100 + aftermine_sim::stats::RULES.fog_shot_memory_ticks
+        ),
     ]);
     let bombard = base["units"][1]["id"].clone();
     base["units"][0]["order"] = json!({"order": "accompany", "unit": bombard, "weld": bombard});
@@ -883,8 +891,11 @@ fn make_landed(d: &mut Value) {
 #[test]
 fn leash_clocks_are_bounded_at_deserialization() {
     for (field, bound) in [
-        ("patience", aftermine_sim::stats::LEASH_PATIENCE),
-        ("cooldown", aftermine_sim::stats::LEASH_REACQUIRE_COOLDOWN),
+        ("patience", aftermine_sim::stats::RULES.leash_patience),
+        (
+            "cooldown",
+            aftermine_sim::stats::RULES.leash_reacquire_cooldown,
+        ),
     ] {
         let mut document = snapshot();
         document["units"][0]["leash"] = json!({"anchor": {"x": 4, "y": 4}});
@@ -1247,7 +1258,7 @@ fn every_checklist_row_refuses_its_forgery() {
             "a stall counter at its replan bound",
             |d| {
                 d["units"][0]["motor"]["stall_ticks"] =
-                    json!(aftermine_sim::stats::STALL_REPLAN_TICKS);
+                    json!(aftermine_sim::stats::RULES.stall_replan_ticks);
             },
             "unit u0 carries an invalid stall counter",
         ),
@@ -1488,7 +1499,7 @@ fn every_checklist_row_refuses_its_forgery() {
             "a retirement resting on a full meter",
             |d| {
                 d["units"][0]["order"] = json!({"order": "retire", "crucible": 0});
-                d["units"][0]["progress"] = json!(aftermine_sim::stats::RETIRE_TICKS);
+                d["units"][0]["progress"] = json!(aftermine_sim::stats::RULES.retire_ticks);
             },
             "has an invalid retirement",
         ),
@@ -1645,7 +1656,7 @@ fn every_checklist_row_refuses_its_forgery() {
         ),
         (
             "a production queue past the cap",
-            |d| d["buildings"][0]["queue"] = json!(vec!["harvester"; QUEUE_CAP + 1]),
+            |d| d["buildings"][0]["queue"] = json!(vec!["harvester"; RULES.queue_cap + 1]),
             "building b0 queues more units than the cap allows",
         ),
         (
@@ -2031,7 +2042,7 @@ fn every_checklist_row_refuses_its_forgery() {
                 d["vision"][0]["salvage_incidents"] = json!([incident(
                     3,
                     3,
-                    101 + aftermine_sim::stats::HARVEST_INCIDENT_MEMORY_TICKS
+                    101 + aftermine_sim::stats::RULES.harvest_incident_memory_ticks
                 )]);
             },
             "player p0 carries a salvage incident expiry beyond its memory horizon",
@@ -2085,7 +2096,7 @@ fn every_checklist_row_refuses_its_forgery() {
                 d["vision"][0]["shell_impacts"] = json!([incident(
                     3,
                     3,
-                    101 + aftermine_sim::stats::SHELL_IMPACT_MEMORY_TICKS
+                    101 + aftermine_sim::stats::RULES.shell_impact_memory_ticks
                 )]);
             },
             "player p0 remembers a shell impact expiring beyond its memory horizon",
@@ -2137,7 +2148,7 @@ fn every_checklist_row_refuses_its_forgery() {
                 d["vision"][0]["downed_shells"] = json!([incident(
                     3,
                     3,
-                    101 + aftermine_sim::stats::DOWNED_SHELL_MEMORY_TICKS
+                    101 + aftermine_sim::stats::RULES.downed_shell_memory_ticks
                 )]);
             },
             "player p0 remembers a downed shell expiring beyond its memory horizon",
@@ -2191,7 +2202,7 @@ fn every_checklist_row_refuses_its_forgery() {
                 d["vision"][0]["fog_shots"] = json!([fog_shot(
                     3,
                     3,
-                    101 + aftermine_sim::stats::FOG_SHOT_MEMORY_TICKS
+                    101 + aftermine_sim::stats::RULES.fog_shot_memory_ticks
                 )]);
             },
             "player p0 remembers a round out of the fog expiring beyond its memory horizon",
@@ -2891,7 +2902,7 @@ pub(crate) fn pending_crash(d: &Value) -> Value {
     json!({
         "unit": 0, "player": 0, "kind": "condor", "heading": 0,
         "launch": d["units"][0]["pos"], "impact": d["units"][0]["pos"],
-        "started": started, "arrival": started + aftermine_sim::stats::AIRCRAFT_CRASH_TICKS,
+        "started": started, "arrival": started + aftermine_sim::stats::RULES.aircraft_crash_ticks,
     })
 }
 

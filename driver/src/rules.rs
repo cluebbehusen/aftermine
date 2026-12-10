@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 /// player who cannot watch.
 fn mechanics() -> String {
     let per_minute = |(amount, period): (u32, u64)| u64::from(amount) * 1200 / period;
-    let repair = stats::REPAIR_COST_PERMILLE / 10;
-    let foundry_weld = stats::FOUNDRY_REPAIR_TICKS / 20;
+    let repair = stats::RULES.repair_cost_permille / 10;
+    let foundry_weld = stats::RULES.foundry_repair_ticks / 20;
     format!(
         "# How the game works
 
@@ -119,29 +119,30 @@ A site's progress counts builder work: each Harvester at the site adds 1 a tick 
 tick on its own.
 
 ",
-        support = stats::EXTRACTOR_SUPPORT_RADIUS,
-        extractor_supported = per_minute(stats::EXTRACTOR_SUPPORTED_YIELD),
-        extractor = per_minute(stats::EXTRACTOR_REMOTE_YIELD),
-        bore_supported = per_minute(stats::DEEP_BORE_SUPPORTED_YIELD),
-        bore = per_minute(stats::DEEP_BORE_REMOTE_YIELD),
-        foundry_price = stats::FOUNDRY_REPAIR_PRICE,
-        tend = stats::ESCORT_ENGAGE_RADIUS.to_num::<i32>(),
-        crew = stats::ASSEMBLY_CREW_CAP,
-        tend_crew = stats::TEND_CREW_CAP,
-        station = tick_time_label(u32::from(stats::LEASH_STATION_TICKS)),
-        leash = stats::LEASH_RADIUS.to_num::<i32>(),
-        patience = tick_time_label(u32::from(stats::LEASH_PATIENCE)),
-        cooldown = tick_time_label(u32::from(stats::LEASH_REACQUIRE_COOLDOWN)),
-        mobile = stats::HARVEST_MOBILE_DANGER_MARGIN.to_num::<i32>(),
-        fixed = stats::HARVEST_STATIC_DANGER_MARGIN.to_num::<i32>(),
-        radar = stats::HARVEST_RADAR_DANGER_RADIUS,
+        support = stats::RULES.extractor_support_radius,
+        extractor_supported = per_minute(stats::RULES.extractor_supported_yield),
+        extractor = per_minute(stats::RULES.extractor_remote_yield),
+        bore_supported = per_minute(stats::RULES.deep_bore_supported_yield),
+        bore = per_minute(stats::RULES.deep_bore_remote_yield),
+        foundry_price = stats::RULES.foundry_repair_price,
+        tend = stats::RULES.escort_engage_radius.to_num::<i32>(),
+        crew = stats::RULES.assembly_crew_cap,
+        tend_crew = stats::RULES.tend_crew_cap,
+        station = tick_time_label(u32::from(stats::RULES.leash_station_ticks)),
+        leash = stats::RULES.leash_radius.to_num::<i32>(),
+        patience = tick_time_label(u32::from(stats::RULES.leash_patience)),
+        cooldown = tick_time_label(u32::from(stats::RULES.leash_reacquire_cooldown)),
+        mobile = stats::RULES.harvest_mobile_danger_margin.to_num::<i32>(),
+        fixed = stats::RULES.harvest_static_danger_margin.to_num::<i32>(),
+        radar = stats::RULES.harvest_radar_danger_radius,
         incident = tick_time_label(
-            u32::try_from(stats::HARVEST_INCIDENT_MEMORY_TICKS).unwrap_or(u32::MAX)
+            u32::try_from(stats::RULES.harvest_incident_memory_ticks).unwrap_or(u32::MAX)
         ),
-        near = stats::HARVEST_INCIDENT_DANGER_RADIUS,
-        retry =
-            tick_time_label(u32::try_from(stats::HARVEST_DANGER_RETRY_TICKS).unwrap_or(u32::MAX)),
-        escape = stats::HARVEST_ESCAPE_RADIUS,
+        near = stats::RULES.harvest_incident_danger_radius,
+        retry = tick_time_label(
+            u32::try_from(stats::RULES.harvest_danger_retry_ticks).unwrap_or(u32::MAX)
+        ),
+        escape = stats::RULES.harvest_escape_radius,
     )
 }
 

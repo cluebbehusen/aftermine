@@ -176,7 +176,9 @@ fn repair_bay_uses_the_exact_footprint_offset_aura() {
         panic!("Repair Bay should expose exactly one range: {ranges:?}");
     };
     assert_eq!(range.kind, BuildingRangeKind::Repair);
-    let radius = aftermine_sim::stats::REPAIR_BAY_RADIUS.to_num::<f32>();
+    let radius = aftermine_sim::stats::RULES
+        .repair_bay_radius
+        .to_num::<f32>();
     let size = aftermine_sim::BuildingKind::RepairBay.size();
     let footprint_max = anchor + vec2(size.0 as f32, size.1 as f32);
     assert_eq!(
@@ -209,7 +211,7 @@ fn foundries_and_extractors_use_the_exact_square_support_footprint() {
             .iter()
             .find(|range| range.kind == BuildingRangeKind::EconomySupport)
             .expect("economic endpoints expose their support footprint");
-        let radius = footprint_distance_aura(aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS);
+        let radius = footprint_distance_aura(aftermine_sim::stats::RULES.extractor_support_radius);
         let size = kind.size();
         let footprint_max = anchor + vec2(size.0 as f32, size.1 as f32);
         assert_eq!(
@@ -1217,7 +1219,10 @@ fn repair_tethers_follow_each_own_bays_patient_choice() {
             .unwrap(),
         "the sim's own choice, four at most"
     );
-    assert_eq!(tethers.len(), aftermine_sim::stats::REPAIR_BAY_PATIENTS);
+    assert_eq!(
+        tethers.len(),
+        aftermine_sim::stats::RULES.repair_bay_patients
+    );
     assert!(
         tethers
             .iter()

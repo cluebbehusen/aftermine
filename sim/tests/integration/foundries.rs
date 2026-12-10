@@ -9,7 +9,7 @@ use common::{CommandExt, building_id, cmd, orders, players};
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::UnitSpec;
-use aftermine_sim::stats::{BuildingKind, FOUNDRY_DRIP_PERIOD, FOUNDRY_DRIP_START_TICK};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Command, Event, PlayerCommand, PlayerId, Scenario, State, UnitKind};
 use chassis::grid::TilePos;
 
@@ -120,9 +120,9 @@ fn a_completed_expansion_produces_and_smelts_its_own_drip() {
 
     // Two standing Foundries smelt two per period once the warm-up ends.
     let next_credit = (state.current_tick() + 1)
-        .max(FOUNDRY_DRIP_START_TICK)
-        .div_ceil(FOUNDRY_DRIP_PERIOD)
-        * FOUNDRY_DRIP_PERIOD;
+        .max(RULES.foundry_drip_start_tick)
+        .div_ceil(RULES.foundry_drip_period)
+        * RULES.foundry_drip_period;
     while state.current_tick() < next_credit - 1 {
         state.tick(&[]);
     }
@@ -133,7 +133,7 @@ fn a_completed_expansion_produces_and_smelts_its_own_drip() {
         bank + 2,
         "each completed Foundry smelts its own drip credit"
     );
-    for _ in 0..FOUNDRY_DRIP_PERIOD - 1 {
+    for _ in 0..RULES.foundry_drip_period - 1 {
         state.tick(&[]);
     }
     assert_eq!(state.player(PlayerId(0)).scrap, bank + 2);

@@ -9,7 +9,7 @@
 
 use crate::Target;
 use crate::state::{Order, State, Unit};
-use crate::stats::{CHASE_HOLD, Domain};
+use crate::stats::{Domain, RULES};
 use crate::tick::fire::{Fire, Landing, ShotEnd, clear_line};
 use chassis::fx::{Fx, Vec2Fx};
 
@@ -68,7 +68,7 @@ fn cap(state: &State, unit: &Unit) -> Option<Fx> {
         return None;
     }
     let reach = super::super::brain::unit_weapon_reach(state, unit.kind, view.entity, weapon);
-    let hold = (reach - CHASE_HOLD).max(Fx::ZERO);
+    let hold = (reach - RULES.chase_hold).max(Fx::ZERO);
     let gap = unit.pos.dist_sq(aim);
     let follows = gap <= hold * hold
         && gap >= weapon.minimum_range * weapon.minimum_range

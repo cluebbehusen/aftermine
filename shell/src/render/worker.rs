@@ -39,7 +39,7 @@ fn contact(
             } else {
                 sprites.scrap(
                     game.state.map().scrap_at(tile),
-                    aftermine_sim::stats::SCRAP_NODE_AMOUNT,
+                    aftermine_sim::stats::RULES.scrap_node_amount,
                 )
             };
             let origin = vec2(tile.x as f32, tile.y as f32);

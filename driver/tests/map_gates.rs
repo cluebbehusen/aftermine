@@ -351,7 +351,7 @@ fn tiered_maps_follow_the_level_rules() {
 fn every_map_offers_a_home_extractor_and_expansion_value() {
     const NATURAL_EXTENSION: i32 = 8;
 
-    let support_radius = aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS;
+    let support_radius = aftermine_sim::stats::RULES.extractor_support_radius;
     for (name, scenario) in shipped() {
         // The nearest enemy route measures contact timing, not total
         // acreage. Large FFA basins can start rivals close while still

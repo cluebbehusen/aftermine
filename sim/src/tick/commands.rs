@@ -13,14 +13,14 @@ use crate::command::{Command, PlayerCommand, RejectReason};
 use crate::event::Event;
 use crate::ids::{AttackTarget, BuildingId, PlayerId, UnitId};
 use crate::state::{BuildingPhase, Goal, Order, OrderKey, State, Unit};
-use crate::stats::{Domain, GOAL_SNAP_RADIUS, ORDER_QUEUE_CAP, QUEUE_CAP};
+use crate::stats::{Domain, ORDER_QUEUE_CAP, RULES};
 use chassis::grid::TilePos;
 
 /// Whether a Build anchor or Harvest node is sane: on the map or within snap
 /// distance of it. Rejecting here keeps hostile i32 extremes away from the
 /// neighborhood scans (whose offset arithmetic is unchecked by design).
 fn in_envelope(state: &State, pos: TilePos) -> bool {
-    let r = GOAL_SNAP_RADIUS;
+    let r = RULES.goal_snap_radius;
     pos.x >= -r && pos.y >= -r && pos.x < state.map.width() + r && pos.y < state.map.height() + r
 }
 
@@ -1056,7 +1056,7 @@ pub(super) fn cancel_site(
         let (kind, anchor) = (b.kind, b.anchor);
         crate::vision::forget_public_building(state, player, kind, anchor);
     }
-    crate::vision::forget_observed_building(state, building, false);
+    crate::vision::forget_observed_building(state, building);
     clear_site_orders(state, player, building);
     state.buildings.retain(|b| b.id != building);
     events.push(Event::BuildCancelled {
@@ -1549,7 +1549,7 @@ fn apply_train(
         if !b.built() || !b.stats().produces.contains(&kind) {
             return Err(RejectReason::CannotProduce);
         }
-        if b.queue.len() >= QUEUE_CAP {
+        if b.queue.len() >= RULES.queue_cap {
             return Err(RejectReason::QueueFull);
         }
         // Some machines require completed tech buildings beyond their

@@ -53,7 +53,7 @@ fn boarding_route_moves_when_tile_centers_are_misleadingly_close() {
     state.unit_mut(rider).expect("rider lives").pos = rider_pos;
 
     let rider_tile = TilePos::containing(rider_pos);
-    let reach_sq = crate::stats::LOAD_REACH * crate::stats::LOAD_REACH;
+    let reach_sq = crate::stats::RULES.load_reach * crate::stats::RULES.load_reach;
     assert!(rider_tile.center().dist_sq(carrier_pos) <= reach_sq);
     assert!(rider_pos.dist_sq(carrier_pos) > reach_sq);
 

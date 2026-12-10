@@ -5,9 +5,7 @@
 //! They never reach a controller.
 
 use aftermine_kit::stats::LiveMatchStats;
-use aftermine_sim::stats::{
-    FOUNDRY_DRIP_PERIOD, FOUNDRY_DRIP_START_TICK, passive_scrap_per_minute,
-};
+use aftermine_sim::stats::{RULES, passive_scrap_per_minute};
 use aftermine_sim::{Building, BuildingKind, Event, ExtractorIncome, PlayerId, State, UnitKind};
 use chassis::fx::Fx;
 use chassis::grid::TilePos;
@@ -192,7 +190,7 @@ fn harvest_per_minute(state: &State, player: PlayerId) -> u32 {
 /// the Foundry drip once it has started.
 fn passive_per_minute(state: &State, player: PlayerId) -> u32 {
     let seat = state.player(player);
-    let drip = state.current_tick() >= FOUNDRY_DRIP_START_TICK && !seat.resigned;
+    let drip = state.current_tick() >= RULES.foundry_drip_start_tick && !seat.resigned;
     state
         .buildings()
         .iter()
@@ -203,7 +201,8 @@ fn passive_per_minute(state: &State, player: PlayerId) -> u32 {
                 .extractor_income(building.id)
                 .map_or(0, ExtractorIncome::scrap_per_minute),
             BuildingKind::Foundry if drip => {
-                TICKS_PER_MINUTE / u32::try_from(FOUNDRY_DRIP_PERIOD).expect("periods fit in u32")
+                TICKS_PER_MINUTE
+                    / u32::try_from(RULES.foundry_drip_period).expect("periods fit in u32")
             }
             _ => 0,
         })

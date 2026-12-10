@@ -713,7 +713,7 @@ fn crew_pads_in_use(
     state: &aftermine_sim::State,
     (viewer, all_seeing): (aftermine_sim::PlayerId, bool),
     cradle: &aftermine_sim::Building,
-    pads: [(i32, i32); aftermine_sim::stats::ASSEMBLY_CREW_CAP],
+    pads: [(i32, i32); aftermine_sim::stats::RULES.assembly_crew_cap],
 ) -> bool {
     let vision = state.vision(viewer);
     pads.iter().all(|&(dx, dy)| {
@@ -741,8 +741,8 @@ fn crew_lamps(
     state: &aftermine_sim::State,
     (viewer, all_seeing): (aftermine_sim::PlayerId, bool),
     cradle: &aftermine_sim::Building,
-    pads: [(i32, i32); aftermine_sim::stats::ASSEMBLY_CREW_CAP],
-) -> [bool; aftermine_sim::stats::ASSEMBLY_CREW_CAP] {
+    pads: [(i32, i32); aftermine_sim::stats::RULES.assembly_crew_cap],
+) -> [bool; aftermine_sim::stats::RULES.assembly_crew_cap] {
     let crew = state.cradle_crew(cradle.id);
     pads.map(|(dx, dy)| {
         let pad = cradle.anchor.offset(dx, dy);
@@ -810,20 +810,12 @@ pub(crate) fn draw_buildings(game: &crate::game::Scene<'_>, sprites: &Sprites) {
                 });
             if observed {
                 game.presentation
-                    .last_seen
+                    .structure_seen
                     .borrow_mut()
                     .insert(key, game.presentation.fx_time());
                 continue; // the live building (or its absence) is on show
             }
-            // Unrefreshed memories fade with age; unstamped memories
-            // (from loaded saves) start aging now.
-            let age = {
-                let mut seen = game.presentation.last_seen.borrow_mut();
-                let stamp = *seen
-                    .entry(key)
-                    .or_insert_with(|| game.presentation.fx_time());
-                game.presentation.fx_time() - stamp
-            };
+            let age = super::structure_memory_age(game, ghost.anchor);
             let fade = 1.0 - super::staleness_fade(age);
             let screen = game
                 .presentation
@@ -1059,7 +1051,7 @@ pub(crate) fn draw_buildings(game: &crate::game::Scene<'_>, sprites: &Sprites) {
             false
         } else if let Some(progress) = building.construction_progress() {
             let ticks = building.stats().construction.build_ticks;
-            let start = max_hp / 5;
+            let start = aftermine_sim::stats::site_start_hp(max_hp);
             let expected = start + (max_hp - start) * progress.min(ticks) / ticks;
             building.hp < expected
         } else {
@@ -2648,7 +2640,9 @@ fn visit_building_ranges(
             shape: BuildingRangeShape::FootprintOffset {
                 min: anchor,
                 max: anchor + size,
-                radius: aftermine_sim::stats::REPAIR_BAY_RADIUS.to_num::<f32>(),
+                radius: aftermine_sim::stats::RULES
+                    .repair_bay_radius
+                    .to_num::<f32>(),
             },
         });
     }
@@ -2661,7 +2655,9 @@ fn visit_building_ranges(
             shape: BuildingRangeShape::FootprintSquare {
                 min: anchor,
                 max: anchor + size,
-                radius: footprint_distance_aura(aftermine_sim::stats::EXTRACTOR_SUPPORT_RADIUS),
+                radius: footprint_distance_aura(
+                    aftermine_sim::stats::RULES.extractor_support_radius,
+                ),
             },
         });
     }
@@ -2798,7 +2794,7 @@ pub(crate) fn draw_repair_tethers(game: &crate::game::Scene<'_>) {
         let (min, max) = building_screen_bounds(game, bay);
         let radius = 3.0 * scale;
         let gap = 4.0 * radius;
-        let slots = aftermine_sim::stats::REPAIR_BAY_PATIENTS;
+        let slots = aftermine_sim::stats::RULES.repair_bay_patients;
         let left = f32::midpoint(min.x, max.x) - gap * (slots as f32 - 1.0) * 0.5;
         for slot in 0..slots {
             let centre = vec2(left + gap * slot as f32, min.y - 3.0 * radius);

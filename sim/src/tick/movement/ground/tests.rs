@@ -129,8 +129,8 @@ fn the_route_cursor_trails_the_hull_not_the_steering_target() {
         let next = path.next as usize;
         // A waypoint counts as reached once the hull is past it or
         // within the deflection reach that accepts it.
-        let reach =
-            unit.kind.stats().radius.max(WAYPOINT_ACCEPT) + crate::stats::COLLISION_MAX_STEP;
+        let reach = unit.kind.stats().radius.max(RULES.waypoint_accept)
+            + crate::stats::RULES.collision_max_step;
         let ahead = waypoints.last().unwrap().center() - unit.pos;
         for (index, waypoint) in waypoints.iter().enumerate() {
             let offset = waypoint.center() - unit.pos;
@@ -415,16 +415,16 @@ fn each_ground_chassis_accelerates_in_six_ticks_and_stops_in_three() {
 /// against covering the same ground at full speed: the pivot in place
 /// through a half turn, plus the ramps up to speed and back down to rest.
 fn reversal_ticks(kind: UnitKind) -> u64 {
-    use crate::stats::{GROUND_ACCEL_TICKS, GROUND_ALIGNED_STEPS, GROUND_BRAKE_TICKS};
+    use crate::stats::RULES;
     let rate = u64::from(kind.ground_turn_rate());
     if rate == 0 {
         return 0;
     }
-    let pivot = u64::from(128 - GROUND_ALIGNED_STEPS)
+    let pivot = u64::from(128 - RULES.ground_aligned_steps)
         .div_ceil(rate)
         .saturating_sub(1);
     // A linear ramp over `n` ticks covers the ground of `(n + 1) / 2`.
-    let ramps = u64::from(GROUND_ACCEL_TICKS + GROUND_BRAKE_TICKS - 2).div_ceil(2);
+    let ramps = u64::from(RULES.ground_accel_ticks + RULES.ground_brake_ticks - 2).div_ceil(2);
     pivot + ramps
 }
 

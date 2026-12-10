@@ -16,10 +16,7 @@
 //! buildings, radar warning and the harvester recovery trickle report
 //! nothing the ledger can credit.
 
-use aftermine_sim::stats::{
-    BuildingKind, CHARGE_BLAST_RADIUS, CRUCIBLE_SMELT_PERIOD, CRUCIBLE_SMELT_RADIUS,
-    FOUNDRY_DRIP_PERIOD, FOUNDRY_DRIP_START_TICK, UnitKind, charge_detect_radius, reclaimer_period,
-};
+use aftermine_sim::stats::{BuildingKind, RULES, UnitKind, charge_detect_radius, reclaimer_period};
 use aftermine_sim::{
     Building, BuildingId, Event, Order, State, Target, TickReport, UnitId, UnitRepairSource,
 };
@@ -108,7 +105,7 @@ impl Body {
         if self.progress == 0 && post.progress > 0 {
             return None;
         }
-        let ramp = self.max_hp - self.max_hp / 5;
+        let ramp = self.max_hp - aftermine_sim::stats::site_start_hp(self.max_hp);
         let at = |progress: u32| ramp * progress.min(self.build_ticks) / self.build_ticks;
         Some(at(post.progress).saturating_sub(at(self.progress)))
     }
@@ -474,7 +471,7 @@ struct Hearths {
 /// Tiles a Crucible's smelting reach could cover, before the exact radius
 /// test.
 fn reach_box(building: &Building) -> impl Iterator<Item = TilePos> {
-    let reach = CRUCIBLE_SMELT_RADIUS.to_num::<i32>() + 1;
+    let reach = RULES.crucible_smelt_radius.to_num::<i32>() + 1;
     let (w, h) = building.kind.size();
     let anchor = building.anchor;
     ((anchor.y - reach)..(anchor.y + h + reach)).flat_map(move |y| {
@@ -512,7 +509,7 @@ fn smelters(
     stripped: &BTreeMap<TilePos, u32>,
     out: impl Fn(&Building) -> bool,
 ) -> Vec<Key> {
-    let radius = CRUCIBLE_SMELT_RADIUS * CRUCIBLE_SMELT_RADIUS;
+    let radius = RULES.crucible_smelt_radius * RULES.crucible_smelt_radius;
     let mut taken: BTreeMap<TilePos, u32> = stripped.clone();
     let mut smelting = Vec::new();
     for building in hearths.crucibles.iter().filter(|building| !out(building)) {
@@ -617,7 +614,7 @@ impl ImpactLedger {
             worth: vec![Vec::new(); seats],
             shells: Vec::new(),
             warheads: BTreeMap::new(),
-            hearths: if start.is_multiple_of(CRUCIBLE_SMELT_PERIOD) {
+            hearths: if start.is_multiple_of(RULES.crucible_smelt_period) {
                 hearths(state)
             } else {
                 Hearths::default()
@@ -663,7 +660,7 @@ impl ImpactLedger {
                 samples.push(worth(state, &after, seat));
             }
         }
-        self.hearths = if (now + 1).is_multiple_of(CRUCIBLE_SMELT_PERIOD) {
+        self.hearths = if (now + 1).is_multiple_of(RULES.crucible_smelt_period) {
             hearths(state)
         } else {
             Hearths::default()
@@ -1021,7 +1018,7 @@ impl ImpactLedger {
                     if let Some(source) = self.source(Key::Building(*building), None) {
                         sources.splash.push((
                             TilePos::containing(*at),
-                            tiles(CHARGE_BLAST_RADIUS),
+                            tiles(RULES.charge_blast_radius),
                             source,
                         ));
                     }
@@ -1478,8 +1475,8 @@ impl ImpactLedger {
                 }
                 BuildingKind::Foundry => {
                     !resigned
-                        && completed >= FOUNDRY_DRIP_START_TICK
-                        && completed.is_multiple_of(FOUNDRY_DRIP_PERIOD)
+                        && completed >= RULES.foundry_drip_start_tick
+                        && completed.is_multiple_of(RULES.foundry_drip_period)
                 }
                 _ => false,
             };
@@ -1515,7 +1512,7 @@ impl ImpactLedger {
                 .map(|payout| (payout.key, payout.amount)),
         );
         // A resignation also stops a Crucible from that tick's smelt on.
-        if now.is_multiple_of(CRUCIBLE_SMELT_PERIOD) {
+        if now.is_multiple_of(RULES.crucible_smelt_period) {
             credits.extend(
                 smelters(&self.hearths, stripped, |crucible| {
                     state.player(crucible.player).resigned

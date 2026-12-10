@@ -21,7 +21,7 @@ fn release_scene(kind: UnitKind) -> (State, UnitId, aftermine_sim::BuildingId) {
         .contact_surface(state.building(foundry).unwrap())
         .stance(
             TilePos::new(9, 7).center(),
-            kind.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP,
+            kind.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap,
         );
     let mut data = serde_json::to_value(state).unwrap();
     data["tick"] = json!(1);
@@ -41,7 +41,7 @@ fn cargo_stays_aboard_until_the_tenth_stationary_tick_even_when_reissued_and_res
         let mut control_data = serde_json::to_value(&state).unwrap();
         control_data["units"][0]["order"] = json!(Order::Idle);
         let mut control: State = serde_json::from_value(control_data).unwrap();
-        for elapsed in 1..=aftermine_sim::stats::UNLOAD_TICKS {
+        for elapsed in 1..=aftermine_sim::stats::RULES.unload_ticks {
             control.tick(&[]);
             let bank = control.player(PlayerId(0)).scrap;
             let report = state.tick(&[cmd(
@@ -58,7 +58,7 @@ fn cargo_stays_aboard_until_the_tenth_stationary_tick_even_when_reissued_and_res
                 .iter()
                 .filter(|e| matches!(e, Event::ScrapDeposited { .. }))
                 .collect();
-            if elapsed < aftermine_sim::stats::UNLOAD_TICKS {
+            if elapsed < aftermine_sim::stats::RULES.unload_ticks {
                 assert_eq!(worker.carrying(), 7);
                 assert_eq!(worker.unloading().unwrap().elapsed, elapsed);
                 assert_eq!(state.player(PlayerId(0)).scrap, bank);
@@ -100,10 +100,10 @@ fn final_delivery_clears_the_dock_after_unloading_at_the_surface() {
         .unwrap();
     data["units"][0]["pos"] = json!(state.contact_surface(b).stance(
         TilePos::new(12, 7).center(),
-        UnitKind::Harvester.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP
+        UnitKind::Harvester.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap
     ));
     let mut state: State = serde_json::from_value(data).unwrap();
-    for _ in 0..aftermine_sim::stats::UNLOAD_TICKS {
+    for _ in 0..aftermine_sim::stats::RULES.unload_ticks {
         state.tick(&[]);
     }
     let worker = state.unit(id).unwrap();
@@ -191,7 +191,7 @@ fn adjacent_build_repair_and_salvage_approach_before_advancing_work() {
             for _ in 0..150 {
                 let before = state.unit(id).unwrap();
                 let b = state.building(target).unwrap();
-                let reach = before.kind.stats().radius + aftermine_sim::stats::WORK_REACH;
+                let reach = before.kind.stats().radius + aftermine_sim::stats::RULES.work_reach;
                 let eligible = before.work_stopped()
                     && before
                         .pos
@@ -426,7 +426,7 @@ fn incoming_workers_share_contact_space_without_reserving_it_from_far_away() {
     for _ in 0..2000 {
         state.tick(&[]);
     }
-    assert!(state.map().scrap_at(node) < aftermine_sim::stats::RICH_SCRAP_NODE_AMOUNT);
+    assert!(state.map().scrap_at(node) < aftermine_sim::stats::RULES.rich_scrap_node_amount);
     assert!(
         state
             .units()
@@ -476,13 +476,13 @@ fn a_crowded_crew_delivers_every_last_load_and_clears_the_dropoff() {
                             _ => {}
                         }
                     }
-                    if deposited == aftermine_sim::stats::SCRAP_NODE_AMOUNT {
+                    if deposited == aftermine_sim::stats::RULES.scrap_node_amount {
                         break;
                     }
                 }
                 assert_eq!(
                     deposited,
-                    aftermine_sim::stats::SCRAP_NODE_AMOUNT,
+                    aftermine_sim::stats::RULES.scrap_node_amount,
                     "gap {gap}, blocked {blocked}, approach {approach}"
                 );
                 assert!(state.units().iter().all(|u| u.carrying() == 0));

@@ -11,12 +11,12 @@
 
 use crate::ids::{PlayerId, UnitId};
 use crate::state::{Aim, Goal, Order, State};
-use crate::stats::{Domain, GOAL_SNAP_RADIUS};
+use crate::stats::{Domain, RULES};
 use chassis::grid::TilePos;
 use std::collections::BTreeMap;
 
 /// Radius of the spread around a snapped center.
-const SPREAD_RADIUS: i32 = GOAL_SNAP_RADIUS + 3;
+const SPREAD_RADIUS: i32 = RULES.goal_snap_radius + 3;
 
 /// Every tile within [`SPREAD_RADIUS`]: no spread holds more slots.
 pub(super) const MAX_SLOTS: usize = ((2 * SPREAD_RADIUS + 1) * (2 * SPREAD_RADIUS + 1)) as usize;
@@ -206,13 +206,13 @@ pub(super) fn group_domain_goal(
     reverse: bool,
 ) -> Option<TilePos> {
     let (center, radius) = match domain {
-        Domain::Ground => (goal, GOAL_SNAP_RADIUS),
+        Domain::Ground => (goal, RULES.goal_snap_radius),
         Domain::Air => (
             TilePos::new(
                 goal.x.clamp(0, state.map.width() - 1),
                 goal.y.clamp(0, state.map.height() - 1),
             ),
-            crate::stats::AIR_GOAL_SNAP_RADIUS,
+            crate::stats::RULES.air_goal_snap_radius,
         ),
     };
     ring_scan(center, radius, reverse).find(|&t| state.passable_for(domain, t))

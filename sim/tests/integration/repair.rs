@@ -5,7 +5,7 @@ use crate::common;
 use common::{CommandExt, arena, building_id, cmd, orders, run_until, unit};
 
 use aftermine_sim::command::RejectReason;
-use aftermine_sim::stats::{BuildingKind, RECLAIMER_PERIOD};
+use aftermine_sim::stats::{BuildingKind, RULES};
 use aftermine_sim::{Event, Order, PlayerId, State, UnitKind};
 use chassis::grid::TilePos;
 
@@ -214,7 +214,7 @@ fn a_free_stepping_welder_still_consumes_the_room() {
         };
         record["pos"] = serde_json::json!(surface.stance(
             goal.center(),
-            UnitKind::Harvester.stats().radius + aftermine_sim::stats::WORK_FOOTPRINT_GAP
+            UnitKind::Harvester.stats().radius + aftermine_sim::stats::RULES.work_footprint_gap
         ));
         record["progress"] = serde_json::json!(progress);
         record["order"] = serde_json::to_value(Order::Repair { building: turret }).unwrap();
@@ -323,7 +323,7 @@ fn reclaimers_trickle_scrap_forever() {
             .any(|e| matches!(e, Event::BuildingCompleted { .. }))
     });
     let sample_a = state.player(PlayerId(0)).scrap;
-    for _ in 0..10 * RECLAIMER_PERIOD {
+    for _ in 0..10 * RULES.reclaimer_period {
         state.tick(&[]);
     }
     let sample_b = state.player(PlayerId(0)).scrap;
@@ -335,7 +335,7 @@ fn reclaimers_trickle_scrap_forever() {
     // The payback math that keeps it out of opening builds: minutes, not
     // seconds.
     let cost = u64::from(BuildingKind::Reclaimer.base_stats().construction.cost);
-    let payback_ticks = cost * RECLAIMER_PERIOD;
+    let payback_ticks = cost * RULES.reclaimer_period;
     assert!(
         payback_ticks >= 20 * 60 * 3,
         "a reclaimer must take at least three minutes to repay itself"
@@ -441,7 +441,7 @@ fn the_last_coin_prepays_its_full_scrap_of_welding() {
     });
 
     let stats = BuildingKind::Turret.base_stats();
-    let ramp = u64::from(stats.max_hp - stats.max_hp / 5);
+    let ramp = u64::from(stats.max_hp - aftermine_sim::stats::site_start_hp(stats.max_hp));
     let construction = stats.construction;
     let ramp_ticks = u64::from(construction.build_ticks);
     let basis = u64::from(construction.cost);
@@ -449,7 +449,7 @@ fn the_last_coin_prepays_its_full_scrap_of_welding() {
     // ramp, milli-scrap owed is proportional cost at 850 per mille, and
     // the torch stalls the tick a second whole coin would come due.
     let millis = |ticks: u64| {
-        (ramp * ticks / ramp_ticks) * basis * aftermine_sim::stats::REPAIR_COST_PERMILLE
+        (ramp * ticks / ramp_ticks) * basis * aftermine_sim::stats::RULES.repair_cost_permille
             / u64::from(stats.max_hp)
     };
     let stall_tick = (0..ramp_ticks)

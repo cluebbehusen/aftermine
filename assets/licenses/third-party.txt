@@ -1731,6 +1731,9 @@ limitations under the License.
 Apache License 2.0
 
 Used by:
+- macroquad 0.4.16
+- macroquad 0.4.16
+- macroquad_macro 0.1.8
 - miniquad 0.4.11
 - arrayvec 0.7.8
 - az 1.3.0
@@ -1750,8 +1753,6 @@ Used by:
 - heck 0.5.0
 - lazy_static 1.5.1
 - log 0.4.33
-- macroquad 0.4.16
-- macroquad_macro 0.1.8
 - num-complex 0.4.6
 - num-traits 0.2.19
 - png 0.17.16

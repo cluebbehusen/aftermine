@@ -347,7 +347,7 @@ pub struct Vision {
 }
 
 /// Exposure at which a team's batteries have locked on to a warhead.
-const LOCKED: u8 = crate::stats::WARHEAD_TRACK_TICKS + crate::stats::WARHEAD_LOCK_TICKS;
+const LOCKED: u8 = crate::stats::RULES.warhead_track_ticks + crate::stats::RULES.warhead_lock_ticks;
 
 /// A team's hold on one hostile warhead in flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,11 +356,11 @@ pub struct WarheadTrack {
     /// The warhead.
     pub id: crate::WarheadId,
     /// Ticks the team has held it in sight or radar, capped once its
-    /// batteries have locked on: [`WARHEAD_TRACK_TICKS`] to track it, then
-    /// [`WARHEAD_LOCK_TICKS`] more.
+    /// batteries have locked on: [`RULES.warhead_track_ticks`] to track it, then
+    /// [`RULES.warhead_lock_ticks`] more.
     ///
-    /// [`WARHEAD_TRACK_TICKS`]: crate::stats::WARHEAD_TRACK_TICKS
-    /// [`WARHEAD_LOCK_TICKS`]: crate::stats::WARHEAD_LOCK_TICKS
+    /// [`RULES.warhead_track_ticks`]: crate::stats::Rules::warhead_track_ticks
+    /// [`RULES.warhead_lock_ticks`]: crate::stats::Rules::warhead_lock_ticks
     pub exposure: u8,
     /// Whether it was in sight or radar at the last refresh.
     pub in_view: bool,
@@ -369,7 +369,7 @@ pub struct WarheadTrack {
 impl WarheadTrack {
     /// Whether the team has held it long enough to know its line.
     pub fn tracked(&self) -> bool {
-        self.exposure >= crate::stats::WARHEAD_TRACK_TICKS
+        self.exposure >= crate::stats::RULES.warhead_track_ticks
     }
 
     /// Whether the team's batteries have locked on and may stop it.
@@ -425,17 +425,17 @@ impl Vision {
             (
                 &mut self.salvage_incidents,
                 stats::HARVEST_INCIDENT_CAP,
-                stats::HARVEST_INCIDENT_MEMORY_TICKS,
+                stats::RULES.harvest_incident_memory_ticks,
             ),
             (
                 &mut self.shell_impacts,
                 stats::SHELL_IMPACT_CAP,
-                stats::SHELL_IMPACT_MEMORY_TICKS,
+                stats::RULES.shell_impact_memory_ticks,
             ),
             (
                 &mut self.downed_shells,
                 stats::DOWNED_SHELL_CAP,
-                stats::DOWNED_SHELL_MEMORY_TICKS,
+                stats::RULES.downed_shell_memory_ticks,
             ),
         ] {
             memory.truncate(cap);
@@ -445,7 +445,7 @@ impl Vision {
             }
         }
         self.fog_shots.truncate(stats::FOG_SHOT_CAP);
-        let horizon = tick.saturating_add(stats::FOG_SHOT_MEMORY_TICKS);
+        let horizon = tick.saturating_add(stats::RULES.fog_shot_memory_ticks);
         for shot in &mut self.fog_shots {
             shot.expires_at = shot.expires_at.min(horizon);
         }
@@ -617,7 +617,7 @@ impl Vision {
     /// small body, any tile of a wider hull, so a machine half out of the
     /// fog is seen.
     pub fn sees_unit(&self, unit: &crate::state::Unit) -> bool {
-        if unit.kind.stats().radius <= crate::stats::SMALL_BODY_RADIUS {
+        if unit.kind.stats().radius <= crate::stats::RULES.small_body_radius {
             return self.visible(unit.tile());
         }
         unit.body_tiles().any(|t| self.visible(t))
@@ -711,7 +711,7 @@ impl Vision {
                 exposure: (held + u8::from(in_view)).min(LOCKED),
                 in_view,
             };
-            if track.tracked() && held < crate::stats::WARHEAD_TRACK_TICKS {
+            if track.tracked() && held < crate::stats::RULES.warhead_track_ticks {
                 revealed |= self.remember_silo(state, warhead);
             }
             self.warheads.push(track);
@@ -867,7 +867,7 @@ impl RowCoverage {
 struct MobileGroundPressure {
     pos: Vec2Fx,
     reach_sq: Fx,
-    /// Squared reach of its fire plus [`crate::stats::SCOUT_FIRE_CUSHION`]:
+    /// Squared reach of its fire plus [`crate::stats::Rules::scout_fire_cushion`]:
     /// how close a scout that outruns it may come before backing away.
     fire_sq: Fx,
     speed: Fx,
@@ -960,8 +960,8 @@ impl GroundSalvageDanger {
                 }
                 let stats = unit.kind.stats();
                 let fire = stats.max_range_vs(crate::stats::Domain::Ground)?;
-                let range = fire + crate::stats::HARVEST_MOBILE_DANGER_MARGIN;
-                let fire = fire + crate::stats::SCOUT_FIRE_CUSHION;
+                let range = fire + crate::stats::RULES.harvest_mobile_danger_margin;
+                let fire = fire + crate::stats::RULES.scout_fire_cushion;
                 Some(MobileGroundPressure {
                     pos: unit.pos,
                     reach_sq: range * range,
@@ -979,7 +979,7 @@ impl GroundSalvageDanger {
             .filter(|ghost| ghost.built)
             .filter_map(|ghost| {
                 let range = ground_weapon_reach(ghost.kind.tier_stats(ghost.tier).weapons)?
-                    + crate::stats::HARVEST_STATIC_DANGER_MARGIN;
+                    + crate::stats::RULES.harvest_static_danger_margin;
                 Some(StaticGroundPressure {
                     anchor: ghost.anchor,
                     size: ghost.kind.size(),
@@ -1046,7 +1046,7 @@ impl GroundSalvageDanger {
         let lanes: Vec<Cell<u16>> = std::iter::repeat_with(|| Cell::new(0))
             .take(cell_count)
             .collect();
-        let radius = crate::stats::HARVEST_INCIDENT_DANGER_RADIUS;
+        let radius = crate::stats::RULES.harvest_incident_danger_radius;
         for incident in &incidents {
             for y in (incident.y - radius).max(0)..=(incident.y + radius).min(height - 1) {
                 for x in (incident.x - radius).max(0)..=(incident.x + radius).min(width - 1) {
@@ -1100,7 +1100,7 @@ impl GroundSalvageDanger {
     /// cell's records reaches the same verdict as a walk over all of them.
     fn index_threats(&self) -> ThreatCells {
         let (columns, rows) = (danger_cells(self.width), danger_cells(self.height));
-        let radar = crate::stats::HARVEST_RADAR_DANGER_RADIUS;
+        let radar = crate::stats::RULES.harvest_radar_danger_radius;
         let contacts = CellLists::build(
             columns,
             rows,
@@ -1130,7 +1130,7 @@ impl GroundSalvageDanger {
                 )
             }),
         );
-        let near = crate::stats::SCOUT_CHARGE_AVOID_RADIUS;
+        let near = crate::stats::RULES.scout_charge_avoid_radius;
         let charges = CellLists::build(
             columns,
             rows,
@@ -1204,7 +1204,7 @@ impl GroundSalvageDanger {
         }
         !self.incidents.iter().any(|incident| {
             let next_distance = incident.chebyshev(tile);
-            next_distance <= crate::stats::HARVEST_INCIDENT_DANGER_RADIUS
+            next_distance <= crate::stats::RULES.harvest_incident_danger_radius
                 && next_distance < incident.chebyshev(from)
         })
     }
@@ -1296,7 +1296,7 @@ impl GroundSalvageDanger {
                     <= pressure.reach_sq
             });
         let in_ring = self.incidents.iter().any(|incident| {
-            incident.chebyshev(from) <= crate::stats::HARVEST_INCIDENT_DANGER_RADIUS
+            incident.chebyshev(from) <= crate::stats::RULES.harvest_incident_danger_radius
         });
         !in_static && !in_ring
     }
@@ -1410,7 +1410,7 @@ impl GroundSalvageDanger {
 
     fn compute_contains(&self, source: TilePos) -> bool {
         if self.incidents.iter().any(|incident| {
-            incident.chebyshev(source) <= crate::stats::HARVEST_INCIDENT_DANGER_RADIUS
+            incident.chebyshev(source) <= crate::stats::RULES.harvest_incident_danger_radius
         }) {
             return true;
         }
@@ -1437,7 +1437,8 @@ impl GroundSalvageDanger {
         let cell = self.cell_of(source);
         let cells = self.threat_cells();
         if cells.contacts.at(cell).iter().any(|&i| {
-            self.contacts[i as usize].chebyshev(source) <= crate::stats::HARVEST_RADAR_DANGER_RADIUS
+            self.contacts[i as usize].chebyshev(source)
+                <= crate::stats::RULES.harvest_radar_danger_radius
         }) {
             return true;
         }
@@ -1476,7 +1477,7 @@ impl GroundSalvageDanger {
     /// Whether a scout of `speed` standing on `tile` must back out of
     /// danger: as [`Self::scout_contains`], except that a visible enemy
     /// slower than the scout presses it only inside its fire plus
-    /// [`crate::stats::SCOUT_FIRE_CUSHION`]. Beyond that the scout outruns
+    /// [`crate::stats::Rules::scout_fire_cushion`]. Beyond that the scout outruns
     /// it, so it keeps to its way, stepping no closer.
     pub(crate) fn scout_pressed(&self, tile: TilePos, speed: Fx) -> bool {
         self.scout_threatened(tile, None, Some(speed))
@@ -1502,7 +1503,7 @@ impl GroundSalvageDanger {
         let from_point = from.map(TilePos::center);
         let cell = self.cell_of(tile);
         let cells = self.threat_cells();
-        let charge_radius = crate::stats::SCOUT_CHARGE_AVOID_RADIUS;
+        let charge_radius = crate::stats::RULES.scout_charge_avoid_radius;
         if cells.charges.at(cell).iter().any(|&i| {
             let charge = self.charges[i as usize];
             let next = charge.chebyshev(tile);
@@ -1510,7 +1511,7 @@ impl GroundSalvageDanger {
         }) {
             return true;
         }
-        let incident_radius = crate::stats::HARVEST_INCIDENT_DANGER_RADIUS;
+        let incident_radius = crate::stats::RULES.harvest_incident_danger_radius;
         if self.incidents.iter().any(|incident| {
             let next = incident.chebyshev(tile);
             next <= incident_radius
@@ -1521,7 +1522,7 @@ impl GroundSalvageDanger {
         }) {
             return true;
         }
-        let radar = crate::stats::HARVEST_RADAR_DANGER_RADIUS;
+        let radar = crate::stats::RULES.harvest_radar_danger_radius;
         if cells.contacts.at(cell).iter().any(|&i| {
             let contact = self.contacts[i as usize];
             let next = contact.chebyshev(tile);
@@ -1797,8 +1798,11 @@ pub(crate) fn forget_public_building(
     }
 }
 
-/// Forget a building only when its removal itself was observable.
-pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId, detonated: bool) {
+/// Forget a building for every seat that saw its removal: one in sight of
+/// its ground, whether or not it could see through a charge's stealth. A
+/// hostile site still awaiting its builder was never on show, so its
+/// removal is not either.
+pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId) {
     let Some(b) = state.building(id) else {
         return;
     };
@@ -1807,7 +1811,7 @@ pub(crate) fn forget_observed_building(state: &mut State, id: crate::BuildingId,
         .filter(|&index| {
             let viewer = PlayerId::from_index(index);
             b.tiles().any(|t| state.vision(viewer).visible(t))
-                && (detonated || state.building_apparent(viewer, b))
+                && !(b.provisional() && state.hostile(viewer, b.player))
         })
         .collect();
     for index in viewers {
@@ -2053,7 +2057,7 @@ impl Sighting {
 
     /// Whether `view` sees any tile this body claims.
     pub(super) fn seen_by(&self, view: &Vision) -> bool {
-        if self.radius <= crate::stats::SMALL_BODY_RADIUS {
+        if self.radius <= crate::stats::RULES.small_body_radius {
             return view.visible(self.tile);
         }
         crate::geometry::body_tiles(self.pos, self.radius).any(|t| view.visible(t))

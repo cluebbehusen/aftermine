@@ -438,19 +438,19 @@ fn parity_world() -> aftermine_sim::State {
     value["vision"][0]["salvage_incidents"] = serde_json::json!([{
         "tile": {"x": 8, "y": 4},
         "from": 5,
-        "expires_at": aftermine_sim::stats::HARVEST_INCIDENT_MEMORY_TICKS,
+        "expires_at": aftermine_sim::stats::RULES.harvest_incident_memory_ticks,
     }]);
     value["vision"][0]["downed_shells"] = serde_json::json!([{
         "tile": {"x": 9, "y": 6},
         "from": 3,
-        "expires_at": aftermine_sim::stats::DOWNED_SHELL_MEMORY_TICKS,
+        "expires_at": aftermine_sim::stats::RULES.downed_shell_memory_ticks,
     }]);
     value["vision"][0]["fog_shots"] = serde_json::json!([{
         "entry": {"x": 10, "y": 4},
         "impact": {"x": 8, "y": 4},
         "from": 0,
         "shooter": {"unit": "lancer"},
-        "expires_at": aftermine_sim::stats::FOG_SHOT_MEMORY_TICKS,
+        "expires_at": aftermine_sim::stats::RULES.fog_shot_memory_ticks,
     }]);
     let mut state: aftermine_sim::State = serde_json::from_value(value).unwrap();
     // Only West raids, so East meets hostiles at home while West's cradle

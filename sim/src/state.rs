@@ -24,6 +24,7 @@ pub use targeting::AttackView;
 
 use crate::ids::{BuildingId, PlayerId, Target, UnitId};
 use crate::map::{MAX_MAP_EDGE, Map};
+use crate::stats::RULES;
 use crate::stats::{BuildingKind, ProjectileKind, UnitKind};
 use chassis::Tick;
 use chassis::fx::{Fx, Vec2Fx};
@@ -169,7 +170,7 @@ pub enum Order {
     /// Chase a wounded own ground unit and weld it back toward full
     /// (welders only; billed per hp against the patient's cost).
     /// The weld ticks only while welder and patient both stand still
-    /// within their combined hull radii plus [`crate::stats::WORK_REACH`].
+    /// within their combined hull radii plus [`crate::stats::Rules::work_reach`].
     RepairUnit {
         /// The patient.
         unit: crate::ids::UnitId,
@@ -410,7 +411,7 @@ pub struct Leash {
     /// leash, leaving the guard stationed where it stands.
     pub anchor: TilePos,
     /// Chase ticks the guard may spend beyond the radius, granted only by
-    /// a joined fight: refreshed to [`crate::stats::LEASH_PATIENCE`] every
+    /// a joined fight: refreshed to [`crate::stats::Rules::leash_patience`] every
     /// time the guard reaches its firing stance or answers a hit, and spent
     /// only while chasing past the radius. Bait that never comes in reach
     /// grants none, so its chaser breaks at the radius line. Inside the
@@ -550,7 +551,7 @@ pub struct Worker {
     pub unloading: Option<Unloading>,
     /// While walking a route through known danger, the tick from which it
     /// searches for a safe one again. See
-    /// [`crate::stats::HARVEST_DANGER_RETRY_TICKS`].
+    /// [`crate::stats::Rules::harvest_danger_retry_ticks`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub danger_retry_at: Option<crate::Tick>,
     /// The owner switched idle welding off: an idle worker no longer goes
@@ -614,7 +615,7 @@ pub struct Unit {
     pub leash: Option<Leash>,
     /// Ticks spent standing idle with nothing to fight. A unit is a
     /// stationed guard (its acquisitions tether) only past
-    /// [`crate::stats::LEASH_STATION_TICKS`], where one trained with no
+    /// [`crate::stats::Rules::leash_station_ticks`], where one trained with no
     /// rally starts. A unit cycling through idle mid-battle re-acquires
     /// unleashed, which keeps the tether from deciding army fights.
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -668,7 +669,7 @@ pub enum Motor {
         speed: Fx,
         /// Running ticks in which contact cancelled most of this body's
         /// intended progress along its route; reaching
-        /// [`crate::stats::STALL_REPLAN_TICKS`] drops the route for a fresh
+        /// [`crate::stats::Rules::stall_replan_ticks`] drops the route for a fresh
         /// plan.
         #[serde(default, skip_serializing_if = "crate::is_default")]
         stall_ticks: u8,
@@ -725,10 +726,10 @@ impl Motor {
 /// How fast a Repair Bay heals one of its patients.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RepairPace {
-    /// Undamaged for [`crate::stats::REPAIR_BAY_CALM_TICKS`]: a share of
+    /// Undamaged for [`crate::stats::Rules::repair_bay_calm_ticks`]: a share of
     /// max hp per second.
     Fast,
-    /// Recently damaged: [`crate::stats::REPAIR_BAY_STEP`] per pulse.
+    /// Recently damaged: [`crate::stats::Rules::repair_bay_step`] per pulse.
     Slow,
 }
 
@@ -1046,8 +1047,8 @@ impl Unit {
     /// Whether this body is within tool reach of a rectangular resource footprint.
     pub fn in_work_reach(&self, anchor: TilePos, size: (i32, i32)) -> bool {
         let reach = crate::geometry::work_approach_distance(self.kind.stats().radius)
-            + crate::stats::WORK_REACH
-            - crate::stats::WORK_APPROACH_GAP
+            + crate::stats::RULES.work_reach
+            - crate::stats::RULES.work_approach_gap
             + const { Fx::lit("0.04") };
         self.pos
             .dist_sq(crate::geometry::footprint_contact(self.pos, anchor, size))
@@ -1058,7 +1059,7 @@ impl Unit {
     /// Whether this body's tool can reach a patient's hull.
     pub fn in_repair_reach(&self, patient: &Unit) -> bool {
         let reach =
-            self.kind.stats().radius + patient.kind.stats().radius + crate::stats::WORK_REACH;
+            self.kind.stats().radius + patient.kind.stats().radius + crate::stats::RULES.work_reach;
         self.pos.dist_sq(patient.pos) <= reach * reach
     }
 
@@ -1166,7 +1167,7 @@ impl Unit {
             resume.order()
         } else {
             if self.leash.take().is_some() {
-                self.settled = crate::stats::LEASH_STATION_TICKS;
+                self.settled = crate::stats::RULES.leash_station_ticks;
             }
             self.queue.pop_front().unwrap_or_else(|| {
                 self.looping = false;
@@ -1194,7 +1195,7 @@ impl Unit {
 /// The health an upgrade starts from: the new rung's construction floor,
 /// scaled by the condition the building held on the rung it left.
 fn upgrade_start_hp(prior_hp: u32, prior_max: u32, max_hp: u32) -> u32 {
-    (prior_hp.saturating_mul(max_hp / 5) / prior_max.max(1)).max(1)
+    (prior_hp.saturating_mul(crate::stats::site_start_hp(max_hp)) / prior_max.max(1)).max(1)
 }
 
 /// Where a building stands in its life, with the meter that phase runs.
@@ -1404,15 +1405,11 @@ impl ExtractorIncome {
 
     /// Scrap paid per payout and the ticks between payouts.
     pub const fn yield_cadence(self) -> (u32, u64) {
-        use crate::stats::{
-            DEEP_BORE_REMOTE_YIELD, DEEP_BORE_SUPPORTED_YIELD, EXTRACTOR_REMOTE_YIELD,
-            EXTRACTOR_SUPPORTED_YIELD,
-        };
         match (self.tier, self.support) {
-            (0, ExtractorSupport::Remote) => EXTRACTOR_REMOTE_YIELD,
-            (0, ExtractorSupport::Supported) => EXTRACTOR_SUPPORTED_YIELD,
-            (_, ExtractorSupport::Remote) => DEEP_BORE_REMOTE_YIELD,
-            (_, ExtractorSupport::Supported) => DEEP_BORE_SUPPORTED_YIELD,
+            (0, ExtractorSupport::Remote) => RULES.extractor_remote_yield,
+            (0, ExtractorSupport::Supported) => RULES.extractor_supported_yield,
+            (_, ExtractorSupport::Remote) => RULES.deep_bore_remote_yield,
+            (_, ExtractorSupport::Supported) => RULES.deep_bore_supported_yield,
         }
     }
 
@@ -1572,7 +1569,7 @@ impl Building {
         };
         let stats = self.stats();
         let prior_max = self.kind.tier_stats(self.tier - 1).max_hp;
-        let start_hp = stats.max_hp / 5;
+        let start_hp = crate::stats::site_start_hp(stats.max_hp);
         let ramp = u64::from(stats.max_hp - start_hp);
         let regrown = ramp * u64::from(progress) / u64::from(stats.construction.build_ticks.max(1));
         let undamaged = u64::from(upgrade_start_hp(prior_hp, prior_max, stats.max_hp)) + regrown;
@@ -1798,7 +1795,9 @@ enum ChargeDetector {
 impl ChargeDetector {
     fn covers(self, anchor: TilePos) -> bool {
         match self {
-            Self::Scout(tile) => tile.chebyshev(anchor) <= crate::stats::CHARGE_SCOUT_DETECT_RADIUS,
+            Self::Scout(tile) => {
+                tile.chebyshev(anchor) <= crate::stats::RULES.charge_scout_detect_radius
+            }
             Self::Mast {
                 anchor: mast,
                 radius,
@@ -2060,11 +2059,10 @@ impl State {
     /// fast it heals each, Bays in building-id order and patients most
     /// wounded first: own, wounded and in reach, not retiring, landed or
     /// unable to land, not taken by an earlier Bay, at most
-    /// [`crate::stats::REPAIR_BAY_PATIENTS`] per Bay. The aura and
+    /// [`crate::stats::Rules::repair_bay_patients`] per Bay. The aura and
     /// presentation read the same choice; the aura also slows a patient the
     /// tick's own volley hits, before that hit stamps it.
     pub fn repair_bay_patients(&self) -> Vec<(BuildingId, Vec<(UnitId, RepairPace)>)> {
-        use crate::stats::{REPAIR_BAY_CALM_TICKS, REPAIR_BAY_PATIENTS, REPAIR_BAY_RADIUS};
         let mut taken: Vec<UnitId> = Vec::new();
         let mut bays = Vec::new();
         for b in self
@@ -2084,7 +2082,7 @@ impl State {
                         && !u.retiring()
                         && (u.landed() || !u.kind.stats().can_land())
                         && b.closest_point_to(u.pos).dist_sq(u.pos)
-                            <= REPAIR_BAY_RADIUS * REPAIR_BAY_RADIUS
+                            <= RULES.repair_bay_radius * RULES.repair_bay_radius
                         && !taken.contains(&u.id)
                 })
                 .collect();
@@ -2101,14 +2099,14 @@ impl State {
                     .cmp(&(a_missing * b_max))
                     .then(a.id.cmp(&b.id))
             });
-            patients.truncate(REPAIR_BAY_PATIENTS);
+            patients.truncate(RULES.repair_bay_patients);
             taken.extend(patients.iter().map(|u| u.id));
             let chosen = patients
                 .into_iter()
                 .map(|u| {
-                    let calm = u
-                        .damaged_at
-                        .is_none_or(|at| self.tick.saturating_sub(at) >= REPAIR_BAY_CALM_TICKS);
+                    let calm = u.damaged_at.is_none_or(|at| {
+                        self.tick.saturating_sub(at) >= RULES.repair_bay_calm_ticks
+                    });
                     let pace = if calm {
                         RepairPace::Fast
                     } else {
@@ -2431,7 +2429,7 @@ impl State {
                 .iter()
                 .filter(|u| crate::tick::assembly_holds(u, cradle))
                 .count();
-            if crew > crate::stats::ASSEMBLY_CREW_CAP {
+            if crew > crate::stats::RULES.assembly_crew_cap {
                 return Err(E::CrewBeyondCap(cradle.id));
             }
         }
@@ -2538,7 +2536,7 @@ impl State {
         if let Some(release) = unloading
             && (carrying == 0
                 || release.elapsed == 0
-                || release.elapsed >= crate::stats::UNLOAD_TICKS
+                || release.elapsed >= crate::stats::RULES.unload_ticks
                 || !matches!(order, Order::Harvest { .. } | Order::ReturnCargo { .. })
                 || matches!(order, Order::ReturnCargo { foundry, .. } if *foundry != release.foundry)
                 || !self.minted(Target::Building(release.foundry))
@@ -2567,7 +2565,7 @@ impl State {
                 if speed < Fx::ZERO || speed > stats.speed {
                     return Err(E::InvalidGroundSpeed(id));
                 }
-                if stall_ticks >= crate::stats::STALL_REPLAN_TICKS
+                if stall_ticks >= crate::stats::RULES.stall_replan_ticks
                     || (stall_ticks != 0 && path.is_none())
                 {
                     return Err(E::InvalidStallTicks(id));
@@ -2589,13 +2587,13 @@ impl State {
         if danger_retry_at.is_some_and(|tick| {
             tick > self
                 .tick
-                .saturating_add(crate::stats::HARVEST_DANGER_RETRY_TICKS)
+                .saturating_add(crate::stats::RULES.harvest_danger_retry_ticks)
         }) {
             return Err(E::InvalidDangerRetry(id));
         }
         if leash.is_some_and(|leash| {
-            leash.patience > crate::stats::LEASH_PATIENCE
-                || leash.cooldown > crate::stats::LEASH_REACQUIRE_COOLDOWN
+            leash.patience > crate::stats::RULES.leash_patience
+                || leash.cooldown > crate::stats::RULES.leash_reacquire_cooldown
         }) {
             return Err(E::InvalidLeashClock(id));
         }
@@ -2615,7 +2613,7 @@ impl State {
             return Err(E::InvalidMarch(id));
         }
         if *motor == Motor::Landed {
-            let touchdown = crate::stats::LANDING_TOUCHDOWN;
+            let touchdown = crate::stats::RULES.landing_touchdown;
             if pos.dist_sq(u.tile().center()) > touchdown * touchdown {
                 return Err(E::LandedOffCenter(id));
             }
@@ -2697,7 +2695,7 @@ impl State {
                 (pad.is_some() && stats.turn_rate == 0)
                 || self.building(*crucible).is_some_and(|building|
                     building.player != *player || building.kind != BuildingKind::Crucible))
-        }) || (u.retiring() && *progress >= crate::stats::RETIRE_TICKS)
+        }) || (u.retiring() && *progress >= crate::stats::RULES.retire_ticks)
         {
             return Err(E::InvalidRetirement(id));
         }
@@ -2818,7 +2816,7 @@ impl State {
         }
         let stats = b.stats();
         if *phase == BuildingPhase::Provisional
-            && (*hp != stats.max_hp / 5
+            && (*hp != crate::stats::site_start_hp(stats.max_hp)
                 || rally.is_some()
                 || focus.is_some()
                 || *cooldown != 0
@@ -2885,7 +2883,7 @@ impl State {
                 return Err(E::InvalidBuildingFocus(id));
             }
         }
-        if queue.len() > crate::stats::QUEUE_CAP {
+        if queue.len() > crate::stats::RULES.queue_cap {
             return Err(E::OverlongBuildingQueue(id));
         }
         // Training needs a complete building, and an upgrade keeps the queue
@@ -2969,7 +2967,7 @@ impl State {
             || !point_inside_envelope(*impact)
             || *started >= self.tick
             || *arrival < self.tick
-            || arrival.checked_sub(*started) != Some(crate::stats::AIRCRAFT_CRASH_TICKS)
+            || arrival.checked_sub(*started) != Some(crate::stats::RULES.aircraft_crash_ticks)
             || self.result.is_some()
             || earlier
                 .last()
@@ -2978,7 +2976,7 @@ impl State {
         {
             return Err(StateIntegrityError::InvalidAircraftCrash(i));
         }
-        let reach = kind.stats().speed * Fx::from_num(crate::stats::AIRCRAFT_CRASH_TICKS);
+        let reach = kind.stats().speed * Fx::from_num(crate::stats::RULES.aircraft_crash_ticks);
         if launch.dist_sq(*impact) > reach * reach {
             return Err(StateIntegrityError::InvalidAircraftCrash(i));
         }
@@ -3112,7 +3110,7 @@ impl State {
             v.salvage_incidents(),
             (
                 crate::stats::HARVEST_INCIDENT_CAP,
-                crate::stats::HARVEST_INCIDENT_MEMORY_TICKS,
+                crate::stats::RULES.harvest_incident_memory_ticks,
             ),
             [
                 E::OverlongSalvageIncidentMemory(seat),
@@ -3126,7 +3124,7 @@ impl State {
             v.shell_impacts(),
             (
                 crate::stats::SHELL_IMPACT_CAP,
-                crate::stats::SHELL_IMPACT_MEMORY_TICKS,
+                crate::stats::RULES.shell_impact_memory_ticks,
             ),
             [
                 E::OverlongShellImpactMemory(seat),
@@ -3140,7 +3138,7 @@ impl State {
             v.downed_shells(),
             (
                 crate::stats::DOWNED_SHELL_CAP,
-                crate::stats::DOWNED_SHELL_MEMORY_TICKS,
+                crate::stats::RULES.downed_shell_memory_ticks,
             ),
             [
                 E::OverlongDownedShellMemory(seat),
@@ -3154,7 +3152,7 @@ impl State {
             v.fog_shots(),
             (
                 crate::stats::FOG_SHOT_CAP,
-                crate::stats::FOG_SHOT_MEMORY_TICKS,
+                crate::stats::RULES.fog_shot_memory_ticks,
             ),
             [
                 E::OverlongFogShotMemory(seat),
@@ -3183,7 +3181,8 @@ impl State {
             || v.warheads().iter().any(|track| {
                 track.exposure == 0
                     || track.exposure
-                        > crate::stats::WARHEAD_TRACK_TICKS + crate::stats::WARHEAD_LOCK_TICKS
+                        > crate::stats::RULES.warhead_track_ticks
+                            + crate::stats::RULES.warhead_lock_ticks
                     || self
                         .warheads
                         .binary_search_by_key(&track.id, |w| w.id)
@@ -3423,7 +3422,7 @@ impl State {
         let team = self.player(victim).team;
         let expires_at = self
             .tick
-            .saturating_add(crate::stats::HARVEST_INCIDENT_MEMORY_TICKS)
+            .saturating_add(crate::stats::RULES.harvest_incident_memory_ticks)
             .saturating_add(1);
         for (player, vision) in self.players.iter().zip(&mut self.vision) {
             if player.team == team {
@@ -3444,7 +3443,7 @@ impl State {
     ) {
         let expires_at = self
             .tick
-            .saturating_add(crate::stats::SHELL_IMPACT_MEMORY_TICKS)
+            .saturating_add(crate::stats::RULES.shell_impact_memory_ticks)
             .saturating_add(1);
         for index in 0..self.players.len() {
             if self.hostile(PlayerId::from_index(index), owner) && self.vision[index].visible(tile)
@@ -3471,7 +3470,7 @@ impl State {
         let (muzzle, impact) = (TilePos::containing(from), TilePos::containing(aim));
         let expires_at = self
             .tick
-            .saturating_add(crate::stats::FOG_SHOT_MEMORY_TICKS)
+            .saturating_add(crate::stats::RULES.fog_shot_memory_ticks)
             .saturating_add(1);
         for index in 0..self.players.len() {
             let vision = &self.vision[index];
@@ -3507,7 +3506,7 @@ impl State {
         let team = self.player(owner).team;
         let expires_at = self
             .tick
-            .saturating_add(crate::stats::DOWNED_SHELL_MEMORY_TICKS)
+            .saturating_add(crate::stats::RULES.downed_shell_memory_ticks)
             .saturating_add(1);
         for (player, vision) in self.players.iter().zip(&mut self.vision) {
             if player.team == team {
@@ -3563,7 +3562,7 @@ impl State {
             if held > usize::from(stats.capacity)
                 || bay.progress >= stats.build_ticks
                 || (bay.ordered == 0 && bay.progress > 0)
-                || bay.alert > crate::stats::RECALL_TICKS
+                || bay.alert > crate::stats::RULES.recall_ticks
             {
                 return Err(E::InvalidDroneBay(u.id));
             }
@@ -3763,10 +3762,10 @@ impl State {
     /// [`BuildingKind::is_stealthy`] charge, which must be
     /// actively detected: an allied machine with
     /// [`crate::stats::UnitStats::charge_detection`] within
-    /// [`crate::stats::CHARGE_SCOUT_DETECT_RADIUS`] tiles, or an allied
+    /// [`crate::stats::Rules::charge_scout_detect_radius`] tiles, or an allied
     /// built Array whose detection ring covers it —
-    /// [`crate::stats::CHARGE_BASE_ARRAY_DETECT_RADIUS`] at base tier,
-    /// widening to [`crate::stats::CHARGE_ARRAY_DETECT_RADIUS`] once the
+    /// [`crate::stats::Rules::charge_base_array_detect_radius`] at base tier,
+    /// widening to [`crate::stats::Rules::charge_array_detect_radius`] once the
     /// mast is upgraded to a Deep Array (tier 1+). A mast still under
     /// construction sees nothing.
     /// Every fog-honest surface — ghosts, targeting, views, rendering —
@@ -3924,7 +3923,7 @@ impl State {
     ) -> BuildingId {
         let mut site = self.mint_building(player, kind, anchor);
         site.phase = BuildingPhase::Site { progress: 0 };
-        site.hp = kind.base_stats().max_hp / 5;
+        site.hp = crate::stats::site_start_hp(kind.base_stats().max_hp);
         self.insert_building(site)
     }
 
@@ -3938,7 +3937,7 @@ impl State {
     ) -> BuildingId {
         let mut site = self.mint_building(player, kind, anchor);
         site.phase = BuildingPhase::Provisional;
-        site.hp = kind.base_stats().max_hp / 5;
+        site.hp = crate::stats::site_start_hp(kind.base_stats().max_hp);
         self.insert_building(site)
     }
 
@@ -4088,7 +4087,7 @@ fn order_inside_envelope(order: &Order) -> bool {
 fn harvest_order_inside_zone(order: &Order) -> bool {
     match order {
         Order::Harvest { node, anchor, .. } => {
-            node.chebyshev(*anchor) <= crate::stats::HARVEST_ZONE_RADIUS
+            node.chebyshev(*anchor) <= crate::stats::RULES.harvest_zone_radius
         }
         _ => true,
     }
@@ -4158,7 +4157,7 @@ fn salvage_credit(b: &Building) -> u64 {
     let stats = b.stats();
     u64::from(b.salvage_drained)
         * u64::from(stats.construction.cost)
-        * crate::stats::SALVAGE_REFUND_PERMILLE
+        * crate::stats::RULES.salvage_refund_permille
         / (1000 * u64::from(stats.max_hp))
 }
 
@@ -4388,7 +4387,7 @@ pub enum StateIntegrityError {
     #[error("building {0} carries an invalid defense focus")]
     InvalidBuildingFocus(BuildingId),
     /// A building's production queue is longer than
-    /// [`crate::stats::QUEUE_CAP`].
+    /// [`crate::stats::Rules::queue_cap`].
     #[error("building {0} queues more units than the cap allows")]
     OverlongBuildingQueue(BuildingId),
     /// A building queues a unit its kind cannot train, or anything at all

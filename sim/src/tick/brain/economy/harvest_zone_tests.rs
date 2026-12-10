@@ -394,7 +394,7 @@ fn searches(
 #[test]
 fn a_worker_held_by_danger_searches_at_once_then_backs_off_after_a_failure() {
     let (mut state, worker, source, ordered) = held_worker(None);
-    let period = crate::stats::HARVEST_DANGER_RETRY_TICKS;
+    let period = crate::stats::RULES.harvest_danger_retry_ticks;
     let searched = searches(&mut state, worker, source, &ordered, 2 * period);
     assert_eq!(searched, [0, period], "no safe detour exists in this lane");
     assert_eq!(
@@ -408,7 +408,7 @@ fn a_worker_held_by_danger_searches_at_once_then_backs_off_after_a_failure() {
 #[test]
 fn a_danger_retry_round_trips_up_to_its_bound() {
     let (mut state, ..) = held_worker(None);
-    let bound = state.tick + crate::stats::HARVEST_DANGER_RETRY_TICKS;
+    let bound = state.tick + crate::stats::RULES.harvest_danger_retry_ticks;
     state.units[0].worker_mut().danger_retry_at = Some(bound);
     let restored: State = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
     assert_eq!(restored.units[0].danger_retry_at(), Some(bound));
@@ -494,7 +494,7 @@ fn a_worker_with_no_safe_way_home_goes_anyway_and_rescans_after_the_retry_period
         .find(|b| b.player == PlayerId(0))
         .unwrap()
         .id;
-    let period = crate::stats::HARVEST_DANGER_RETRY_TICKS;
+    let period = crate::stats::RULES.harvest_danger_retry_ticks;
     let start = 99;
     let mut searched = Vec::new();
     for tick in start..=start + period {
@@ -693,7 +693,7 @@ fn the_zone_radius_covers_the_widest_connected_shipped_deposit() {
     // endpoint span is seven tiles. The work zone is anchored rather
     // than re-centered after each hop, so this exact reach cannot
     // walk onward into a second field.
-    assert_eq!(HARVEST_ZONE_RADIUS, 7);
+    assert_eq!(RULES.harvest_zone_radius, 7);
 }
 
 #[test]
@@ -876,7 +876,7 @@ fn danger_replan_cadence_uses_owner_local_rank() {
     assert!(!danger_replan_window(&state, UnitId(2)));
     assert!(!danger_replan_window(&state, UnitId(3)));
 
-    state.tick = crate::stats::HARVEST_REPLAN_PERIOD - 1;
+    state.tick = crate::stats::RULES.harvest_replan_period - 1;
     assert!(!danger_replan_window(&state, UnitId(0)));
     assert!(!danger_replan_window(&state, UnitId(1)));
     assert!(danger_replan_window(&state, UnitId(2)));

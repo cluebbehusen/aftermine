@@ -3,7 +3,7 @@
 //! post. A trip from an idle post takes on no building its team knows to be
 //! in danger, judged as autonomous harvest work judges it, unless the worker
 //! already stands beside it, and at most
-//! [`TEND_CREW_CAP`] such welders hold one building.
+//! [`RULES.tend_crew_cap`](crate::stats::Rules::tend_crew_cap) such welders hold one building.
 
 use super::super::reach::Reach;
 use super::super::spatial::UnitIndex;
@@ -17,7 +17,7 @@ use crate::geometry::{footprint_contact, rect_adjacent_tiles};
 use crate::ids::{BuildingId, Target, UnitId};
 use crate::state::{Building, Goal, Order, State};
 use crate::stats::UnitKind;
-use crate::stats::{ESCORT_ENGAGE_RADIUS, TEND_CREW_CAP, next_paid_unit_repair_debit};
+use crate::stats::{RULES, next_paid_unit_repair_debit};
 use crate::tick::tile_adjacent_to_rect;
 use crate::vision::GroundSalvageDanger;
 use chassis::fx::Vec2Fx;
@@ -54,14 +54,16 @@ impl Structure {
     }
 
     /// Whether `welder`, on a trip from an idle post, may hold this building:
-    /// among the first [`TEND_CREW_CAP`] of its crew, or a newcomer while
+    /// among the first [`RULES.tend_crew_cap`](crate::stats::Rules::tend_crew_cap) of its crew, or a newcomer while
     /// the crew is short. Newcomers that join together past the cap settle
     /// at the next phase, when the last-ranked let go.
     fn admits(&self, welder: UnitId) -> bool {
         self.crew
             .iter()
             .position(|&held| held == welder)
-            .map_or(self.crew.len() < TEND_CREW_CAP, |rank| rank < TEND_CREW_CAP)
+            .map_or(self.crew.len() < RULES.tend_crew_cap, |rank| {
+                rank < RULES.tend_crew_cap
+            })
     }
 }
 
@@ -297,7 +299,7 @@ fn machines_in_range<'a>(
 ) -> impl Iterator<Item = &'a Machine> {
     let player = usize::from(state.unit(welder).expect("caller checked").player.0);
     let bank = wounded.banks[player];
-    let reach_sq = ESCORT_ENGAGE_RADIUS * ESCORT_ENGAGE_RADIUS;
+    let reach_sq = RULES.escort_engage_radius * RULES.escort_engage_radius;
     wounded.machines[player].iter().filter(move |p| {
         p.id != welder
             && p.pos.dist_sq(center) <= reach_sq
@@ -316,7 +318,7 @@ fn structures_in_range<'a>(
 ) -> impl Iterator<Item = &'a Structure> {
     let player = usize::from(state.unit(welder).expect("caller checked").player.0);
     let bank = u64::from(wounded.banks[player]);
-    let reach_sq = ESCORT_ENGAGE_RADIUS * ESCORT_ENGAGE_RADIUS;
+    let reach_sq = RULES.escort_engage_radius * RULES.escort_engage_radius;
     wounded.structures[player].iter().filter(move |s| {
         s.closest(center).dist_sq(center) <= reach_sq && s.weld.next_paid(meter) <= bank
     })

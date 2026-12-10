@@ -13,7 +13,7 @@ use crate::map::{MapModel, UNREACHABLE};
 use crate::memory::{Memory, SeenUnit};
 use crate::workers;
 use aftermine_sim::observation::{BuildingObs, ObservationData};
-use aftermine_sim::stats::{CHARGE_DAMAGE, Domain};
+use aftermine_sim::stats::{Domain, RULES};
 use aftermine_sim::{BuildingKind, UnitKind};
 use chassis::fx::Fx;
 use chassis::grid::TilePos;
@@ -342,8 +342,8 @@ fn threat(
 pub(super) fn health(memory: &Memory, now: u64, source: (i64, i64), stakes: Stakes) -> u64 {
     let near: u64 = armed_near(memory, source, Domain::Ground)
         .map(|unit| {
-            let blasts = unit.kind.stats().max_hp.div_ceil(CHARGE_DAMAGE);
-            u64::from(blasts * CHARGE_DAMAGE) * u64::from(unit.confidence(now)) / 1_000
+            let blasts = unit.kind.stats().max_hp.div_ceil(RULES.charge_damage);
+            u64::from(blasts * RULES.charge_damage) * u64::from(unit.confidence(now)) / 1_000
         })
         .sum();
     let sentinel = UnitKind::Sentinel.stats();

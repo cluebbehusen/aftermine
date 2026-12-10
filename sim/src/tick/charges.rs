@@ -1,9 +1,7 @@
 //! Buried-charge triggers and the lifecycle of construction over hidden mines.
 
 use super::fire::{ShotEnd, blast_reaches};
-use crate::stats::{
-    BuildingKind, CHARGE_BLAST_RADIUS, CHARGE_DAMAGE, CHARGE_TRIGGER_RADIUS, Domain,
-};
+use crate::stats::{BuildingKind, Domain, RULES};
 use crate::{BuildingId, Event, PlayerId, State};
 use chassis::fx::Vec2Fx;
 use chassis::grid::TilePos;
@@ -97,7 +95,8 @@ fn trips(state: &State, charge: &crate::Building, u: &crate::state::Unit) -> boo
         && state.hostile(charge.player, u.player)
         && u.domain() == Domain::Ground
         && u.pos.dist_sq(charge.center()) <= {
-            let trigger = CHARGE_TRIGGER_RADIUS + crate::stats::hull_excess(u.kind.stats().radius);
+            let trigger =
+                RULES.charge_trigger_radius + crate::stats::hull_excess(u.kind.stats().radius);
             trigger * trigger
         }
         && blast_reaches(
@@ -124,7 +123,8 @@ fn ground_bodies(state: &State) -> Vec<(TilePos, usize)> {
 /// The tiles, inclusive, that can hold a body trip-close to `center`: the
 /// widest hull's trigger reach plus a tile against fixed-point rounding.
 fn trigger_window(center: Vec2Fx) -> (TilePos, TilePos) {
-    let reach = CHARGE_TRIGGER_RADIUS + crate::stats::hull_excess(crate::stats::MAX_UNIT_RADIUS);
+    let reach =
+        RULES.charge_trigger_radius + crate::stats::hull_excess(crate::stats::MAX_UNIT_RADIUS);
     let reach = Vec2Fx::new(reach, reach);
     (
         TilePos::containing(center - reach).offset(-1, -1),
@@ -135,13 +135,13 @@ fn trigger_window(center: Vec2Fx) -> (TilePos, TilePos) {
 fn detonate(state: &mut State, slot: usize, events: &mut Vec<Event>) {
     let b = &state.buildings[slot];
     let (id, owner, center, anchor) = (b.id, b.player, b.center(), b.anchor);
-    let blast_sq = CHARGE_BLAST_RADIUS * CHARGE_BLAST_RADIUS;
+    let blast_sq = RULES.charge_blast_radius * RULES.charge_blast_radius;
     let now = state.current_tick();
     let units_blast = |u: &crate::state::Unit| {
-        let blast = CHARGE_BLAST_RADIUS + crate::stats::hull_excess(u.kind.stats().radius);
+        let blast = RULES.charge_blast_radius + crate::stats::hull_excess(u.kind.stats().radius);
         u.pos.dist_sq(center) <= blast * blast
     };
-    crate::vision::forget_observed_building(state, id, true);
+    crate::vision::forget_observed_building(state, id);
     state.buildings[slot].hp = 0;
     events.push(Event::ChargeDetonated {
         building: id,
@@ -156,7 +156,7 @@ fn detonate(state: &mut State, slot: usize, events: &mut Vec<Event>) {
             && units_blast(u)
             && blast_reaches(map, center, anchor, ShotEnd::new(u.pos, Domain::Ground))
         {
-            super::damage::unit(u, CHARGE_DAMAGE, now, events);
+            super::damage::unit(u, RULES.charge_damage, now, events);
         }
     }
     for other in &mut state.buildings {
@@ -172,7 +172,7 @@ fn detonate(state: &mut State, slot: usize, events: &mut Vec<Event>) {
                 ShotEnd::new(other.center(), Domain::Ground).on(other.anchor),
             )
         {
-            super::damage::building(other, CHARGE_DAMAGE, events);
+            super::damage::building(other, RULES.charge_damage, events);
         }
     }
 }

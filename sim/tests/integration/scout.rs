@@ -9,7 +9,7 @@ use common::{
 
 use aftermine_sim::command::RejectReason;
 use aftermine_sim::scenario::{BuildingSpec, UnitSpec};
-use aftermine_sim::stats::SCOUT_HOLD_TICKS;
+use aftermine_sim::stats::RULES;
 use aftermine_sim::{
     BuildingKind, Command, Event, Order, OrderKey, PlayerId, Scenario, StallReason, State, UnitId,
     UnitKind,
@@ -135,7 +135,7 @@ fn a_scout_with_no_safe_view_waits_then_gives_the_leg_up() {
         .events;
     events.extend(run_until(
         &mut state,
-        u64::from(SCOUT_HOLD_TICKS) + 300,
+        u64::from(RULES.scout_hold_ticks) + 300,
         |state, _| {
             state.validate_invariants().unwrap();
             state.unit(scout).unwrap().order == Order::Idle
@@ -179,7 +179,7 @@ fn a_scout_sent_where_no_ground_sees_goes_as_close_as_it_can() {
         !sees(TilePos::new(19, 12), goal),
         "test premise: no ground sees the goal"
     );
-    let events = scout_until_idle(&mut state, scout, goal, u64::from(SCOUT_HOLD_TICKS));
+    let events = scout_until_idle(&mut state, scout, goal, u64::from(RULES.scout_hold_ticks));
     assert_eq!(state.unit(scout).unwrap().tile(), TilePos::new(19, 12));
     assert_eq!(stalls(&events), [StallReason::NoRoute]);
 }
@@ -256,7 +256,7 @@ fn a_patrolling_scout_skips_an_unsafe_waypoint_silently() {
         state.unit(scout).unwrap().order,
         Order::Scout { tile } if tile == unsafe_goal
     ));
-    for _ in 0..3 * (u64::from(SCOUT_HOLD_TICKS) + 100) {
+    for _ in 0..3 * (u64::from(RULES.scout_hold_ticks) + 100) {
         events.extend(state.tick(&[]).events);
     }
     assert!(stalls(&events).is_empty(), "{:?}", stalls(&events));
@@ -520,7 +520,7 @@ fn a_scout_that_arrives_in_danger_backs_off_instead_of_finishing() {
     let events = scout_until_idle(&mut state, scout, goal, 400);
     let unit = state.unit(scout).unwrap();
     assert!(
-        unit.tile().chebyshev(charge) > aftermine_sim::stats::SCOUT_CHARGE_AVOID_RADIUS,
+        unit.tile().chebyshev(charge) > aftermine_sim::stats::RULES.scout_charge_avoid_radius,
         "it left the dangerous goal: {:?}",
         unit.tile()
     );
