@@ -2,16 +2,18 @@
 
 Aftermine is a 2D real-time strategy game about autonomous machines salvaging an
 exhausted mining world. Rival machine crews compete for the last useful scrap at
-the bottom of abandoned open-pit quarries.
+the bottom of abandoned open-pit quarries. It runs on Mac, iPad, Apple TV,
+Windows and Linux. Its website is [aftermine.app](https://aftermine.app).
 
-It is also an experiment in AI-assisted game development. The game is built
-around a pure deterministic simulation, a thin graphical shell, and a driver
-that can inspect or play matches without a person at the keyboard. That
-architecture makes bugs reproducible and lets every live match become a replay.
+I designed and built Aftermine with help from AI coding agents, as an experiment
+in AI-assisted game development. The game is built around a pure deterministic
+simulation, a thin graphical shell, and a driver that can inspect or play
+matches without a person at the keyboard. That architecture makes bugs
+reproducible and lets every live match become a replay.
 
-## Run the game
+## Play
 
-Aftermine requires a current Rust toolchain. From the repository root:
+Building Aftermine requires a current Rust toolchain. From the repository root:
 
 ```sh
 cargo run -p aftermine-shell --release
@@ -19,108 +21,47 @@ cargo run -p aftermine-shell --release
 
 To play on an iPad or Apple TV, or on a Mac with saves in iCloud Drive, see
 [the iPad, Apple TV and Mac apps](shell/README.md#ipad-apple-tv-and-mac-apps).
-
-The main menu has the tutorial, match setup, LAN play, saved games and replays,
-the unit roster, settings and controls. Bots come in five difficulties and three
-stances (Turtle, Balanced and Aggressive), and each one has a seeded
-personality. They play by the same rules as you, with no extra income, vision or
-units. The [opponent specification](docs/aftermine-opponent.md) describes how
-they play.
+The package workflow in GitHub Actions builds the Windows and Linux packages.
 
 ## The game
 
-Harvesters gather scrap, bring it back to a Foundry, build structures, salvage
-wrecks and repair damaged units. Repair Bays heal units near them. Foundries and
-other production structures turn scrap into an army. Destroy every enemy Foundry
-to win.
+Harvesters gather scrap, bring it back to a Foundry and build structures with
+it, and production structures turn it into an army. Battles leave wrecks that
+workers salvage for more scrap. Destroy every enemy Foundry to win.
 
-- Fog of war with remembered structures, radar contacts and shared team sight.
-- Ground and air units with direct-fire, artillery, stealth, transport and
-  repair roles.
-- Expansion Foundries, Extractors on fixed map frames, structure upgrades, and
-  wreck salvage that makes holding a battlefield pay.
-- Spires, whose warheads can strike any tile, and Lattices that intercept them.
-- Two experimental units, the Maw and the Roc, which workers assemble in cradles
-  every player can see.
-- Duels, team games and free-for-alls.
+- Duels, team games and free-for-alls, against bots or with friends over a local
+  network.
+- Bots in five difficulties and three stances (Turtle, Balanced and Aggressive),
+  each with a seeded personality. They play by the same rules as you, with no
+  extra income, vision or units; the
+  [opponent specification](docs/aftermine-opponent.md) describes how they play.
+- Fog of war, ground and air units, artillery, stealth, missile strikes and
+  interceptors, and two experimental units, the Maw and the Roc.
 
-Rock blocks ground movement and direct fire. Peaks block everything, aircraft
-and blasts included. Pits block ground movement, but aircraft and fire cross
-them. On tiered maps, higher ground blocks direct fire, and artillery fires down
-but never up.
-
-The in-game Roster lists every unit and structure with its cost, weapons and
-prerequisites.
+The tutorial teaches the basics, and the in-game Roster lists every unit and
+structure with its cost, weapons and prerequisites.
 
 ## Controls
 
-Most actions are also cards in the selection panel. The core keys:
-
-| Input                           | Action                                                                  |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| WASD, arrow keys or middle drag | Pan the camera.                                                         |
-| Mouse wheel                     | Zoom.                                                                   |
-| Left click or drag              | Select a unit, structure or group.                                      |
-| Shift + click or drag           | Add to or remove from the selection.                                    |
-| Right click                     | Give the contextual order: harvest, attack, repair or move.             |
-| Shift + right click             | Queue the order.                                                        |
-| `F`, then ground                | Move and fight anything on the way.                                     |
-| `G`, then ground                | Move without stopping to fight.                                         |
-| `B`                             | Open construction: pick a category, then a structure, with Q/E/R/T/Z/X. |
-| Q/E/R/T/Z/X with a producer     | Train the unit in that slot.                                            |
-| `X`                             | Stop the selection.                                                     |
-| `1`–`5` / Ctrl + `1`–`5`        | Recall / assign a control group.                                        |
-| `N`                             | Select the next idle Harvester.                                         |
-| Ctrl + `A` / Ctrl + `S`         | Select your whole army / the part of it in view.                        |
-| `Space`                         | Center the camera on your Foundry.                                      |
-| `P`                             | Pause.                                                                  |
-| `Esc`                           | Cancel the current action, clear the selection, or open the pause menu. |
-
-Settings > Controls lists every action, and each one can be rebound.
-
-On iPad:
-
-- Tap to select, drag to pan and pinch to zoom.
-- Long-press for the contextual order.
-- Rest two fingers to draw a selection box. Double-tap a unit to select every
-  unit of its kind on screen.
-- The QUEUE toggle stands in for Shift.
-- The button beside the menu button pauses and resumes the match.
-- Rest a finger on a card to read it, then lift to use it or slide off to
-  cancel.
+Aftermine plays with a mouse and keyboard, with touch on iPad, or with a
+controller on any platform. On Apple TV the Siri Remote works the menus, but
+playing a match needs a game controller. The tutorial teaches the controls, and
+keys can be rebound in Settings > Controls.
 
 ## Saves and replays
 
-Continue resumes the latest autosave or named save, and a save restores a match
-exactly where it stopped, paused. Finished matches are kept as replays you can
-watch and scrub from the Replays shelf. A save keeps the match's command
-history, so a resumed match still records its whole replay.
-
-Restart, Rematch, loading a save and watching a replay keep each opponent's
-difficulty, stance and personality. New Match picks new personalities.
-
-Aftermine is pre-launch, so saves and replays from other builds are not
-supported. [`docs/versioning.md`](docs/versioning.md) explains what changes at
-launch.
+Continue resumes the latest autosave or named save, paused where it stopped.
+Finished matches are kept as replays you can watch and scrub from the Replays
+shelf. Saves from earlier builds still load. Replays from other builds don't,
+while Aftermine is pre-launch. [`docs/versioning.md`](docs/versioning.md)
+explains what changes at launch.
 
 ## LAN play
 
-Every machine must run a build of the same commit. The host switches match setup
-to LAN, which opens the other seats and shows the address to join. Other players
-pick Join match, enter a name, and choose the host from the list or type its
-address (the port defaults to 4200). The host can move or remove players and
-starts once every open seat is filled. Tailscale and other routed networks need
-the typed address.
-
-From the command line, `--host` opens match setup on a scenario with its LAN
-lobby already listening on that address. The host takes the first seat the
-scenario leaves to a human (`"bot": false`), and presses Start once the others
-have joined:
-
-```sh
-cargo run -p aftermine-shell --release -- --host 0.0.0.0:4200 --scenario duel.json
-cargo run -p aftermine-shell --release -- --join 192.168.1.20:4200
-```
+The host switches match setup to LAN, which opens the other seats and shows the
+address to join. Other players pick Join match and choose the host from the
+list, or type its address. Tailscale and other routed networks need the typed
+address. Until launch, every machine must run a build of the same commit.
 
 ## Architecture
 
@@ -154,7 +95,10 @@ main modules and development commands.
 Supporting directories:
 
 - [`scenarios/`](scenarios/) contains shipped match definitions and ASCII maps.
-- [`assets/`](assets/) contains production sprites and sounds.
+- [`assets/`](assets/) contains the production sprites, sounds, music, fonts,
+  icons and the match recordings Home plays.
+- [`site/`](site/) is [aftermine.app](https://aftermine.app): the home, support,
+  privacy and license pages.
 - [`tools/`](tools/) contains deterministic asset generators and review tools.
 - [`.agents/skills/`](.agents/skills/) contains procedures for simulation work,
   the opponent, live QA, maps, visual assets and sound.
@@ -207,9 +151,17 @@ under [`.agents/skills/`](.agents/skills/).
 
 ## Project status
 
-Aftermine is playable on desktop, iPad and Apple TV and is in active
-development.
+Aftermine is playable on Mac, iPad, Apple TV, Windows and Linux, and hasn't been
+released yet.
 
 Built with [Macroquad](https://macroquad.rs/),
+[`kira`](https://crates.io/crates/kira),
 [`fixed`](https://crates.io/crates/fixed), and
 [`tiny-skia`](https://crates.io/crates/tiny-skia).
+
+## License
+
+Aftermine is open source under the [MIT license](LICENSE).
+[`assets/licenses/third-party.txt`](assets/licenses/third-party.txt) holds the
+notices for the crates the game links, and the Chakra Petch font is under the
+[SIL Open Font License](assets/fonts/OFL.txt).

@@ -1,5 +1,5 @@
-//! The front door: Continue, Play, Tutorial, Saves & Replays, Settings,
-//! Quit. Windowless update; every row's session verb executes in the
+//! The front door: Continue, Play, Join match, Saves & replays, Tutorial,
+//! Roster, Settings, About, Quit. Windowless update; every row's session verb executes in the
 //! caller.
 
 use crate::game::SoundKind;
@@ -28,6 +28,8 @@ pub enum Out {
     Roster,
     /// Open settings.
     Settings,
+    /// Open the About page: the build, the privacy policy and the licenses.
+    About,
     /// Leave the process.
     Quit,
     /// Fetch the files found missing from the Aftermine folder again.
@@ -252,10 +254,11 @@ impl HomeScreen {
             .chain([
                 ("Play", Out::Play),
                 ("Join match", Out::Join),
-                ("Tutorial", Out::Tutorial),
                 ("Saves & replays", Out::Replays),
+                ("Tutorial", Out::Tutorial),
                 ("Roster", Out::Roster),
                 ("Settings", Out::Settings),
+                ("About", Out::About),
             ])
             .chain(quit.then_some(("Quit", Out::Quit)))
             .map(|(label, out)| (Label::from(label), out));

@@ -1,0 +1,95 @@
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("fonts/ChakraPetch-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  --page: rgb(10 10 15);
+  --text: rgb(232 228 216);
+  --body: rgb(232 228 216 / 78%);
+  --muted: rgb(232 228 216 / 59%);
+  --title: rgb(196 87 59);
+  --accent: rgb(217 164 65);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--body);
+  font:
+    500 1.0625rem/1.6 "Chakra Petch",
+    system-ui,
+    sans-serif;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem 2rem;
+}
+
+h1,
+h2 {
+  color: var(--title);
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 1.75rem;
+}
+
+h2 {
+  margin-top: 2rem;
+  font-size: 1.125rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+.wordmark {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  margin: 2rem auto 0.5rem;
+}
+
+.tagline {
+  margin: 0 0 2.5rem;
+  color: var(--text);
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.updated {
+  color: var(--muted);
+}
+
+footer {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+footer a {
+  margin-right: 1.25rem;
+}
+
+pre {
+  font:
+    0.8125rem/1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

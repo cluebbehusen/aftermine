@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Screen and dialog titles.
 const TITLES: &[&str] = &[
+    "ABOUT",
     "AFTERMINE",
     "CLOSE THE LOBBY?",
     "CONNECT A CONTROLLER",
@@ -46,6 +47,10 @@ const TITLES: &[&str] = &[
 
 /// Small labels over a value, column, section or card, and compact tags.
 const LABELS: &[&str] = &[
+    "PRIVACY POLICY",
+    "SUPPORT",
+    "THIRD-PARTY LICENSES",
+    "VERSION",
     "AGGRO",
     "AIRWORKS",
     "ARMY",

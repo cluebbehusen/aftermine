@@ -21,6 +21,7 @@ use crate::frame_time::FrameTime;
 use crate::game::{Game, SoundKind};
 use crate::menu::PreviewCache;
 use crate::numeric;
+use crate::screens::about::AboutScreen;
 use crate::screens::codex::CodexScreen;
 use crate::screens::final_map::FinalMapScreen;
 use crate::screens::home::HomeScreen;

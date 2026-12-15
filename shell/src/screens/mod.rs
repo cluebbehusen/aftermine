@@ -4,6 +4,7 @@
 //! returns a transition. Screens need no window, so unit tests can drive
 //! the whole flow; the main loop keeps drawing and session wiring.
 
+pub mod about;
 pub mod browser;
 pub mod codex;
 pub mod cold_open;

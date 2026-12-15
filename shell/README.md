@@ -78,7 +78,16 @@ is where a packaged copy looks for them.
 
 `--scenario path/to/scene.json` launches an authored scene directly; the
 [sandbox-matches skill](../.agents/skills/sandbox-matches/SKILL.md) shows how to
-build one. The root README covers [LAN play](../README.md#lan-play), and the
+build one. `--host` opens match setup on a scenario with its LAN lobby already
+listening on that address, and the host takes the first seat the scenario leaves
+to a human (`"bot": false`). `--join` joins a host:
+
+```sh
+cargo run -p aftermine-shell --release -- --host 0.0.0.0:4200 --scenario duel.json
+cargo run -p aftermine-shell --release -- --join 192.168.1.20:4200
+```
+
+The root README covers [LAN play](../README.md#lan-play) from the menus, and the
 [netplay architecture](../docs/netplay-architecture.md) states its contracts.
 
 ## iPad, Apple TV and Mac apps
