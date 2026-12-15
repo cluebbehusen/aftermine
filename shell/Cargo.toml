@@ -41,3 +41,6 @@ gilrs = "0.11.2"
 
 [lints]
 workspace = true
+
+[build-dependencies]
+winresource = "0.1.34"

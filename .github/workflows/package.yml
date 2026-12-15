@@ -1,0 +1,81 @@
+# Aftermine desktop packages: the Windows and Linux builds players run,
+# from the same `dist` profile as the App Store builds. Run it by hand for a
+# playtest or release build; a pull request that changes the packaging runs
+# it too. Each run keeps the packages and each build's debug file, which
+# reads crash reports from that build.
+
+name: package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - tools/package_desktop.py
+      - shell/build.rs
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            format: zip
+            binary: Aftermine.exe
+            debug: Aftermine.pdb
+          # The oldest supported Ubuntu sets the glibc a build needs, so the
+          # package runs on the Steam Deck and on older distributions.
+          - os: ubuntu-22.04
+            platform: linux
+            format: gztar
+            binary: Aftermine
+            debug: Aftermine.dwp
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned to a commit on master, since it has no version tags.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          # Matches rust-toolchain.toml.
+          toolchain: "1.99.0"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev pkg-config libudev-dev
+
+      - name: Build
+        run: cargo build -p aftermine-shell --locked --profile dist
+
+      - name: Package
+        shell: bash
+        run: |
+          version="$(cargo pkgid -p aftermine-shell)"
+          version="${version##*[@#]}"
+          uv run tools/package_desktop.py --binary "target/dist/${{ matrix.binary }}" \
+            --name "Aftermine-$version-${GITHUB_SHA::8}-${{ matrix.platform }}" \
+            --format "${{ matrix.format }}" --out packages
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aftermine-${{ matrix.platform }}
+          path: |
+            packages/*.zip
+            packages/*.tar.gz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aftermine-${{ matrix.platform }}-debug
+          path: target/dist/${{ matrix.debug }}
+          if-no-files-found: warn

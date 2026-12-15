@@ -70,6 +70,11 @@ clip found there under its shipped name replaces the one in `assets/sounds/`.
 crate the game links, and every bundle ships it with the rest of `assets/`.
 Regenerate it with `sh tools/gen_notices.sh` when `Cargo.lock` changes.
 
+The package workflow builds the Windows zip and Linux archive players run, from
+the `dist` profile; run it from GitHub Actions. `tools/package_desktop.py`
+assembles one: the executable with `assets/` and `scenarios/` beside it, which
+is where a packaged copy looks for them.
+
 `--scenario path/to/scene.json` launches an authored scene directly; the
 [sandbox-matches skill](../.agents/skills/sandbox-matches/SKILL.md) shows how to
 build one. The root README covers [LAN play](../README.md#lan-play), and the
