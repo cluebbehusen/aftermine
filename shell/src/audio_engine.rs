@@ -285,6 +285,14 @@ impl Sound {
         })
     }
 
+    /// Decodes a FLAC file, as the shipped bank stores its clips.
+    pub(crate) fn from_flac(bytes: &[u8]) -> Result<Self> {
+        Ok(Self {
+            data: StaticSoundData::from_cursor(std::io::Cursor::new(bytes))?,
+            loops: RefCell::new(Vec::new()),
+        })
+    }
+
     /// Another voice of the same clip, sharing its decoded samples. Stopping
     /// a voice stops only the loops that voice plays.
     pub(crate) fn voice(&self) -> Self {

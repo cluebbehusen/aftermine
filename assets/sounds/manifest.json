@@ -4,7 +4,7 @@
   "sounds": [
     {
       "category": "interface",
-      "filename": "click.wav",
+      "filename": "click.flac",
       "min_gap": 0.05,
       "mixer_volume": 0.7696,
       "name": "click",
@@ -12,7 +12,7 @@
     },
     {
       "category": "interface",
-      "filename": "ack.wav",
+      "filename": "ack.flac",
       "min_gap": 0.15,
       "mixer_volume": 0.5797,
       "name": "ack",
@@ -20,7 +20,7 @@
     },
     {
       "category": "interface",
-      "filename": "denied.wav",
+      "filename": "denied.flac",
       "min_gap": 0.05,
       "mixer_volume": 0.6612,
       "name": "denied",
@@ -28,7 +28,7 @@
     },
     {
       "category": "interface",
-      "filename": "alert.wav",
+      "filename": "alert.flac",
       "min_gap": 1.5,
       "mixer_volume": 0.9573,
       "name": "alert",
@@ -36,7 +36,7 @@
     },
     {
       "category": "economy",
-      "filename": "deposit.wav",
+      "filename": "deposit.flac",
       "min_gap": 1.2,
       "mixer_volume": 0.4278,
       "name": "deposit",
@@ -44,7 +44,7 @@
     },
     {
       "category": "economy",
-      "filename": "train_done.wav",
+      "filename": "train_done.flac",
       "min_gap": 0.4,
       "mixer_volume": 0.3873,
       "name": "train_done",
@@ -52,7 +52,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "laser.wav",
+      "filename": "laser.flac",
       "min_gap": 0.09,
       "mixer_volume": 0.5189,
       "name": "laser",
@@ -60,7 +60,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "laser2.wav",
+      "filename": "laser2.flac",
       "min_gap": 0.09,
       "mixer_volume": 0.5103,
       "name": "laser2",
@@ -68,7 +68,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_sentinel.wav",
+      "filename": "attack_sentinel.flac",
       "min_gap": 0.08,
       "mixer_volume": 0.5497,
       "name": "attack_sentinel",
@@ -76,7 +76,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_talon.wav",
+      "filename": "attack_talon.flac",
       "min_gap": 0.1,
       "mixer_volume": 0.5631,
       "name": "attack_talon",
@@ -84,7 +84,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_buzzard.wav",
+      "filename": "attack_buzzard.flac",
       "min_gap": 0.1,
       "mixer_volume": 0.5766,
       "name": "attack_buzzard",
@@ -92,7 +92,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_roc.wav",
+      "filename": "attack_roc.flac",
       "min_gap": 0.1,
       "mixer_volume": 0.6145,
       "name": "attack_roc",
@@ -100,7 +100,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_drone.wav",
+      "filename": "attack_drone.flac",
       "min_gap": 0.08,
       "mixer_volume": 0.4541,
       "name": "attack_drone",
@@ -108,7 +108,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "drone_launch.wav",
+      "filename": "drone_launch.flac",
       "min_gap": 0.5,
       "mixer_volume": 0.3915,
       "name": "drone_launch",
@@ -116,7 +116,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "drone_dock.wav",
+      "filename": "drone_dock.flac",
       "min_gap": 0.12,
       "mixer_volume": 0.5437,
       "name": "drone_dock",
@@ -124,7 +124,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_lancer.wav",
+      "filename": "attack_lancer.flac",
       "min_gap": 0.15,
       "mixer_volume": 0.4354,
       "name": "attack_lancer",
@@ -132,7 +132,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_scuttler.wav",
+      "filename": "attack_scuttler.flac",
       "min_gap": 0.09,
       "mixer_volume": 0.5076,
       "name": "attack_scuttler",
@@ -140,7 +140,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_flakhound.wav",
+      "filename": "attack_flakhound.flac",
       "min_gap": 0.12,
       "mixer_volume": 0.4162,
       "name": "attack_flakhound",
@@ -148,7 +148,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_flak_turret.wav",
+      "filename": "attack_flak_turret.flac",
       "min_gap": 0.12,
       "mixer_volume": 0.3999,
       "name": "attack_flak_turret",
@@ -156,7 +156,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "attack_warden.wav",
+      "filename": "attack_warden.flac",
       "min_gap": 0.1,
       "mixer_volume": 0.6339,
       "name": "attack_warden",
@@ -164,7 +164,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_breaker.wav",
+      "filename": "attack_breaker.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.4068,
       "name": "attack_breaker",
@@ -172,7 +172,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_piledriver.wav",
+      "filename": "attack_piledriver.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.6785,
       "name": "attack_piledriver",
@@ -180,7 +180,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "piledriver_impact.wav",
+      "filename": "piledriver_impact.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.8029,
       "name": "piledriver_impact",
@@ -188,7 +188,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "piledriver_deploy.wav",
+      "filename": "piledriver_deploy.flac",
       "min_gap": 0.15,
       "mixer_volume": 0.055,
       "name": "piledriver_deploy",
@@ -196,7 +196,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "piledriver_fold.wav",
+      "filename": "piledriver_fold.flac",
       "min_gap": 0.15,
       "mixer_volume": 0.0533,
       "name": "piledriver_fold",
@@ -204,7 +204,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "avalanche_launch.wav",
+      "filename": "avalanche_launch.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.8657,
       "name": "avalanche_launch",
@@ -212,7 +212,7 @@
     },
     {
       "category": "propulsion-loop",
-      "filename": "avalanche_motor.wav",
+      "filename": "avalanche_motor.flac",
       "looped": true,
       "min_gap": 0.2,
       "mixer_volume": 0.4678,
@@ -221,7 +221,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "rocket_impact.wav",
+      "filename": "rocket_impact.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.562,
       "name": "rocket_impact",
@@ -229,7 +229,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "bomb_release.wav",
+      "filename": "bomb_release.flac",
       "min_gap": 0.2,
       "mixer_volume": 1.6446,
       "name": "bomb_release",
@@ -237,7 +237,7 @@
     },
     {
       "category": "destruction",
-      "filename": "demolition_boom.wav",
+      "filename": "demolition_boom.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.8521,
       "name": "demolition_boom",
@@ -245,7 +245,7 @@
     },
     {
       "category": "economy",
-      "filename": "upgrade_done.wav",
+      "filename": "upgrade_done.flac",
       "min_gap": 0.3,
       "mixer_volume": 0.2747,
       "name": "upgrade_done",
@@ -253,7 +253,7 @@
     },
     {
       "category": "generic-weapon",
-      "filename": "intercept_zap.wav",
+      "filename": "intercept_zap.flac",
       "min_gap": 0.08,
       "mixer_volume": 0.4509,
       "name": "intercept_zap",
@@ -261,7 +261,7 @@
     },
     {
       "category": "strategic",
-      "filename": "spire_launch.wav",
+      "filename": "spire_launch.flac",
       "min_gap": 0.5,
       "mixer_volume": 0.6509,
       "name": "spire_launch",
@@ -269,7 +269,7 @@
     },
     {
       "category": "strategic",
-      "filename": "incoming_warning.wav",
+      "filename": "incoming_warning.flac",
       "min_gap": 1.5,
       "mixer_volume": 0.8716,
       "name": "incoming_warning",
@@ -277,7 +277,7 @@
     },
     {
       "category": "strategic",
-      "filename": "warhead_detonation.wav",
+      "filename": "warhead_detonation.flac",
       "min_gap": 0.5,
       "mixer_volume": 0.9571,
       "name": "warhead_detonation",
@@ -285,7 +285,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "interceptor_launch.wav",
+      "filename": "interceptor_launch.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.437,
       "name": "interceptor_launch",
@@ -293,7 +293,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "interception.wav",
+      "filename": "interception.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.8384,
       "name": "interception",
@@ -301,7 +301,7 @@
     },
     {
       "category": "propulsion-loop",
-      "filename": "warhead_flight.wav",
+      "filename": "warhead_flight.flac",
       "looped": true,
       "min_gap": 0.2,
       "mixer_volume": 0.5985,
@@ -310,7 +310,7 @@
     },
     {
       "category": "propulsion-loop",
-      "filename": "interceptor_flight.wav",
+      "filename": "interceptor_flight.flac",
       "looped": true,
       "min_gap": 0.2,
       "mixer_volume": 0.4394,
@@ -319,7 +319,7 @@
     },
     {
       "category": "machine-loop",
-      "filename": "maw_cut.wav",
+      "filename": "maw_cut.flac",
       "looped": true,
       "min_gap": 0.2,
       "mixer_volume": 0.4924,
@@ -328,7 +328,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_bombard.wav",
+      "filename": "attack_bombard.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.6301,
       "name": "attack_bombard",
@@ -336,7 +336,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "attack_bastion.wav",
+      "filename": "attack_bastion.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.3263,
       "name": "attack_bastion",
@@ -344,7 +344,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "artillery_launch.wav",
+      "filename": "artillery_launch.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.5877,
       "name": "artillery_launch",
@@ -352,7 +352,7 @@
     },
     {
       "category": "signature-weapon",
-      "filename": "artillery_boom.wav",
+      "filename": "artillery_boom.flac",
       "min_gap": 0.2,
       "mixer_volume": 0.5231,
       "name": "artillery_boom",
@@ -360,7 +360,7 @@
     },
     {
       "category": "destruction",
-      "filename": "unit_death.wav",
+      "filename": "unit_death.flac",
       "min_gap": 0.12,
       "mixer_volume": 0.2796,
       "name": "unit_death",
@@ -368,7 +368,7 @@
     },
     {
       "category": "destruction",
-      "filename": "building_boom.wav",
+      "filename": "building_boom.flac",
       "min_gap": 0.05,
       "mixer_volume": 0.4324,
       "name": "building_boom",

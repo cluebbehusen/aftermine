@@ -1619,15 +1619,24 @@ pub struct Sounds {
     pub maw_cuts: Vec<Sound>,
 }
 
+/// A clip from the shipped FLAC bank, or from `AFTERMINE_SOUND_BANK`, whose
+/// audition banks may hold WAVs or FLACs.
 fn clip(name: &str) -> Result<Sound> {
-    let candidate = std::env::var("AFTERMINE_SOUND_BANK")
-        .ok()
-        .map(|root| std::path::PathBuf::from(root).join(format!("{name}.wav")))
-        .filter(|path| path.is_file());
+    let candidate = std::env::var("AFTERMINE_SOUND_BANK").ok().and_then(|root| {
+        ["wav", "flac"]
+            .map(|extension| std::path::PathBuf::from(&root).join(format!("{name}.{extension}")))
+            .into_iter()
+            .find(|path| path.is_file())
+    });
     let path =
-        candidate.unwrap_or_else(|| resource_root().join(format!("assets/sounds/{name}.wav")));
+        candidate.unwrap_or_else(|| resource_root().join(format!("assets/sounds/{name}.flac")));
     let bytes = read_resource(&path).context("loading a sound (run from the workspace root)")?;
-    Sound::from_wav(&bytes).with_context(|| format!("decoding {}", path.display()))
+    let sound = if path.extension().is_some_and(|extension| extension == "wav") {
+        Sound::from_wav(&bytes)
+    } else {
+        Sound::from_flac(&bytes)
+    };
+    sound.with_context(|| format!("decoding {}", path.display()))
 }
 
 fn voices(name: &str, count: usize) -> Result<Vec<Sound>> {

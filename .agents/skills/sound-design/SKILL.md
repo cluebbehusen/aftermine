@@ -85,11 +85,13 @@ another layer.
   `tools/gen_sounds.py`. Do not leave a second production generator.
 - Use explicit fixed seeds. Pin synthesis dependencies exactly in the PEP 723
   header.
-- Keep the generator, its approved hashes, tests, and generated production WAVs
+- Keep the generator, its approved hashes, tests, and generated production FLACs
   in one reviewable change. Commit them together only when the user has
   explicitly authorized a commit. Do not stage or commit the source audition
   bank.
-- SFX are mono 16-bit PCM at 44,100 Hz.
+- SFX are mono 16-bit PCM at 44,100 Hz. Approval hashes cover each clip's WAV
+  bytes; the shipped bank stores the same samples as lossless FLAC, and checks
+  compare decoded samples. Audition banks stay WAV.
 - Keep the sound-name bijection exact across generator output, loaded assets,
   event mapping, and mixer configuration.
 - Preserve the alert as a protected UI-level signal: zoom detail suppression and

@@ -25,10 +25,10 @@ thiserror = { workspace = true }
 ciborium = "0.2.2"
 clap = { version = "4", features = ["derive"] }
 macroquad = "0.4.16"
-# Sound plays through kira on cpal. The shell decodes its own WAV clips; kira
-# decodes the Ogg Vorbis music through symphonia, so only those two formats
-# are on.
-kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg", "vorbis"] }
+# Sound plays through kira on cpal. Kira decodes the shipped FLAC effects and
+# the Ogg Vorbis music through symphonia, so only those formats are on; the
+# shell decodes WAV audition banks itself.
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "flac", "ogg", "vorbis"] }
 # Screenshots are encoded by hand: macroquad's Image::export_png unwraps
 # on write errors, which would let one bad debug-socket path kill the
 # whole session.
