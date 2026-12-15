@@ -467,6 +467,19 @@ impl Presentation {
             tick_fraction: 0.0,
         }
     }
+
+    /// Drops the ground, fog and minimap textures this match baked, for a
+    /// match off screen but still loaded. Each rebuilds on its next draw.
+    pub(crate) fn release_textures(&self) {
+        if self.ground_cache.borrow().holds_textures() {
+            self.ground_cache.replace(Box::default());
+        }
+        if self.fog_veil.borrow().holds_textures() {
+            self.fog_veil.replace(crate::render::FogVeil::default());
+        }
+        self.minimap_layer.replace(None);
+    }
+
     /// Whether rendering should ignore fog: the debug overlay or any
     /// stance but a seat in play. Chrome decides separately.
     pub fn all_seeing(&self) -> bool {

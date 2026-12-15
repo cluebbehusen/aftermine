@@ -71,6 +71,11 @@ impl FogVeil {
         self.scanned = None;
     }
 
+    /// Whether any fog texture is held.
+    pub(crate) fn holds_textures(&self) -> bool {
+        !self.fields.is_empty()
+    }
+
     fn draw(&mut self, game: &crate::game::Scene<'_>, view: &GroundView, shade: &FogShade) {
         let map = game.state.map();
         let (origin, size) = field_span(map);

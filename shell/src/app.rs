@@ -743,8 +743,12 @@ pub(crate) async fn run(args: Args) -> Result<()> {
         );
 
         drop(screen_diagnostic_scope);
-        if screen.kind() == ScreenKind::Playing {
-            app.home_backdrop.unload();
+        match screen.kind() {
+            ScreenKind::Playing => app.home_backdrop.unload(),
+            // A match left for Home stays loaded until the next one
+            // replaces it; only its textures go.
+            ScreenKind::Home => app.game.presentation.release_textures(),
+            _ => {}
         }
         app.live_streak = next_live_streak(
             app.live_streak,
