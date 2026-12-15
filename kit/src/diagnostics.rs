@@ -585,7 +585,11 @@ fn capture_frames() -> Value {
     let anchor = (capture_frames as fn() -> Value as *const ()).addr();
     let mut addresses = Vec::new();
     backtrace::trace(|frame| {
-        addresses.push(format!("{:#x}", frame.ip().addr()));
+        // Some unwinders end the stack with a null frame, which names nothing.
+        let address = frame.ip().addr();
+        if address != 0 {
+            addresses.push(format!("{address:#x}"));
+        }
         addresses.len() < MAX_FRAMES
     });
     json!({ "anchor": format!("{anchor:#x}"), "addresses": addresses })
