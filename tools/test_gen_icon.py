@@ -24,6 +24,7 @@ class IconGenerationTests(unittest.TestCase):
             "aftermine_16.rgba",
             "aftermine_32.rgba",
             "aftermine_64.rgba",
+            "aftermine.ico",
         }
 
         with tempfile.TemporaryDirectory(prefix="aftermine-icon-test-") as temp:
@@ -85,6 +86,20 @@ class IconGenerationTests(unittest.TestCase):
                                 expected_image.tobytes(),
                                 f"{name} pixels no longer reproduce from tools/gen_icon.py",
                             )
+                    elif name.suffix == ".ico":
+                        # Its sizes are PNGs too: compare each decoded size.
+                        with (
+                            Image.open(actual) as actual_icon,
+                            Image.open(expected) as expected_icon,
+                        ):
+                            sizes = expected_icon.ico.sizes()
+                            self.assertEqual(actual_icon.ico.sizes(), sizes)
+                            for size in sorted(sizes):
+                                self.assertEqual(
+                                    actual_icon.ico.getimage(size).tobytes(),
+                                    expected_icon.ico.getimage(size).tobytes(),
+                                    f"{name} at {size} no longer reproduces",
+                                )
                     else:
                         self.assertEqual(
                             actual.read_bytes(),

@@ -2,7 +2,7 @@
 # requires-python = ">=3.14"
 # dependencies = ["pillow==12.3.0"]
 # ///
-"""Export the approved Aftermine artwork for desktop, iPad, Mac and Apple TV.
+"""Export the approved Aftermine artwork for desktop, Windows, iPad, Mac and Apple TV.
 
 The original artwork and desktop silhouette live in production_icon_sources.
 iOS uses the opaque square master; desktop and Mac exports add transparent outer
@@ -31,6 +31,8 @@ TV_BRAND = "App Icon & Top Shelf Image"
 MASTER_SIZE = 1024
 # The Mac icon slots, in points; each takes a 1x and a 2x image.
 MAC_SLOTS = (16, 32, 128, 256, 512)
+# The sizes Windows picks from for title bars, taskbars and Explorer.
+WINDOWS_ICON_SIZES = [(size, size) for size in (16, 24, 32, 48, 64, 128, 256)]
 
 
 def render_master() -> Image.Image:
@@ -228,6 +230,8 @@ def main() -> None:
     )
     desktop.save(OUT / "aftermine_desktop_1024.png")
     desktop.resize((256, 256), Image.Resampling.BOX).save(OUT / "aftermine_256.png")
+    # The Windows program icon, which shell/build.rs embeds in the executable.
+    desktop.save(OUT / "aftermine.ico", sizes=WINDOWS_ICON_SIZES)
     for size in (16, 32, 64):
         (OUT / f"aftermine_{size}.rgba").write_bytes(
             desktop.resize((size, size), Image.Resampling.BOX).tobytes()
