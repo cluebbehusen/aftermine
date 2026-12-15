@@ -1,0 +1,64 @@
+# aftermine.app: the game's home, support, privacy and license pages from
+# site/, with the wordmark, icon, font and license notices filled in from
+# assets/ so each has one source.
+
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - site/**
+      - assets/wordmark.png
+      - assets/icon/aftermine_256.png
+      - assets/fonts/**
+      - assets/licenses/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Assemble the site
+        run: |
+          cp -R site _site
+          cp assets/wordmark.png _site/wordmark.png
+          cp assets/icon/aftermine_256.png _site/icon.png
+          mkdir -p _site/fonts
+          cp assets/fonts/ChakraPetch-Medium.ttf assets/fonts/OFL.txt _site/fonts/
+          python3 - <<'PY'
+          import html
+          from pathlib import Path
+
+          page = Path("_site/licenses.html")
+          text = page.read_text()
+          for source in ("assets/licenses/third-party.txt", "assets/fonts/OFL.txt"):
+              marker = f"<!-- {Path(source).name} -->"
+              assert text.count(marker) == 1, marker
+              text = text.replace(marker, html.escape(Path(source).read_text()))
+          page.write_text(text)
+          PY
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

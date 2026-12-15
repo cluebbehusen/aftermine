@@ -220,6 +220,7 @@ fn exit(game: &mut Game, from: ScreenKind) {
         | ScreenKind::Home
         | ScreenKind::Settings
         | ScreenKind::Codex
+        | ScreenKind::About
         | ScreenKind::Lessons
         | ScreenKind::Wizard
         | ScreenKind::Lobby
@@ -255,6 +256,7 @@ fn enter(game: &mut Game, screen: &Screen) {
         | ScreenKind::Home
         | ScreenKind::Settings
         | ScreenKind::Codex
+        | ScreenKind::About
         | ScreenKind::Lessons
         | ScreenKind::Wizard
         | ScreenKind::Lobby
@@ -383,6 +385,10 @@ pub(super) fn update_and_draw(
             screen: codex,
             back,
         } => codex_frame(app, codex, back, &events),
+        Screen::About {
+            screen: about,
+            back,
+        } => about_frame(app, about, back, &events),
         Screen::Lessons { screen: list, back } => {
             lessons_frame(app, list, back, &events, &mut rerun)?
         }
@@ -567,6 +573,7 @@ fn home_frame(app: &mut App, mut home: HomeScreen, events: &[RawEvent], dt: f32)
         screens::home::Out::Stay
         | screens::home::Out::Settings
         | screens::home::Out::Roster
+        | screens::home::Out::About
         | screens::home::Out::Tutorial
         | screens::home::Out::Join
         | screens::home::Out::Rejoin => {}
@@ -600,6 +607,11 @@ fn home_frame(app: &mut App, mut home: HomeScreen, events: &[RawEvent], dt: f32)
     } else if out == screens::home::Out::Roster {
         Screen::Codex {
             screen: CodexScreen::open(),
+            back: Box::new(Screen::Home(home)),
+        }
+    } else if out == screens::home::Out::About {
+        Screen::About {
+            screen: AboutScreen::open(&crate::build_identity()),
             back: Box::new(Screen::Home(home)),
         }
     } else if out == screens::home::Out::Tutorial {
@@ -699,6 +711,30 @@ fn codex_frame(
     } else {
         Screen::Codex {
             screen: codex,
+            back,
+        }
+    }
+}
+
+fn about_frame(
+    app: &mut App,
+    mut about: AboutScreen,
+    back: Box<Screen>,
+    events: &[RawEvent],
+) -> Screen {
+    let input_scope = app
+        .game
+        .diagnostic_stage(aftermine_kit::diagnostics::Stage::Input);
+    let out = about.update(events, &mut app.ui_sounds);
+    drop(input_scope);
+    page_backdrop();
+    about.draw();
+    crate::button::draw_back(app.input.mouse);
+    if out == screens::about::Out::Leave {
+        *back
+    } else {
+        Screen::About {
+            screen: about,
             back,
         }
     }

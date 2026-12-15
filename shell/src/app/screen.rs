@@ -4,6 +4,7 @@
 
 use super::persistence;
 use crate::game::{Game, Presentation};
+use crate::screens::about::AboutScreen;
 use crate::screens::codex::CodexScreen;
 use crate::screens::cold_open::ColdOpenScreen;
 use crate::screens::final_map::FinalMapScreen;
@@ -42,6 +43,14 @@ pub(super) enum Screen {
     Codex {
         /// The screen itself.
         screen: CodexScreen,
+        /// The displaced screen, restored wholesale on leave.
+        back: Box<Screen>,
+    },
+    /// The About page, opened from Home, which waits in `back` as it does
+    /// under Settings.
+    About {
+        /// The screen itself.
+        screen: AboutScreen,
         /// The displaced screen, restored wholesale on leave.
         back: Box<Screen>,
     },
@@ -97,6 +106,7 @@ pub(super) enum ScreenKind {
     Home,
     Settings,
     Codex,
+    About,
     Lessons,
     Wizard,
     Lobby,
@@ -120,6 +130,7 @@ impl ScreenKind {
             | Self::Home
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -140,6 +151,7 @@ impl ScreenKind {
             | Self::Home
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -160,6 +172,7 @@ impl ScreenKind {
             Self::ColdOpen
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -182,6 +195,7 @@ impl ScreenKind {
             Self::Home
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -206,6 +220,7 @@ impl ScreenKind {
             | Self::Home
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -229,6 +244,7 @@ impl ScreenKind {
             | Self::Home
             | Self::Settings
             | Self::Codex
+            | Self::About
             | Self::Lessons
             | Self::Wizard
             | Self::Lobby
@@ -323,6 +339,7 @@ impl Screen {
             Self::Home(_) => ScreenKind::Home,
             Self::Settings { .. } => ScreenKind::Settings,
             Self::Codex { .. } => ScreenKind::Codex,
+            Self::About { .. } => ScreenKind::About,
             Self::Lessons { .. } => ScreenKind::Lessons,
             Self::Wizard(_) => ScreenKind::Wizard,
             Self::Lobby { .. } => ScreenKind::Lobby,
@@ -346,6 +363,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -371,6 +389,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -395,6 +414,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -412,9 +432,10 @@ impl Screen {
     pub(super) fn over_pause(&self) -> bool {
         match self {
             Self::Pause(_) => true,
-            Self::Settings { back, .. } | Self::Codex { back, .. } | Self::Lessons { back, .. } => {
-                back.over_pause()
-            }
+            Self::Settings { back, .. }
+            | Self::Codex { back, .. }
+            | Self::About { back, .. }
+            | Self::Lessons { back, .. } => back.over_pause(),
             Self::ColdOpen(_)
             | Self::Home(_)
             | Self::Wizard(_)
@@ -441,6 +462,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -474,6 +496,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -498,6 +521,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Home(_)
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -520,6 +544,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Home(_)
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -543,6 +568,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -571,7 +597,10 @@ impl Screen {
             Self::FinalMap(_) | Self::Pause(_) | Self::Waiting(_) => {
                 match_scene(&live.view(), true)
             }
-            Self::Settings { .. } | Self::Codex { .. } | Self::Lessons { .. }
+            Self::Settings { .. }
+            | Self::Codex { .. }
+            | Self::About { .. }
+            | Self::Lessons { .. }
                 if self.over_pause() =>
             {
                 match_scene(&live.view(), true)
@@ -581,6 +610,7 @@ impl Screen {
             | Self::Lobby { .. }
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Replays(_) => crate::soundtrack::Scene::Menu,
@@ -600,6 +630,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -624,6 +655,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -645,6 +677,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -672,6 +705,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -707,6 +741,7 @@ impl Screen {
             Self::ColdOpen(_)
             | Self::Home(_)
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Lobby { .. }
@@ -732,7 +767,10 @@ impl Screen {
             | Self::Pause(_)
             | Self::Waiting(_)
             | Self::Busy(_) => true,
-            Self::Settings { .. } | Self::Codex { .. } | Self::Lessons { .. } => self.over_pause(),
+            Self::Settings { .. }
+            | Self::Codex { .. }
+            | Self::About { .. }
+            | Self::Lessons { .. } => self.over_pause(),
             Self::Playback { back, .. } => back.holds_live_match(),
             Self::ColdOpen(_)
             | Self::Home(_)
@@ -761,9 +799,10 @@ impl Screen {
             | Self::FinalMap(_)
             | Self::Waiting(_)
             | Self::Busy(_) => lan,
-            Self::Settings { .. } | Self::Codex { .. } | Self::Lessons { .. } => {
-                lan && self.over_pause()
-            }
+            Self::Settings { .. }
+            | Self::Codex { .. }
+            | Self::About { .. }
+            | Self::Lessons { .. } => lan && self.over_pause(),
             Self::ColdOpen(_)
             | Self::Home(_)
             | Self::Wizard(_)
@@ -785,6 +824,7 @@ impl Screen {
             Self::Playing => held && !lan,
             Self::Settings { .. }
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Wizard(_)
             | Self::Replays(_)
@@ -810,6 +850,7 @@ impl Screen {
             | Self::Home(_)
             | Self::Wizard(_)
             | Self::Codex { .. }
+            | Self::About { .. }
             | Self::Lessons { .. }
             | Self::Playing
             | Self::Playback { .. }
@@ -833,6 +874,7 @@ impl Screen {
             Self::Home(_) => "home",
             Self::Settings { .. } => "settings",
             Self::Codex { .. } => "codex",
+            Self::About { .. } => "about",
             Self::Lessons { .. } => "lessons",
             Self::Wizard(_) => "wizard",
             Self::Lobby { .. } => "lobby",
@@ -855,6 +897,7 @@ impl Screen {
             Self::Home(home) => home.mode_name(),
             Self::Settings { screen, .. } => screen.mode_name(),
             Self::Codex { .. } => "codex",
+            Self::About { .. } => "about",
             Self::Lessons { .. } => "lessons",
             Self::Wizard(wizard) => wizard.mode_name(),
             Self::Playing => "playing",

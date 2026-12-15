@@ -24,16 +24,18 @@ fn rows_mean_the_same_verbs_with_and_without_a_continue_row() {
     let mut fresh = HomeScreen::with_resumable(false);
     assert_eq!(pick(&mut fresh, 0), Out::Play);
     assert_eq!(pick(&mut fresh, 1), Out::Join);
-    assert_eq!(pick(&mut fresh, 3), Out::Replays);
+    assert_eq!(pick(&mut fresh, 2), Out::Replays);
+    assert_eq!(pick(&mut fresh, 3), Out::Tutorial);
     assert_eq!(pick(&mut fresh, 4), Out::Roster);
     assert_eq!(pick(&mut fresh, 5), Out::Settings);
-    assert_eq!(pick(&mut fresh, 6), Out::Quit);
+    assert_eq!(pick(&mut fresh, 6), Out::About);
+    assert_eq!(pick(&mut fresh, 7), Out::Quit);
 
     let mut resumable = HomeScreen::with_resumable(true);
     assert_eq!(pick(&mut resumable, 0), Out::Continue);
     assert_eq!(pick(&mut resumable, 1), Out::Play);
     assert_eq!(pick(&mut resumable, 5), Out::Roster);
-    assert_eq!(pick(&mut resumable, 7), Out::Quit);
+    assert_eq!(pick(&mut resumable, 8), Out::Quit);
 }
 #[test]
 fn a_touch_only_door_offers_no_quit_and_keeps_its_verbs() {
@@ -41,6 +43,7 @@ fn a_touch_only_door_offers_no_quit_and_keeps_its_verbs() {
     assert!(!door.menu.view().items.iter().any(|item| item == "Quit"));
     assert_eq!(pick(&mut door, 0), Out::Continue);
     assert_eq!(pick(&mut door, 6), Out::Settings);
+    assert_eq!(pick(&mut door, 7), Out::About);
 }
 
 #[test]
