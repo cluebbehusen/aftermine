@@ -49,10 +49,13 @@ fn every_shipped_clip_decodes() {
     let mut count = 0;
     for entry in std::fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_some_and(|extension| extension == "wav") {
-            let (rate, frames) = decode_wav(&std::fs::read(&path).unwrap()).unwrap();
-            assert!(matches!(rate, 22_050 | 44_100), "{}", path.display());
-            assert!(!frames.is_empty(), "{}", path.display());
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "flac")
+        {
+            let sound = Sound::from_flac(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(sound.data.sample_rate, 44_100, "{}", path.display());
+            assert!(!sound.data.frames.is_empty(), "{}", path.display());
             count += 1;
         }
     }

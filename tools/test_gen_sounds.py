@@ -32,8 +32,7 @@ def pcm_wav(
 
 class SfxPcmTests(unittest.TestCase):
     def test_motor_validator_rejects_broken_loop_and_oversized_level(self) -> None:
-        sounds = Path(__file__).resolve().parent.parent / "assets" / "sounds"
-        data = bytearray((sounds / "avalanche_motor.wav").read_bytes())
+        data = bytearray(gen_sounds.clip_bytes("avalanche_motor"))
         struct.pack_into("<h", data, 44, 3000)
         with self.assertRaisesRegex(ValueError, "loop seam"):
             gen_sounds.validate_sfx_wav("avalanche_motor", bytes(data))
@@ -60,7 +59,8 @@ class SfxPcmTests(unittest.TestCase):
         )
         for name in SFX_NAMES:
             with self.subTest(name=name):
-                data = (sounds / f"{name}.wav").read_bytes()
+                self.assertTrue((sounds / f"{name}.flac").is_file())
+                data = gen_sounds.clip_bytes(name)
                 metrics = gen_sounds.validate_sfx_wav(name, data)
                 self.assertEqual(
                     hashlib.sha256(data).hexdigest(),
@@ -78,7 +78,7 @@ class SfxPcmTests(unittest.TestCase):
         self.assertEqual([entry["name"] for entry in entries], list(SFX_NAMES))
         self.assertEqual(
             {entry["filename"] for entry in entries},
-            {f"{name}.wav" for name in SFX_NAMES},
+            {f"{name}.flac" for name in SFX_NAMES},
         )
         for entry in entries:
             self.assertGreater(entry["mixer_volume"], 0.0)

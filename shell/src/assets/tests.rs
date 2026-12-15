@@ -267,17 +267,18 @@ fn bombard_spades_require_every_deployment_pose() {
 
 #[test]
 fn generated_sound_bank_is_complete_and_has_valid_pcm_metadata() {
+    const STREAMINFO: u8 = 0;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/sounds");
     let mut actual: Vec<String> = std::fs::read_dir(&dir)
         .expect("assets/sounds exists")
         .filter_map(std::result::Result::ok)
-        .filter(|entry| entry.path().extension().and_then(|ext| ext.to_str()) == Some("wav"))
+        .filter(|entry| entry.path().extension().and_then(|ext| ext.to_str()) == Some("flac"))
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     actual.sort();
     let expected: Vec<String> = SOUND_NAMES
         .iter()
-        .map(|name| format!("{name}.wav"))
+        .map(|name| format!("{name}.flac"))
         .collect();
     assert_eq!(
         actual, expected,
@@ -285,34 +286,29 @@ fn generated_sound_bank_is_complete_and_has_valid_pcm_metadata() {
     );
 
     for name in SOUND_NAMES {
-        let path = dir.join(format!("{name}.wav"));
+        let path = dir.join(format!("{name}.flac"));
         let bytes =
             std::fs::read(&path).unwrap_or_else(|err| panic!("reading {}: {err}", path.display()));
+        // The FLAC signature, then STREAMINFO, the first metadata block; the
+        // block header's low seven bits are its type.
         assert!(
-            bytes.len() >= 44,
-            "{} is shorter than a WAV header",
+            bytes.len() >= 42 && &bytes[0..4] == b"fLaC" && bytes[4] & 0x7f == STREAMINFO,
+            "{} does not open with FLAC stream info",
             path.display()
         );
-        assert_eq!(&bytes[0..4], b"RIFF", "{} is not RIFF", path.display());
-        assert_eq!(&bytes[8..12], b"WAVE", "{} is not WAVE", path.display());
+        let info = &bytes[8..];
+        let sample_rate =
+            u32::from(info[10]) << 12 | u32::from(info[11]) << 4 | u32::from(info[12]) >> 4;
+        let channels = (info[12] >> 1 & 0x7) + 1;
+        let bits = ((info[12] & 1) << 4 | info[13] >> 4) + 1;
         assert_eq!(
-            u16::from_le_bytes([bytes[22], bytes[23]]),
-            1,
-            "{} must stay mono",
-            path.display()
-        );
-        assert_eq!(
-            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]),
+            sample_rate,
             44_100,
             "{} changed sample rate",
             path.display()
         );
-        assert_eq!(
-            u16::from_le_bytes([bytes[34], bytes[35]]),
-            16,
-            "{} must stay 16-bit PCM",
-            path.display()
-        );
+        assert_eq!(channels, 1, "{} must stay mono", path.display());
+        assert_eq!(bits, 16, "{} must stay 16-bit", path.display());
     }
 }
 

@@ -3328,6 +3328,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 Mozilla Public License 2.0
 
 Used by:
+- symphonia-bundle-flac 0.6.1
+  Source: https://crates.io/crates/symphonia-bundle-flac/0.6.1
 - symphonia-codec-vorbis 0.6.1
   Source: https://crates.io/crates/symphonia-codec-vorbis/0.6.1
 - symphonia-common 0.6.1

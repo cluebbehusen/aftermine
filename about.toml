@@ -28,11 +28,14 @@ ignore-dev-dependencies = true
 private = { ignore = true }
 
 # kira's parameter updates pass through triple_buffer, and it decodes the
-# music through symphonia; deny.toml makes the same exceptions.
+# effects and music through symphonia; deny.toml makes the same exceptions.
 [triple_buffer]
 accepted = ["MPL-2.0"]
 
 [symphonia]
+accepted = ["MPL-2.0"]
+
+[symphonia-bundle-flac]
 accepted = ["MPL-2.0"]
 
 [symphonia-codec-vorbis]

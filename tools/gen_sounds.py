@@ -3,16 +3,20 @@
 # dependencies = [
 #   "numpy==2.5.1",
 #   "scipy==1.18.0",
+#   "soundfile==0.14.0",
 # ]
 # ///
 """Generates every sound in assets/sounds/.
 
 Same contract as gen_sprites.py: this script is the source of truth — edit,
-run `uv run tools/gen_sounds.py`, commit script and WAVs together. Output is
+run `uv run tools/gen_sounds.py`, commit script and FLACs together. Output is
 deterministic (seeded noise, pure synthesis, no timestamps).
 
 The effects use dry, synth-first 8-bit-adjacent gestures, mono 16-bit PCM at
-44100 Hz. tools/gen_music.py generates the music in assets/music/.
+44100 Hz. Approval covers each clip's WAV bytes; the bank stores the same PCM
+as lossless FLAC. FLAC encoder bytes may differ between machines, so checks
+compare decoded samples, and a run rewrites a FLAC only when its samples
+change. tools/gen_music.py generates the music in assets/music/.
 
 Pass --out DIRECTORY to write a complete alternate bank for review without
 touching the checked-in assets.
@@ -27,6 +31,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 from scipy import signal as sig
 
 SFX_RATE = 44100
@@ -1779,17 +1784,11 @@ SFX_BUILDERS = {
 
 
 def sfx_wav(samples: np.ndarray, *, rounded: bool = False) -> bytes:
-    data = io.BytesIO()
-    with wave.open(data, "wb") as output:
-        output.setnchannels(1)
-        output.setsampwidth(2)
-        output.setframerate(SFX_RATE)
-        pcm = np.clip(samples, -1.0, 1.0)
-        pcm = pcm * 32767.0
-        if rounded:
-            pcm = np.rint(pcm)
-        output.writeframes(pcm.astype("<i2").tobytes())
-    return data.getvalue()
+    pcm = np.clip(samples, -1.0, 1.0)
+    pcm = pcm * 32767.0
+    if rounded:
+        pcm = np.rint(pcm)
+    return sfx_wav_from_pcm(pcm.astype("<i2").tobytes())
 
 
 def generate_sfx_bank() -> None:
@@ -1851,8 +1850,45 @@ def momentary_peak_lufs(wav: bytes) -> float:
     return -0.691 + 10 * math.log10(2 * max(loudest, 1e-20))
 
 
+def wav_pcm(wav: bytes) -> bytes:
+    """A clip's 16-bit samples, without the WAV header."""
+    with wave.open(io.BytesIO(wav), "rb") as source:
+        return source.readframes(source.getnframes())
+
+
+def flac_pcm(flac: bytes) -> bytes:
+    """A FLAC clip's 16-bit samples, as `wav_pcm` returns them."""
+    samples, rate = sf.read(io.BytesIO(flac), dtype="int16")
+    if rate != SFX_RATE or samples.ndim != 1:
+        raise ValueError(f"expected mono {SFX_RATE} Hz FLAC")
+    return samples.astype("<i2").tobytes()
+
+
+def flac_bytes(wav: bytes) -> bytes:
+    """Encodes a clip's PCM losslessly, at the smallest FLAC setting."""
+    pcm = np.frombuffer(wav_pcm(wav), dtype="<i2")
+    data = io.BytesIO()
+    sf.write(data, pcm, SFX_RATE, format="FLAC", subtype="PCM_16", compression_level=1.0)
+    flac = data.getvalue()
+    if flac_pcm(flac) != pcm.tobytes():
+        raise ValueError("FLAC did not round-trip the clip's samples")
+    return flac
+
+
 def clip_bytes(name: str) -> bytes:
-    return GENERATED.get(f"{name}.wav") or (OUT / f"{name}.wav").read_bytes()
+    if f"{name}.wav" in GENERATED:
+        return GENERATED[f"{name}.wav"]
+    return sfx_wav_from_pcm(flac_pcm((OUT / f"{name}.flac").read_bytes()))
+
+
+def sfx_wav_from_pcm(pcm: bytes) -> bytes:
+    data = io.BytesIO()
+    with wave.open(data, "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(SFX_RATE)
+        output.writeframes(pcm)
+    return data.getvalue()
 
 
 def mixer_volume(name: str, level: float) -> float:
@@ -1863,7 +1899,7 @@ def manifest_bytes() -> bytes:
     sounds = [
         {
             "name": name,
-            "filename": f"{name}.wav",
+            "filename": f"{name}.flac",
             "category": category,
             "mixer_volume": mixer_volume(name, level),
             "min_gap": min_gap,
@@ -1880,32 +1916,47 @@ def manifest_bytes() -> bytes:
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode()
 
 
+def flac_name(wav_name: str) -> str:
+    return wav_name.removesuffix(".wav") + ".flac"
+
+
+def stale_clips(output: Path) -> list[str]:
+    """The generated clips whose FLAC is missing or holds other samples."""
+    stale = []
+    for name, wav in GENERATED.items():
+        path = output / flac_name(name)
+        if not path.exists() or flac_pcm(path.read_bytes()) != wav_pcm(wav):
+            stale.append(name)
+    return stale
+
+
 def emit(output: Path, check: bool) -> None:
-    expected = set(GENERATED)
-    actual = {path.name for path in output.glob("*.wav")}
+    expected = {flac_name(name) for name in GENERATED}
+    actual = {path.name for path in output.glob("*.flac")}
     manifest = manifest_bytes()
     if check:
         if actual != expected:
             missing = sorted(expected - actual)
             extra = sorted(actual - expected)
             raise SystemExit(f"sound bank differs: missing={missing}, extra={extra}")
-        changed = [
-            name
-            for name, data in GENERATED.items()
-            if (output / name).read_bytes() != data
-        ]
+        changed = stale_clips(output)
         if changed:
             raise SystemExit(f"sound bank is stale: {', '.join(sorted(changed))}")
         manifest_path = output / "manifest.json"
         if not manifest_path.exists() or manifest_path.read_bytes() != manifest:
             raise SystemExit("sound manifest is stale")
-        print(f"checked {len(GENERATED)} deterministic WAVs and manifest")
+        print(f"checked {len(GENERATED)} clips' samples and the manifest")
         return
     output.mkdir(parents=True, exist_ok=True)
-    for name, data in GENERATED.items():
-        (output / name).write_bytes(data)
+    for path in output.glob("*.wav"):
+        path.unlink()
+    for name in sorted(actual - expected):
+        (output / name).unlink()
+    changed = stale_clips(output)
+    for name in changed:
+        (output / flac_name(name)).write_bytes(flac_bytes(GENERATED[name]))
     (output / "manifest.json").write_bytes(manifest)
-    print(f"wrote {len(GENERATED)} deterministic WAVs and manifest")
+    print(f"wrote {len(changed)} of {len(GENERATED)} FLAC clips and the manifest")
 
 
 def generate(output: Path, check: bool = False) -> None:
@@ -1923,7 +1974,7 @@ def main() -> None:
     destination.add_argument(
         "--check",
         action="store_true",
-        help="verify the checked-in WAV bank without rewriting it",
+        help="verify the checked-in sound bank without rewriting it",
     )
     destination.add_argument(
         "--out",

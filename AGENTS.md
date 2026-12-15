@@ -250,14 +250,14 @@ When assets or generators change, also run their deterministic checks:
 
 ```sh
 uv run tools/gen_sprites.py --check
-uv run --with 'pillow==12.3.0' \
+uv run --with 'pillow==12.3.0' --with 'pyoxipng==9.1.1' \
   -m unittest tools.test_gen_sprites tools.test_production_sprite_sources \
   tools.test_gen_icon
 uv run tools/gen_wordmark.py --check
 uv run --with 'pillow==12.3.0' -m unittest tools.test_gen_wordmark
 uv run tools/gen_sounds.py --check
 uv run --with 'numpy==2.5.1' --with 'scipy==1.18.0' \
-  -m unittest tools.test_gen_sounds
+  --with 'soundfile==0.14.0' -m unittest tools.test_gen_sounds
 uv run tools/gen_music.py --check
 uv run --python 3.12 --with 'llvmlite==0.50.0' --with 'numba==0.68.1' \
   --with 'numpy==2.5.4' --with 'pyloudnorm==0.2.0' --with 'scipy==1.18.1' \

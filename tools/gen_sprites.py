@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["pillow==12.3.0"]  # pinned: generator behavior must reproduce
+# dependencies = ["pillow==12.3.0", "pyoxipng==9.1.1"]  # pinned: generator behavior must reproduce
 # ///
 """Generates every sprite in assets/sprites/.
 
@@ -27,6 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import oxipng
 from PIL import Image
 
 if __package__ in (None, ""):
@@ -138,7 +139,11 @@ def pack_atlas() -> None:
         if stale.stem.removeprefix("atlas_").isdigit():
             stale.unlink()
     for index, page in enumerate(pages):
-        page.save(OUT / (f"atlas_{index}.png" if index else "atlas.png"))
+        path = OUT / (f"atlas_{index}.png" if index else "atlas.png")
+        page.save(path)
+        # The pages ship in every bundle. oxipng recompresses them losslessly,
+        # about 10% smaller; level 3 comes within 1.5% of its best in half the time.
+        oxipng.optimize(path, level=3, strip=oxipng.StripChunks.safe())
     with open(OUT / "atlas.json", "w") as f:
         json.dump(
             {name: list(rect) for name, rect in sorted(placements.items())},
