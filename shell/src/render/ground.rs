@@ -623,6 +623,14 @@ pub(crate) struct GroundCache {
 }
 
 impl GroundCache {
+    /// Whether any baked texture is held.
+    pub(crate) fn holds_textures(&self) -> bool {
+        !self.chunks.is_empty()
+            || !self.next.is_empty()
+            || !self.spare.is_empty()
+            || self.overview.is_some()
+    }
+
     /// Readies the chunks this frame shows, baking what is missing within the
     /// frame's allowance; the rest draws straight to the screen. A frame whose
     /// chunks are all baked spends what is left of it on the ring around them,
