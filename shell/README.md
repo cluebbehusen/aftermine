@@ -72,9 +72,10 @@ crate the game links, and every bundle ships it with the rest of `assets/`.
 Regenerate it with `sh tools/gen_notices.sh` when `Cargo.lock` changes.
 
 The package workflow builds the Windows zip and Linux archive players run, from
-the `dist` profile; run it from GitHub Actions. `tools/package_desktop.py`
-assembles one: the executable with `assets/` and `scenarios/` beside it, which
-is where a packaged copy looks for them.
+the `dist` profile; run it from GitHub Actions. A `v*` release tag runs it as
+release builds and drafts a GitHub release with the packages.
+`tools/package_desktop.py` assembles one: the executable with `assets/` and
+`scenarios/` beside it, which is where a packaged copy looks for them.
 
 `--scenario path/to/scene.json` launches an authored scene directly; the
 [sandbox-matches skill](../.agents/skills/sandbox-matches/SKILL.md) shows how to
@@ -136,6 +137,11 @@ quitting a copy that is still running. The first run registers the Mac with your
 developer account. For a copy other Macs can open, pick the Aftermine Mac scheme
 in Xcode, choose Product > Archive, then Distribute App > Direct Distribution,
 which signs it with Developer ID and has Apple notarize it.
+
+An Xcode archive is a release build: `tools/release_check.py` runs first and
+refuses uncommitted changes or a simulation change `SIM_VERSION` does not
+reflect, and LAN pairs the result with any release of the same protocol and sim
+versions. [Versioning](../docs/versioning.md) describes a release.
 
 iPadOS 27 requires the `UIScene` lifecycle, and tvOS needs an Objective-C
 binding no miniquad release uses, so the workspace pins a miniquad fork. The

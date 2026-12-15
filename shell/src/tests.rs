@@ -111,3 +111,12 @@ fn a_draw_call_has_index_room_for_every_quad_its_vertex_room_holds() {
     assert_eq!(conf.default_filter_mode, stock.default_filter_mode);
     assert!(conf.update_on.is_none() && stock.update_on.is_none());
 }
+
+#[test]
+fn only_a_release_flagged_build_tells_lan_peers_it_is_a_release() {
+    let release = super::netplay_build_from("abc", "true");
+    assert_eq!((release.commit.as_str(), release.release), ("abc", true));
+    for flag in ["false", ""] {
+        assert!(!super::netplay_build_from("abc", flag).release, "{flag:?}");
+    }
+}

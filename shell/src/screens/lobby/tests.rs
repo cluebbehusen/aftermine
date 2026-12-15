@@ -109,7 +109,7 @@ fn a_returning_player_starts_on_the_address_and_bad_input_says_why() {
 fn connecting(address: &str) -> LobbyScreen {
     LobbyScreen::waiting(Lobby::Client(ClientLobby::new(
         address,
-        "abc",
+        &crate::tests::support::dev_build("abc"),
         PlayerName::new("Alex").unwrap(),
         aftermine_net::InstallId::new(1),
     )))
@@ -189,11 +189,12 @@ fn back_leaves_the_form_and_steps_out_of_a_join_onto_the_form() {
         map: "Broad Front".to_owned(),
         seat: 1,
         token: aftermine_net::Token::new(1),
-        build: "abc".to_owned(),
+        build: crate::tests::support::dev_build("abc"),
         contact: 0,
     };
     let mut screen = LobbyScreen::waiting(Lobby::Rejoin(Box::new(Returning::new(
         &ticket,
+        &crate::tests::support::dev_build("abc"),
         Duration::ZERO,
     ))));
     assert_eq!(press(&mut screen, Key::Enter), Out::Stay);
@@ -216,7 +217,9 @@ fn a_typed_address_that_cannot_parse_opens_the_form_with_why() {
 
 /// A Join form listening on loopback, and an advertiser aimed at it.
 fn listening(name: &str) -> (LobbyScreen, aftermine_net::Advertiser) {
-    let scanner = aftermine_net::Scanner::bind_to("127.0.0.1:0", "abc").unwrap();
+    let scanner =
+        aftermine_net::Scanner::bind_to("127.0.0.1:0", &crate::tests::support::dev_build("abc"))
+            .unwrap();
     let target = scanner.local_addr().unwrap();
     let screen = LobbyScreen::join(name, "").with_scanner(scanner);
     (
@@ -227,7 +230,7 @@ fn listening(name: &str) -> (LobbyScreen, aftermine_net::Advertiser) {
 
 fn beacon(commit: &str) -> aftermine_net::discovery::Beacon {
     aftermine_net::discovery::Beacon::new(
-        commit,
+        &crate::tests::support::dev_build(commit),
         PlayerName::new("Connor").unwrap(),
         4321,
         "Broad Front",
@@ -299,7 +302,7 @@ fn a_tap_joins_the_lobby_it_pressed_even_if_the_list_reorders() {
 
     // A host that sorts first arrives under the finger.
     let earlier = aftermine_net::discovery::Beacon::new(
-        "abc",
+        &crate::tests::support::dev_build("abc"),
         PlayerName::new("Avery").unwrap(),
         4322,
         "Broad Front",

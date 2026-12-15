@@ -24,7 +24,7 @@ pub use desk::{Desk, DeskEvent, VisitorId};
 pub use host::{Exit, HostEvent, HostSession};
 pub use lobby::{Gathering, Guest, GuestEnd, GuestEvent, LobbyEvent, MemberId};
 pub use message::{
-    ClientMessage, GoneReason, HostMessage, JoinMessage, LobbyMessage, Release, RoomSeat,
+    Build, ClientMessage, GoneReason, HostMessage, JoinMessage, LobbyMessage, Release, RoomSeat,
     SeatHolder, SeatNotice, SeatState, same_build,
 };
 pub use name::{NameError, PlayerName};
@@ -35,7 +35,8 @@ pub use udp::{Advertiser, DISCOVERY_PORT, Scanner};
 pub use visit::{Visit, VisitEnd, VisitEvent};
 
 /// The wire protocol version both sides' Hello must match. Bump it for any
-/// wire change other than Hello itself, whose shape never changes.
+/// wire change other than Hello itself, whose shape stays fixed from the
+/// first release on.
 pub const PROTOCOL_VERSION: u32 = 1;
 
 /// The port a host listens on unless told otherwise.

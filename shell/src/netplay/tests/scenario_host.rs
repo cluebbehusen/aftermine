@@ -29,7 +29,7 @@ impl ScenarioHost {
         address: &str,
         scenario: Scenario,
         host: PlayerId,
-        commit: &str,
+        build: &aftermine_net::Build,
         host_name: Option<PlayerName>,
     ) -> Result<Self> {
         let humans: Vec<PlayerId> = scenario
@@ -44,7 +44,7 @@ impl ScenarioHost {
             "a hosted scenario needs the host's seat and another human seat (seats with \"bot\": false)"
         );
         Ok(Self {
-            lobby: HostLobby::open(address, commit, &scenario)?,
+            lobby: HostLobby::open(address, build, &scenario)?,
             seating: Seating::from_scenario(&scenario, host),
             order: crate::screens::wizard::seat_display_order(&scenario),
             scenario,

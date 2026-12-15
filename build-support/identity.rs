@@ -57,6 +57,12 @@ fn identity(root: &Path, paths: &[String]) -> (String, String) {
     (revision, dirty.into())
 }
 
+/// Whether the release process built this executable: the Xcode archive step
+/// and the release workflow set `AFTERMINE_RELEASE=1`, and nothing else does.
+fn release(flag: Option<&str>) -> bool {
+    flag == Some("1")
+}
+
 /// Emit executable identity and its source watch inputs for Cargo.
 pub fn configure(host: &str) {
     let manifest =
@@ -88,6 +94,12 @@ pub fn configure(host: &str) {
     let (revision, dirty) = identity(root, &paths);
     println!("cargo:rustc-env=AFTERMINE_BUILD_REVISION={revision}");
     println!("cargo:rustc-env=AFTERMINE_BUILD_DIRTY={dirty}");
+    println!("cargo:rerun-if-env-changed=AFTERMINE_RELEASE");
+    let flag = std::env::var("AFTERMINE_RELEASE").ok();
+    println!(
+        "cargo:rustc-env=AFTERMINE_BUILD_RELEASE={}",
+        release(flag.as_deref())
+    );
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! A client's call on a running match: probing whether its token still
 //! names a seat, or rejoining that seat with a snapshot of the match.
 
-use crate::message::{GoneReason, JoinMessage, LobbyMessage, same_build};
+use crate::message::{Build, GoneReason, JoinMessage, LobbyMessage, same_build};
 use crate::snapshot::Assembler;
 use crate::token::Token;
 use crate::{HEARTBEAT_INTERVAL, SILENCE_TIMEOUT, SUSPEND_GAP};
@@ -71,7 +71,7 @@ enum Stage {
 /// A client's half of a probe or rejoin.
 #[derive(Debug)]
 pub struct Visit {
-    commit: String,
+    build: Build,
     token: Token,
     errand: Errand,
     stage: Stage,
@@ -84,18 +84,18 @@ pub struct Visit {
 
 impl Visit {
     /// Asks whether `token` still names a seat; queues the Hello.
-    pub fn probe(commit: &str, token: Token, now: Duration) -> Self {
-        Self::new(commit, token, Errand::Probe, now)
+    pub fn probe(build: &Build, token: Token, now: Duration) -> Self {
+        Self::new(build, token, Errand::Probe, now)
     }
 
     /// Asks to take back the seat `token` names; queues the Hello.
-    pub fn rejoin(commit: &str, token: Token, now: Duration) -> Self {
-        Self::new(commit, token, Errand::Rejoin, now)
+    pub fn rejoin(build: &Build, token: Token, now: Duration) -> Self {
+        Self::new(build, token, Errand::Rejoin, now)
     }
 
-    fn new(commit: &str, token: Token, errand: Errand, now: Duration) -> Self {
+    fn new(build: &Build, token: Token, errand: Errand, now: Duration) -> Self {
         Self {
-            commit: commit.to_owned(),
+            build: build.clone(),
             token,
             errand,
             stage: Stage::Greeting,
@@ -103,7 +103,7 @@ impl Visit {
             sent: now,
             spoke: true,
             last_poll: None,
-            outgoing: vec![JoinMessage::hello(commit).encode()],
+            outgoing: vec![JoinMessage::hello(build).encode()],
         }
     }
 
@@ -126,10 +126,14 @@ impl Visit {
                     protocol,
                     sim,
                     commit,
+                    release,
                 },
             ) => {
-                if !same_build(protocol, sim, &commit, &self.commit) {
-                    return Err(VisitEnd::OtherBuild { commit });
+                let host = Build { commit, release };
+                if !same_build(protocol, sim, &host, &self.build) {
+                    return Err(VisitEnd::OtherBuild {
+                        commit: host.commit,
+                    });
                 }
                 self.stage = Stage::Asked;
                 let token = self.token;

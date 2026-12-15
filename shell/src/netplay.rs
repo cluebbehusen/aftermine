@@ -8,8 +8,8 @@ use crate::game::checkpoint::{LanManifest, SaveCapture};
 use crate::game::network::{CLIENT_BUFFER, NetRole};
 use aftermine_net::discovery::Beacon;
 use aftermine_net::{
-    Advertiser, ClientEnd, ClientSession, Closed, Connection, DEFAULT_PORT, Desk, DeskEvent, Exit,
-    Gathering, GoneReason, Guest, GuestEnd, GuestEvent, HostEvent, HostSession, InstallId,
+    Advertiser, Build, ClientEnd, ClientSession, Closed, Connection, DEFAULT_PORT, Desk, DeskEvent,
+    Exit, Gathering, GoneReason, Guest, GuestEnd, GuestEvent, HostEvent, HostSession, InstallId,
     Listener, LobbyEvent, MemberId, PlayerName, Release, RoomSeat, SeatHolder, SeatNotice,
     SeatState, StartContent, StartFailed, Token, Visit, VisitEnd, VisitEvent, VisitorId,
 };
@@ -302,7 +302,7 @@ pub(crate) struct ClientLink {
 #[derive(Clone)]
 struct Home {
     address: String,
-    commit: String,
+    build: Build,
     token: Token,
     /// The host's name, for the player.
     host: String,
@@ -311,10 +311,12 @@ struct Home {
 }
 
 impl Home {
-    fn from_ticket(ticket: &crate::rejoin_ticket::Ticket) -> Self {
+    /// The seat on `ticket`, taken back as `build`, the running build, which
+    /// the host checks as it would a fresh join.
+    fn from_ticket(ticket: &crate::rejoin_ticket::Ticket, build: &Build) -> Self {
         Self {
             address: ticket.address.clone(),
-            commit: ticket.build.clone(),
+            build: build.clone(),
             token: ticket.token,
             host: ticket.host.clone(),
             seat: PlayerId(ticket.seat),
@@ -393,7 +395,7 @@ impl Rejoin {
                 self.attempt = match handle.join() {
                     Ok(Ok(connection)) => Attempt::Calling {
                         connection,
-                        visit: Box::new(Visit::rejoin(&self.home.commit, self.home.token, now)),
+                        visit: Box::new(Visit::rejoin(&self.home.build, self.home.token, now)),
                         game: None,
                     },
                     _ => retry,
@@ -548,7 +550,7 @@ impl Link {
             session: started.session,
             peers: started.peers,
             listener: started.listener,
-            desk: Desk::new(&started.commit),
+            desk: Desk::new(&started.build),
             visitors: Vec::new(),
             departing: Vec::new(),
             closing: None,
@@ -589,7 +591,7 @@ impl Link {
             map: game.scenario.name.clone(),
             seat: game.presentation.human.0,
             token: client.home.token,
-            build: client.home.commit.clone(),
+            build: client.home.build.clone(),
             contact: 0,
         })
     }
@@ -1102,9 +1104,9 @@ pub(crate) struct Returning {
 }
 
 impl Returning {
-    /// Starts taking back the seat on `ticket`.
-    pub(crate) fn new(ticket: &crate::rejoin_ticket::Ticket, now: Duration) -> Self {
-        let home = Home::from_ticket(ticket);
+    /// Starts taking back the seat on `ticket` as `build`, the running build.
+    pub(crate) fn new(ticket: &crate::rejoin_ticket::Ticket, build: &Build, now: Duration) -> Self {
+        let home = Home::from_ticket(ticket, build);
         Self {
             rejoin: Rejoin::start(home.clone(), now),
             home,
@@ -1327,7 +1329,7 @@ pub(crate) struct HostLobby {
     /// Moves on to the match once it starts.
     listener: Option<HostListener>,
     address: String,
-    commit: String,
+    build: Build,
     /// The TCP port joiners connect to.
     port: u16,
     /// Announces the lobby on the local network; `None` on loopback, which
@@ -1347,7 +1349,7 @@ pub(crate) struct Started {
     session: HostSession,
     peers: Vec<(PlayerId, Connection)>,
     listener: Option<HostListener>,
-    commit: String,
+    build: Build,
     installs: Vec<(PlayerId, InstallId)>,
 }
 
@@ -1375,8 +1377,8 @@ impl HostLobby {
         }
     }
 
-    /// Listens on `address` for builds of `commit` to play `map`.
-    pub(crate) fn open(address: &str, commit: &str, map: &Scenario) -> Result<Self> {
+    /// Listens on `address` for builds that pair with `build` to play `map`.
+    pub(crate) fn open(address: &str, build: &Build, map: &Scenario) -> Result<Self> {
         let listener =
             Listener::bind(address).with_context(|| format!("cannot listen on {address}"))?;
         let bound = listener
@@ -1388,10 +1390,10 @@ impl HostLobby {
         Ok(Self {
             listener: Some(listener),
             address: reachable(bound),
-            commit: commit.to_owned(),
+            build: build.clone(),
             port: bound.port(),
             advertiser,
-            gathering: Gathering::new(commit, map),
+            gathering: Gathering::new(build, map),
             connections: Vec::new(),
             farewells: Vec::new(),
             leaving: Vec::new(),
@@ -1424,7 +1426,7 @@ impl HostLobby {
         now: Duration,
     ) {
         if let Some(advertiser) = &mut self.advertiser {
-            let beacon = Beacon::new(&self.commit, host.clone(), self.port, map, players, seats);
+            let beacon = Beacon::new(&self.build, host.clone(), self.port, map, players, seats);
             advertiser.poll(&beacon, now);
         }
     }
@@ -1572,7 +1574,7 @@ impl HostLobby {
                     session,
                     peers,
                     listener: self.listener.take(),
-                    commit: self.commit.clone(),
+                    build: self.build.clone(),
                     installs,
                 }))
             }
@@ -1650,7 +1652,7 @@ fn unreachable(address: &str, error: &io::Error, apple: bool) -> String {
 /// A client joining a host.
 pub(crate) struct ClientLobby {
     address: String,
-    commit: String,
+    build: Build,
     name: PlayerName,
     install: InstallId,
     state: Joining,
@@ -1670,8 +1672,8 @@ enum Joining {
 
 impl ClientLobby {
     /// Starts connecting to the host at `address`, to join as `name`.
-    pub(crate) fn new(address: &str, commit: &str, name: PlayerName, install: InstallId) -> Self {
-        Self::within(JOIN_TIMEOUT, address, commit, name, install)
+    pub(crate) fn new(address: &str, build: &Build, name: PlayerName, install: InstallId) -> Self {
+        Self::within(JOIN_TIMEOUT, address, build, name, install)
     }
 
     /// Starts connecting to the host at `address`, giving each address it
@@ -1679,7 +1681,7 @@ impl ClientLobby {
     fn within(
         bound: Duration,
         address: &str,
-        commit: &str,
+        build: &Build,
         name: PlayerName,
         install: InstallId,
     ) -> Self {
@@ -1687,7 +1689,7 @@ impl ClientLobby {
         let connect = move || Connection::connect_any(target.as_str(), bound);
         Self {
             address: address.to_owned(),
-            commit: commit.to_owned(),
+            build: build.clone(),
             name,
             install,
             state: Joining::Connecting(thread::spawn(connect)),
@@ -1745,7 +1747,7 @@ impl ClientLobby {
             Joining::Connecting(handle) if handle.is_finished() => match handle.join() {
                 Ok(Ok(connection)) => {
                     let mut guest = Box::new(Guest::new(
-                        &self.commit,
+                        &self.build,
                         self.name.clone(),
                         self.install,
                         now,
@@ -1839,7 +1841,7 @@ impl ClientLobby {
                             });
                             let home = Home {
                                 address: self.address.clone(),
-                                commit: self.commit.clone(),
+                                build: self.build.clone(),
                                 token,
                                 host: host.unwrap_or_else(|| "the host".to_owned()),
                                 seat,
@@ -1877,7 +1879,7 @@ impl ClientLobby {
             GuestEnd::OtherBuild { commit } => {
                 eprintln!(
                     "The host runs build {commit}; this is build {}",
-                    self.commit
+                    self.build.commit
                 );
                 "The host is on a different version".to_owned()
             }

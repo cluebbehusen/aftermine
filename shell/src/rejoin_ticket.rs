@@ -2,7 +2,7 @@
 //! stops without leaving the match, Home can offer to take the seat back. Home only
 //! offers it once the host confirms the seat still waits.
 
-use aftermine_net::{Connection, Token, Visit, VisitEnd, VisitEvent};
+use aftermine_net::{Build, Connection, Token, Visit, VisitEnd, VisitEvent};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,8 +34,8 @@ pub(crate) struct Ticket {
     pub(crate) seat: u8,
     /// The rejoin token Go gave.
     pub(crate) token: Token,
-    /// The build that joined; only it can rejoin.
-    pub(crate) build: String,
+    /// The build that joined; only a build that pairs with it can rejoin.
+    pub(crate) build: Build,
     /// When the client last heard its host, in seconds since the epoch.
     pub(crate) contact: u64,
 }
@@ -186,29 +186,31 @@ pub(crate) enum Probed {
 }
 
 /// Asks the host on the ticket at `path` whether the seat still waits, off
-/// the frame loop. A ticket that expired, came from a build other than
-/// `build`, or names a seat that is gone comes back as gone, for the
-/// [`Keeper`] to forget.
-pub(crate) fn probe(path: PathBuf, build: String) -> JoinHandle<Probed> {
+/// the frame loop. A ticket that expired, came from a build that does not
+/// pair with `build`, or names a seat that is gone comes back as gone, for
+/// the [`Keeper`] to forget.
+pub(crate) fn probe(path: PathBuf, build: Build) -> JoinHandle<Probed> {
     thread::spawn(move || {
         let Some(ticket) = read(&path) else {
             return Probed::Missing;
         };
-        if ticket.expired(now()) || ticket.build != build {
+        if ticket.expired(now()) || !ticket.build.pairs_with(&build) {
             return Probed::Gone(ticket);
         }
-        ask(&ticket)
+        ask(&ticket, &build)
     })
 }
 
-fn ask(ticket: &Ticket) -> Probed {
+/// Asks the host as `build`, the running build, which the host checks as it
+/// would a fresh join.
+fn ask(ticket: &Ticket, build: &Build) -> Probed {
     let Ok(connection) = Connection::connect_any(ticket.address.as_str(), PROBE_TIMEOUT) else {
         return Probed::Silent;
     };
     let deadline = Instant::now() + PROBE_TIMEOUT;
     let started = Instant::now();
     let elapsed = || started.elapsed();
-    let mut visit = Visit::probe(&ticket.build, ticket.token, elapsed());
+    let mut visit = Visit::probe(build, ticket.token, elapsed());
     while Instant::now() < deadline {
         for line in visit.take_outgoing() {
             connection.send(&line);

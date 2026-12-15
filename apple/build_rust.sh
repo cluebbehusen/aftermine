@@ -43,7 +43,11 @@ esac
 # keeps and App Store Connect symbolicates with. Runs on a device stay on the
 # faster release profile.
 if [ "$CONFIGURATION" = "Release" ] && [ "${ACTION:-}" = "install" ]; then
-    cargo build -p aftermine-shell --target "$TARGET" --locked --profile dist
+    # Only release candidates are archived: refuse uncommitted changes and a
+    # simulation change SIM_VERSION does not reflect, then build a release
+    # build, which LAN pairs with other releases by protocol and SIM_VERSION.
+    /usr/bin/python3 tools/release_check.py
+    AFTERMINE_RELEASE=1 cargo build -p aftermine-shell --target "$TARGET" --locked --profile dist
     BUILT="target/$TARGET/dist/Aftermine"
     DSYM="$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"
     rm -rf "$DSYM"

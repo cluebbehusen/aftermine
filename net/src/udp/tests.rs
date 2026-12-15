@@ -5,9 +5,17 @@ use std::time::Instant;
 
 const COMMIT: &str = "abc";
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 fn beacon() -> Beacon {
     Beacon::new(
-        COMMIT,
+        &dev(COMMIT),
         PlayerName::new("Connor").unwrap(),
         4321,
         "Broad Front",
@@ -18,7 +26,7 @@ fn beacon() -> Beacon {
 
 #[test]
 fn an_advertiser_reaches_a_scanner_once_per_interval() {
-    let mut scanner = Scanner::bind_to("127.0.0.1:0", COMMIT).unwrap();
+    let mut scanner = Scanner::bind_to("127.0.0.1:0", &dev(COMMIT)).unwrap();
     let mut advertiser = Advertiser::with_target(scanner.local_addr().unwrap()).unwrap();
     advertiser.poll(&beacon(), Duration::ZERO);
     let deadline = Instant::now() + std::time::Duration::from_secs(10);
@@ -47,7 +55,7 @@ fn an_advertiser_reaches_a_scanner_once_per_interval() {
 
 #[test]
 fn a_scanner_ignores_datagrams_that_are_not_beacons() {
-    let mut scanner = Scanner::bind_to("127.0.0.1:0", COMMIT).unwrap();
+    let mut scanner = Scanner::bind_to("127.0.0.1:0", &dev(COMMIT)).unwrap();
     let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
     sender
         .send_to(b"hello", scanner.local_addr().unwrap())
@@ -58,6 +66,6 @@ fn a_scanner_ignores_datagrams_that_are_not_beacons() {
 
 #[test]
 fn a_second_scanner_on_a_taken_port_reports_the_error() {
-    let first = Scanner::bind_to("127.0.0.1:0", COMMIT).unwrap();
-    assert!(Scanner::bind_to(first.local_addr().unwrap(), COMMIT).is_err());
+    let first = Scanner::bind_to("127.0.0.1:0", &dev(COMMIT)).unwrap();
+    assert!(Scanner::bind_to(first.local_addr().unwrap(), &dev(COMMIT)).is_err());
 }

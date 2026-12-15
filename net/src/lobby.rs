@@ -6,7 +6,9 @@
 //! the lobby only carries it.
 
 use crate::host::HostSession;
-use crate::message::{GoneReason, JoinMessage, LobbyMessage, RoomSeat, SeatHolder, same_build};
+use crate::message::{
+    Build, GoneReason, JoinMessage, LobbyMessage, RoomSeat, SeatHolder, same_build,
+};
 use crate::name::PlayerName;
 use crate::snapshot::Assembler;
 use crate::start::{StartBarrier, StartContent, StartFailed};
@@ -103,7 +105,7 @@ impl Starting {
 /// drops only the members who caused it and returns the rest to the room.
 #[derive(Debug)]
 pub struct Gathering {
-    commit: String,
+    build: Build,
     /// The encoded Map line every member receives once.
     map: String,
     members: Vec<Member>,
@@ -115,13 +117,13 @@ pub struct Gathering {
 }
 
 impl Gathering {
-    /// A lobby for builds of `commit` playing `map`.
-    pub fn new(commit: &str, map: &Scenario) -> Self {
+    /// A lobby for builds that pair with `build`, playing `map`.
+    pub fn new(build: &Build, map: &Scenario) -> Self {
         let map = LobbyMessage::Map {
             scenario: Box::new(map.clone()),
         };
         Self {
-            commit: commit.to_owned(),
+            build: build.clone(),
             map: map.encode(),
             members: Vec::new(),
             next_id: 0,
@@ -147,7 +149,7 @@ impl Gathering {
             mapped: false,
             shown: None,
         });
-        self.send(id, LobbyMessage::hello(&self.commit).encode());
+        self.send(id, LobbyMessage::hello(&self.build).encode());
         id
     }
 
@@ -180,8 +182,9 @@ impl Gathering {
                 protocol,
                 sim,
                 commit,
+                release,
             }) if greeting => {
-                if same_build(protocol, sim, &commit, &self.commit) {
+                if same_build(protocol, sim, &Build { commit, release }, &self.build) {
                     self.members[index].stage = Stage::Introducing;
                 } else {
                     self.drop_member(index);
@@ -543,7 +546,7 @@ enum GuestStage {
 /// A joining client's half of the lobby.
 #[derive(Debug)]
 pub struct Guest {
-    commit: String,
+    build: Build,
     name: PlayerName,
     install: InstallId,
     stage: GuestStage,
@@ -559,11 +562,11 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// A guest of build `commit` joining as `name` from installation
+    /// A guest of build `build` joining as `name` from installation
     /// `install`; queues its Hello.
-    pub fn new(commit: &str, name: PlayerName, install: InstallId, now: Duration) -> Self {
+    pub fn new(build: &Build, name: PlayerName, install: InstallId, now: Duration) -> Self {
         Self {
-            commit: commit.to_owned(),
+            build: build.clone(),
             name,
             install,
             stage: GuestStage::Greeting,
@@ -573,7 +576,7 @@ impl Guest {
             map: None,
             room: None,
             incoming: None,
-            outgoing: vec![JoinMessage::hello(commit).encode()],
+            outgoing: vec![JoinMessage::hello(build).encode()],
         }
     }
 
@@ -601,12 +604,16 @@ impl Guest {
                     protocol,
                     sim,
                     commit,
+                    release,
                 } = message
                 else {
                     return Err(GuestEnd::Protocol);
                 };
-                if !same_build(protocol, sim, &commit, &self.commit) {
-                    return Err(GuestEnd::OtherBuild { commit });
+                let host = Build { commit, release };
+                if !same_build(protocol, sim, &host, &self.build) {
+                    return Err(GuestEnd::OtherBuild {
+                        commit: host.commit,
+                    });
                 }
                 self.stage = GuestStage::Waiting;
                 let introduce = JoinMessage::Introduce {

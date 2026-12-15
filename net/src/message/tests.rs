@@ -1,6 +1,14 @@
 use super::*;
 use aftermine_sim::{PlayerId, UnitId};
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 /// A seat of every kind.
 fn room() -> Vec<RoomSeat> {
     vec![
@@ -74,7 +82,7 @@ fn every_message_survives_a_round_trip() {
         assert_eq!(HostMessage::decode(&message.encode()).unwrap(), message);
     }
     for message in [
-        JoinMessage::hello("abc"),
+        JoinMessage::hello(&dev("abc")),
         JoinMessage::Introduce {
             name: PlayerName::new("Alex").unwrap(),
             install: crate::InstallId::new(1),
@@ -88,7 +96,7 @@ fn every_message_survives_a_round_trip() {
         assert_eq!(JoinMessage::decode(&message.encode()).unwrap(), message);
     }
     for message in [
-        LobbyMessage::hello("abc"),
+        LobbyMessage::hello(&dev("abc")),
         LobbyMessage::Map {
             scenario: Box::new(Scenario::skirmish()),
         },
@@ -128,11 +136,28 @@ fn every_message_survives_a_round_trip() {
 }
 
 #[test]
-fn a_hello_matches_only_the_same_protocol_sim_and_commit() {
-    assert!(same_build(PROTOCOL_VERSION, SIM_VERSION, "abc", "abc"));
-    assert!(!same_build(PROTOCOL_VERSION + 1, SIM_VERSION, "abc", "abc"));
-    assert!(!same_build(PROTOCOL_VERSION, SIM_VERSION + 1, "abc", "abc"));
-    assert!(!same_build(PROTOCOL_VERSION, SIM_VERSION, "abd", "abc"));
+fn a_hello_matches_the_same_versions_and_a_build_that_pairs() {
+    let release = |commit: &str| Build {
+        commit: commit.to_owned(),
+        release: true,
+    };
+    let (p, s) = (PROTOCOL_VERSION, SIM_VERSION);
+    assert!(same_build(p, s, &dev("abc"), &dev("abc")));
+    assert!(!same_build(p, s, &dev("abd"), &dev("abc")));
+    assert!(
+        same_build(p, s, &release("abd"), &release("abc")),
+        "releases pair across commits"
+    );
+    assert!(!same_build(p, s, &dev("abd"), &release("abc")));
+    assert!(!same_build(p, s, &release("abd"), &dev("abc")));
+    assert!(
+        same_build(p, s, &dev("abc"), &release("abc")),
+        "a dev build of the release's own commit is the same code"
+    );
+    for own in [dev("abc"), release("abc")] {
+        assert!(!same_build(p + 1, s, &own, &own));
+        assert!(!same_build(p, s + 1, &own, &own));
+    }
 }
 
 #[test]
@@ -215,10 +240,10 @@ fn wire_shape_is_stable() {
         r#"{"type":"released","reason":"replaced"}"#
     );
     let hello = format!(
-        r#"{{"type":"hello","protocol":{PROTOCOL_VERSION},"sim":{SIM_VERSION},"commit":"abc"}}"#
+        r#"{{"type":"hello","protocol":{PROTOCOL_VERSION},"sim":{SIM_VERSION},"commit":"abc","release":false}}"#
     );
-    assert_eq!(JoinMessage::hello("abc").encode(), hello);
-    assert_eq!(LobbyMessage::hello("abc").encode(), hello);
+    assert_eq!(JoinMessage::hello(&dev("abc")).encode(), hello);
+    assert_eq!(LobbyMessage::hello(&dev("abc")).encode(), hello);
     assert_eq!(
         JoinMessage::Ready {
             hash: 9,

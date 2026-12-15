@@ -4,6 +4,7 @@
 //! platform may refuse broadcasts outright.
 
 use crate::discovery::{BEACON_INTERVAL, Beacon, MAX_BEACON_BYTES, Sighting, Sightings, hear};
+use crate::message::Build;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::Duration;
@@ -88,23 +89,24 @@ fn routed_local() -> Option<Ipv4Addr> {
 #[derive(Debug)]
 pub struct Scanner {
     socket: UdpSocket,
-    commit: String,
+    build: Build,
     sightings: Sightings,
 }
 
 impl Scanner {
-    /// Listens on [`DISCOVERY_PORT`] for lobbies of build `commit`.
-    pub fn bind(commit: &str) -> io::Result<Self> {
-        Self::bind_to((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT), commit)
+    /// Listens on [`DISCOVERY_PORT`] for lobbies of builds that pair with
+    /// `build`.
+    pub fn bind(build: &Build) -> io::Result<Self> {
+        Self::bind_to((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT), build)
     }
 
     /// Listens on `address` instead, such as an ephemeral loopback port.
-    pub fn bind_to(address: impl ToSocketAddrs, commit: &str) -> io::Result<Self> {
+    pub fn bind_to(address: impl ToSocketAddrs, build: &Build) -> io::Result<Self> {
         let socket = UdpSocket::bind(address)?;
         socket.set_nonblocking(true)?;
         Ok(Self {
             socket,
-            commit: commit.to_owned(),
+            build: build.clone(),
             sightings: Sightings::default(),
         })
     }
@@ -120,7 +122,7 @@ impl Scanner {
         for _ in 0..READS_PER_POLL {
             match self.socket.recv_from(&mut buffer) {
                 Ok((length, from)) => {
-                    if let Some(heard) = hear(&buffer[..length], &self.commit) {
+                    if let Some(heard) = hear(&buffer[..length], &self.build) {
                         self.sightings.hear(from.ip(), heard, now);
                     }
                 }

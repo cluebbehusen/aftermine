@@ -267,17 +267,20 @@ uv run --python 3.12 --with 'llvmlite==0.50.0' --with 'numba==0.68.1' \
 When `Cargo.lock` changes, regenerate the license notices every bundle ships
 with `sh tools/gen_notices.sh` (cargo-about 0.9.2). CI runs it with `--check`.
 
+When `tools/release_check.py` changes, run
+`uv run -m unittest tools.test_release_check`.
+
 Use the real native shell for UI, input, animation, sound, and visual claims.
 CPU screenshots prove schematic state, not presentation quality.
 
 ## Hashes, goldens, and versions
 
-Aftermine is pre-launch: saves, replays and fixtures from other builds are not
-supported. Never add code that reads an older format, and never change a version
-number. Settings and player saves are the exceptions: each setting that still
-reads is kept, and a save from another sim loads once its world is fitted to
-today's stats. [`docs/versioning.md`](docs/versioning.md) lists each version,
-what it gates, and what changes at launch.
+Replays and fixtures from other builds are not supported. Never add code that
+reads an older format, and change a version only in a release candidate.
+Settings and player saves are the exceptions: each setting that still reads is
+kept, and a save from another sim loads once its world is fitted to today's
+stats. [`docs/versioning.md`](docs/versioning.md) lists each version, what it
+gates, and how a release moves it.
 
 - Keep `driver/tests/goldens/state-hashes.json` as the cheap sim-drift tripwire.
   Its `stats#` rows fingerprint every unit and structure table and

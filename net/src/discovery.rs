@@ -2,7 +2,7 @@
 //! lobbies a joining player has heard from. Pure; [`crate::udp`] moves the
 //! datagrams.
 
-use crate::message::same_build;
+use crate::message::{Build, same_build};
 use crate::name::PlayerName;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
@@ -35,6 +35,7 @@ pub struct Beacon {
     protocol: u32,
     sim: u32,
     commit: String,
+    release: bool,
     /// The host's name.
     pub host: PlayerName,
     /// The TCP port the lobby listens on.
@@ -47,14 +48,16 @@ pub struct Beacon {
     pub seats: u8,
 }
 
-/// The fields every beacon opens with. Their shape never changes, so a
-/// lobby of another build still lists, dimmed, under its host's name.
+/// The fields every beacon opens with. Their shape stays fixed from the
+/// first release on, so a lobby of another build still lists, dimmed, under
+/// its host's name.
 #[derive(Deserialize)]
 struct Header {
     aftermine: String,
     protocol: u32,
     sim: u32,
     commit: String,
+    release: bool,
     host: String,
 }
 
@@ -73,7 +76,7 @@ pub enum Heard {
 impl Beacon {
     /// This build's beacon for a lobby on `port`.
     pub fn new(
-        commit: &str,
+        build: &Build,
         host: PlayerName,
         port: u16,
         map: &str,
@@ -84,7 +87,8 @@ impl Beacon {
             aftermine: TAG.to_owned(),
             protocol: crate::PROTOCOL_VERSION,
             sim: aftermine_sim::SIM_VERSION,
-            commit: commit.to_owned(),
+            commit: build.commit.clone(),
+            release: build.release,
             host,
             port,
             map: map.chars().take(MAP_CHARS).collect(),
@@ -99,9 +103,9 @@ impl Beacon {
     }
 }
 
-/// Reads a datagram as a beacon, given this build's commit; `None` for
-/// anything that is not one.
-pub fn hear(datagram: &[u8], commit: &str) -> Option<Heard> {
+/// Reads a datagram as a beacon, given this build `own`; `None` for anything
+/// that is not one.
+pub fn hear(datagram: &[u8], own: &Build) -> Option<Heard> {
     if datagram.len() > MAX_BEACON_BYTES {
         return None;
     }
@@ -109,7 +113,11 @@ pub fn hear(datagram: &[u8], commit: &str) -> Option<Heard> {
     if header.aftermine != TAG {
         return None;
     }
-    if !same_build(header.protocol, header.sim, &header.commit, commit) {
+    let host = Build {
+        commit: header.commit,
+        release: header.release,
+    };
+    if !same_build(header.protocol, header.sim, &host, own) {
         return Some(Heard::OtherBuild {
             host: header.host.chars().take(PlayerName::MAX_CHARS).collect(),
         });

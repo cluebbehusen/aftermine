@@ -94,7 +94,14 @@ fn three_humans() -> Scenario {
 }
 
 fn host_lobby(scenario: Scenario) -> ScenarioHost {
-    ScenarioHost::new("127.0.0.1:0", scenario, HOST, COMMIT, Some(name("Host"))).unwrap()
+    ScenarioHost::new(
+        "127.0.0.1:0",
+        scenario,
+        HOST,
+        &crate::tests::support::dev_build(COMMIT),
+        Some(name("Host")),
+    )
+    .unwrap()
 }
 
 fn address(host: &ScenarioHost) -> String {
@@ -127,11 +134,17 @@ impl Match {
     }
 
     fn start_as(scenario: Scenario, seat: PlayerId) -> Self {
-        let mut host =
-            ScenarioHost::new("127.0.0.1:0", scenario, seat, COMMIT, Some(name("Host"))).unwrap();
+        let mut host = ScenarioHost::new(
+            "127.0.0.1:0",
+            scenario,
+            seat,
+            &crate::tests::support::dev_build(COMMIT),
+            Some(name("Host")),
+        )
+        .unwrap();
         let mut client = Lobby::Client(ClientLobby::new(
             &address(&host),
-            COMMIT,
+            &crate::tests::support::dev_build(COMMIT),
             name("Alex"),
             InstallId::new(1),
         ));
@@ -399,7 +412,7 @@ fn a_relaunched_client_rejoins_from_its_ticket_once_its_host_confirms() {
         crate::entropy::bits()
     ));
     std::fs::write(&path, serde_json::to_vec(&ticket).unwrap()).unwrap();
-    let probe = crate::rejoin_ticket::probe(path.clone(), COMMIT.to_owned());
+    let probe = crate::rejoin_ticket::probe(path.clone(), crate::tests::support::dev_build(COMMIT));
     wait(|| {
         now += STEP;
         assert_eq!(link.pump(&mut host, now), None);
@@ -411,7 +424,11 @@ fn a_relaunched_client_rejoins_from_its_ticket_once_its_host_confirms() {
     );
 
     // Then takes the seat back.
-    let mut returning = Lobby::Rejoin(Box::new(Returning::new(&ticket, now)));
+    let mut returning = Lobby::Rejoin(Box::new(Returning::new(
+        &ticket,
+        &crate::tests::support::dev_build(COMMIT),
+        now,
+    )));
     assert_eq!(returning.status(), "Rejoining Host's match...");
     let (mut client, mut client_link) = wait(|| {
         now += STEP;
@@ -437,7 +454,7 @@ fn a_relaunched_client_rejoins_from_its_ticket_once_its_host_confirms() {
 
     // A seat the host gave away is no longer offered, and its ticket goes.
     link.drop_seat(CLIENT);
-    let probe = crate::rejoin_ticket::probe(path.clone(), COMMIT.to_owned());
+    let probe = crate::rejoin_ticket::probe(path.clone(), crate::tests::support::dev_build(COMMIT));
     wait(|| {
         now += STEP;
         let _ = link.pump(&mut host, now);
@@ -773,7 +790,7 @@ fn a_join_to_an_address_nobody_answers_gives_up_within_its_bound() {
     let mut client = Lobby::Client(ClientLobby::within(
         bound,
         silent,
-        COMMIT,
+        &crate::tests::support::dev_build(COMMIT),
         name("Alex"),
         InstallId::new(1),
     ));
@@ -798,7 +815,7 @@ fn a_mismatched_build_is_refused_and_its_seat_stays_open() {
     let mut host = host_lobby(duel());
     let mut client = Lobby::Client(ClientLobby::new(
         &address(&host),
-        "other",
+        &crate::tests::support::dev_build("other"),
         name("Alex"),
         InstallId::new(1),
     ));
@@ -819,7 +836,7 @@ fn a_build_refused_in_the_poll_that_accepts_it_still_hears_the_hosts() {
     let mut host = host_lobby(duel());
     let mut client = Lobby::Client(ClientLobby::new(
         &address(&host),
-        "other",
+        &crate::tests::support::dev_build("other"),
         name("Alex"),
         InstallId::new(1),
     ));
@@ -831,7 +848,8 @@ fn a_build_refused_in_the_poll_that_accepts_it_still_hears_the_hosts() {
             lobby.accept(Duration::ZERO);
             lobby.connections.first().map(|&(member, _)| member)
         });
-        let hello = aftermine_net::JoinMessage::hello("other").encode();
+        let hello =
+            aftermine_net::JoinMessage::hello(&crate::tests::support::dev_build("other")).encode();
         lobby.gathering.receive(member, &hello, Duration::ZERO);
     }
     let reason = wait(|| {
@@ -847,7 +865,7 @@ fn every_machine_sees_who_sits_where_and_a_leaver_frees_the_seat() {
     let mut host = host_lobby(three_humans());
     let mut client = Lobby::Client(ClientLobby::new(
         &address(&host),
-        COMMIT,
+        &crate::tests::support::dev_build(COMMIT),
         name("Alex"),
         InstallId::new(1),
     ));
@@ -880,7 +898,7 @@ fn a_joiner_that_falls_silent_loses_its_seat() {
     let mut host = host_lobby(three_humans());
     let mut client = Lobby::Client(ClientLobby::new(
         &address(&host),
-        COMMIT,
+        &crate::tests::support::dev_build(COMMIT),
         name("Alex"),
         InstallId::new(1),
     ));
@@ -962,15 +980,33 @@ fn connections_past_the_greeting_cap_wait_to_be_accepted() {
         .unwrap();
     assert_eq!(
         hello.trim_end(),
-        aftermine_net::LobbyMessage::hello(COMMIT).encode()
+        aftermine_net::LobbyMessage::hello(&crate::tests::support::dev_build(COMMIT)).encode()
     );
     drop(silent);
 }
 
 #[test]
 fn a_host_needs_its_own_seat_and_another_human_seat() {
-    assert!(ScenarioHost::new("127.0.0.1:0", Scenario::skirmish(), HOST, COMMIT, None).is_err());
-    assert!(ScenarioHost::new("127.0.0.1:0", duel(), PlayerId(2), COMMIT, None).is_err());
+    assert!(
+        ScenarioHost::new(
+            "127.0.0.1:0",
+            Scenario::skirmish(),
+            HOST,
+            &crate::tests::support::dev_build(COMMIT),
+            None
+        )
+        .is_err()
+    );
+    assert!(
+        ScenarioHost::new(
+            "127.0.0.1:0",
+            duel(),
+            PlayerId(2),
+            &crate::tests::support::dev_build(COMMIT),
+            None
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -1075,7 +1111,9 @@ fn a_wildcard_bind_shows_a_reachable_address() {
 #[test]
 fn a_hosted_lobby_announces_itself_with_its_room() {
     let mut host = host_lobby(three_humans());
-    let mut scanner = aftermine_net::Scanner::bind_to("127.0.0.1:0", COMMIT).unwrap();
+    let mut scanner =
+        aftermine_net::Scanner::bind_to("127.0.0.1:0", &crate::tests::support::dev_build(COMMIT))
+            .unwrap();
     host.lobby.advertise_to(scanner.local_addr().unwrap());
     let port: u16 = host
         .lobby
@@ -1120,7 +1158,7 @@ fn hand_hosted(scenario: Scenario) -> (Game, Link, Connection) {
     let game = Game::networked(scenario, CLIENT, NetRole::Client, viewport()).unwrap();
     let home = Home {
         address: "127.0.0.1:9".to_owned(),
-        commit: COMMIT.to_owned(),
+        build: crate::tests::support::dev_build(COMMIT),
         token: Token::new(1),
         host: "Host".to_owned(),
         seat: CLIENT,
@@ -1163,7 +1201,7 @@ fn a_host_naming_a_seat_the_match_lacks_breaks_the_protocol() {
 fn time_the_app_slept_does_not_count_against_the_rejoin_window() {
     let home = Home {
         address: "127.0.0.1:9".to_owned(),
-        commit: COMMIT.to_owned(),
+        build: crate::tests::support::dev_build(COMMIT),
         token: Token::new(1),
         host: "Host".to_owned(),
         seat: CLIENT,

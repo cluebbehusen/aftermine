@@ -74,7 +74,7 @@ fn join(wizard: &Wizard, player: &str) -> Lobby {
     let address = wizard.lan.as_ref().expect("hosting").lobby.address();
     Lobby::Client(ClientLobby::new(
         address,
-        &crate::build_identity().revision,
+        &crate::netplay_build(),
         name(player),
         aftermine_net::InstallId::new(1),
     ))
@@ -428,12 +428,12 @@ fn a_failed_start_frees_its_culprits_chairs_before_anything_can_start_again() {
     let (mut w, mut draft) = hosting();
     let address = w.lan.as_ref().unwrap().lobby.address().to_owned();
     let mut rogue = std::net::TcpStream::connect(address).unwrap();
-    let revision = crate::build_identity().revision;
+    let build = crate::netplay_build();
     let introduce = JoinMessage::Introduce {
         name: name("Rogue"),
         install: aftermine_net::InstallId::new(2),
     };
-    for message in [JoinMessage::hello(&revision), introduce] {
+    for message in [JoinMessage::hello(&build), introduce] {
         writeln!(rogue, "{}", message.encode()).unwrap();
     }
     settle(&mut w, &mut draft, &mut [], |w, _, _| {

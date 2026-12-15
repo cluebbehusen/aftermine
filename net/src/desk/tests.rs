@@ -9,6 +9,14 @@ const A: PlayerId = PlayerId(1);
 const B: PlayerId = PlayerId(2);
 const COMMIT: &str = "abc";
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 fn secs(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
 }
@@ -22,7 +30,7 @@ fn session() -> HostSession {
 }
 
 fn desk() -> Desk {
-    Desk::new(COMMIT)
+    Desk::new(&dev(COMMIT))
 }
 
 /// Runs the host `ticks` ticks with every client acknowledging.
@@ -99,7 +107,11 @@ impl Call {
 fn a_probe_hears_whether_its_seat_is_still_in_play() {
     let mut session = session();
     session.disconnected(A, secs(1));
-    let mut call = Call::new(desk(), Visit::probe(COMMIT, token(A), secs(1)), secs(1));
+    let mut call = Call::new(
+        desk(),
+        Visit::probe(&dev(COMMIT), token(A), secs(1)),
+        secs(1),
+    );
     call.settle(&mut session, secs(1));
     assert_eq!(call.heard, [VisitEvent::Waiting]);
     assert_eq!(
@@ -111,13 +123,17 @@ fn a_probe_hears_whether_its_seat_is_still_in_play() {
     assert!(session.waiting(), "a probe changes nothing");
 
     session.drop_seat(A);
-    let mut call = Call::new(desk(), Visit::probe(COMMIT, token(A), secs(1)), secs(1));
+    let mut call = Call::new(
+        desk(),
+        Visit::probe(&dev(COMMIT), token(A), secs(1)),
+        secs(1),
+    );
     call.settle(&mut session, secs(1));
     assert_eq!(call.ended, Some(VisitEnd::Gone(GoneReason::SeatTaken)));
 
     let mut call = Call::new(
         desk(),
-        Visit::probe(COMMIT, Token::new(1), secs(1)),
+        Visit::probe(&dev(COMMIT), Token::new(1), secs(1)),
         secs(1),
     );
     call.settle(&mut session, secs(1));
@@ -128,7 +144,11 @@ fn a_probe_hears_whether_its_seat_is_still_in_play() {
     );
 
     session.conclude();
-    let mut call = Call::new(desk(), Visit::probe(COMMIT, token(B), secs(1)), secs(1));
+    let mut call = Call::new(
+        desk(),
+        Visit::probe(&dev(COMMIT), token(B), secs(1)),
+        secs(1),
+    );
     call.settle(&mut session, secs(1));
     assert_eq!(
         call.ended,
@@ -143,7 +163,11 @@ fn a_rejoining_client_restores_the_match_and_takes_its_seat_back() {
     play(&mut session, 30, secs(0));
     session.disconnected(A, secs(1));
     session.poll(secs(1));
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(1)), secs(1));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(1)),
+        secs(1),
+    );
     call.settle(&mut session, secs(1));
     assert_eq!(
         call.events,
@@ -192,7 +216,11 @@ fn a_rejoining_client_restores_the_match_and_takes_its_seat_back() {
 #[test]
 fn a_rejoin_replaces_a_connection_the_host_still_trusts() {
     let mut session = session();
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     call.settle(&mut session, secs(0));
     assert!(session.is_rejoining(A));
     assert_eq!(session.poll(secs(0)), [HostEvent::Lost { seat: A }]);
@@ -207,7 +235,11 @@ fn a_rejoin_replaces_a_connection_the_host_still_trusts() {
 fn a_restore_that_disagrees_or_stalls_leaves_the_match_waiting() {
     let mut session = session();
     session.disconnected(A, secs(0));
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     call.settle(&mut session, secs(0));
     let tick = session.tick();
     call.desk
@@ -223,7 +255,11 @@ fn a_restore_that_disagrees_or_stalls_leaves_the_match_waiting() {
     );
     assert!(session.waiting() && !session.is_rejoining(A));
 
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(1)), secs(1));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(1)),
+        secs(1),
+    );
     call.settle(&mut session, secs(1));
     let tick = session.tick();
     call.desk
@@ -244,7 +280,11 @@ fn a_restore_that_disagrees_or_stalls_leaves_the_match_waiting() {
 fn a_connection_closed_mid_restore_leaves_the_match_waiting() {
     let mut session = session();
     session.disconnected(A, secs(0));
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     call.settle(&mut session, secs(0));
     let tick = session.tick();
     call.desk
@@ -265,12 +305,16 @@ fn a_connection_closed_mid_restore_leaves_the_match_waiting() {
 fn a_second_rejoin_for_a_seat_turns_the_first_visitor_away() {
     let mut session = session();
     session.disconnected(A, secs(0));
-    let mut first = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut first = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     first.settle(&mut session, secs(0));
     assert!(session.is_rejoining(A), "premise: the first rejoin began");
     let mut second = Call::new(
         first.desk,
-        Visit::rejoin(COMMIT, token(A), secs(0)),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
         secs(0),
     );
     second.settle(&mut session, secs(0));
@@ -295,7 +339,11 @@ fn a_second_rejoin_for_a_seat_turns_the_first_visitor_away() {
 fn a_seat_dropped_mid_rejoin_turns_the_visitor_away() {
     let mut session = session();
     session.disconnected(A, secs(0));
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     call.settle(&mut session, secs(0));
     session.drop_seat(A);
     call.settle(&mut session, secs(0));
@@ -317,7 +365,7 @@ fn newcomers_other_builds_and_idlers_are_turned_away() {
     desk.receive(
         &mut session,
         newcomer,
-        &JoinMessage::hello(COMMIT).encode(),
+        &JoinMessage::hello(&dev(COMMIT)).encode(),
         secs(0),
     );
     let name = PlayerName::new("Sam").unwrap();
@@ -340,7 +388,7 @@ fn newcomers_other_builds_and_idlers_are_turned_away() {
     desk.receive(
         &mut session,
         stranger,
-        &JoinMessage::hello("zzz").encode(),
+        &JoinMessage::hello(&dev("zzz")).encode(),
         secs(0),
     );
     let idler = desk.connected(secs(0));
@@ -375,7 +423,11 @@ fn the_desk_heartbeats_a_visitor_it_has_nothing_to_say_to() {
 fn a_large_snapshot_gets_time_to_cross_a_slow_link() {
     let mut session = session();
     session.disconnected(A, secs(0));
-    let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+    let mut call = Call::new(
+        desk(),
+        Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+        secs(0),
+    );
     call.settle(&mut session, secs(0));
     let big = vec![7; 4 << 20];
     let tick = session.tick();
@@ -399,7 +451,11 @@ fn a_snapshot_no_client_would_accept_turns_the_rejoin_away() {
     for size in [0, too_big] {
         let mut session = session();
         session.disconnected(A, secs(0));
-        let mut call = Call::new(desk(), Visit::rejoin(COMMIT, token(A), secs(0)), secs(0));
+        let mut call = Call::new(
+            desk(),
+            Visit::rejoin(&dev(COMMIT), token(A), secs(0)),
+            secs(0),
+        );
         call.settle(&mut session, secs(0));
         let tick = session.tick();
         call.desk.send_snapshot(

@@ -2464,7 +2464,7 @@ impl Wizard {
             self.notice = Some(Notice::Text("This map has no seats"));
             return;
         }
-        match HostLobby::open(&self.lan_bind, &crate::build_identity().revision, scenario) {
+        match HostLobby::open(&self.lan_bind, &crate::netplay_build(), scenario) {
             Ok(lobby) => {
                 self.lan = Some(Box::new(LanHost {
                     lobby,

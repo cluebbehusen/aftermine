@@ -52,16 +52,17 @@ keys can be rebound in Settings > Controls.
 
 Continue resumes the latest autosave or named save, paused where it stopped.
 Finished matches are kept as replays you can watch and scrub from the Replays
-shelf. Saves from earlier builds still load. Replays from other builds don't,
-while Aftermine is pre-launch. [`docs/versioning.md`](docs/versioning.md)
-explains what changes at launch.
+shelf. Saves from earlier builds still load. Replays recorded under other game
+rules don't play; [`docs/versioning.md`](docs/versioning.md) explains when the
+rules' version changes.
 
 ## LAN play
 
 The host switches match setup to LAN, which opens the other seats and shows the
 address to join. Other players pick Join match and choose the host from the
 list, or type its address. Tailscale and other routed networks need the typed
-address. Until launch, every machine must run a build of the same commit.
+address. Copies of a release play together when they share its game rules, and
+builds from source need the same commit.
 
 ## Architecture
 

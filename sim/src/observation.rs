@@ -21,8 +21,8 @@ use chassis::Tick;
 use chassis::grid::TilePos;
 use serde::{Deserialize, Serialize};
 
-/// Schema version for serialized observation snapshots. It stays fixed
-/// before launch; `docs/versioning.md` says what it will gate after.
+/// Schema version for serialized observation snapshots. It gates nothing
+/// yet; `docs/versioning.md` says when versions move.
 pub const OBSERVATION_VERSION: u32 = 1;
 
 /// An own passenger that remains alive but is unavailable for new assignments.
