@@ -87,10 +87,21 @@ debug = "line-tables-only"
 # without env-toggled rebuilds, and a toggle invalidates the entire
 # release fingerprint set — the artifact churn that inflates target/.
 # Thin LTO inlines across crates for about 3% fewer instructions at almost
-# no build cost; fat LTO saved little more and nearly tripled build time.
+# no build cost; fat LTO nearly triples build time, so only `dist` uses it.
 [profile.release]
 debug = "line-tables-only"
 lto = "thin"
+
+# What a store build ships: fat LTO and one codegen unit make the binary
+# about a third smaller and slightly faster. The binary is stripped and its
+# symbols go to a dSYM beside it, which turns crash-report frames back into
+# names. `panic` stays `unwind`: the shell catches panics.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+split-debuginfo = "packed"
+strip = "symbols"
 
 [profile.dev.package."*"]
 opt-level = 3

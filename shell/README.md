@@ -147,5 +147,20 @@ fatal error happens. A panic during a tick also leaves a crash dump with the
 match's commands. Settings offers **Open diagnostics folder** (not on iPad) and
 **Export diagnostic report**. Reports stay on the device.
 
+An Xcode archive builds the `dist` profile: fat LTO, and a stripped binary whose
+symbols go to a dSYM the archive keeps. A panic from such a build names no
+functions in its backtrace text, so the report also records its frame addresses
+and the address `capture_frames` was loaded at. With the build's dSYM, `atos`
+names the frames:
+
+```sh
+dwarf=$(echo Aftermine.app.dSYM/Contents/Resources/DWARF/*)
+static=0x$(nm -C "$dwarf" |
+  grep -E ' aftermine_kit::diagnostics::capture_frames(::h[0-9a-f]+)?$' |
+  cut -d' ' -f1)
+load=$(printf '%#x' $((ANCHOR - static + 0x100000000)))
+atos -o "$dwarf" -arch arm64 -l "$load" ADDRESSES...
+```
+
 The [shell architecture](../docs/shell-architecture.md) covers save durability,
 retention and timing.

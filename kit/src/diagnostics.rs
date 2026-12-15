@@ -30,6 +30,7 @@ const RECENT_FRAMES: usize = 60;
 const MAX_INCIDENTS: usize = 16;
 const MAX_LOG_BYTES: usize = 1024 * 1024;
 const MAX_BACKTRACE_BYTES: usize = 32 * 1024;
+const MAX_FRAMES: usize = 128;
 /// Long enough to outlast a slow `fsync` in another incident write.
 const WRITE_WAIT: Duration = Duration::from_secs(5);
 const SEATS: usize = aftermine_sim::scenario::MAX_PLAYERS;
@@ -412,7 +413,13 @@ impl Inner {
         }
     }
 
-    fn record_panic(&self, message: &str, location: Option<&str>, backtrace: String) {
+    fn record_panic(
+        &self,
+        message: &str,
+        location: Option<&str>,
+        backtrace: String,
+        frames: &Value,
+    ) {
         let thread = std::thread::current();
         let mut details = Map::new();
         details.insert(
@@ -421,6 +428,7 @@ impl Inner {
                 "message": message,
                 "location": location,
                 "backtrace": truncate(backtrace, MAX_BACKTRACE_BYTES),
+                "frames": frames,
             }),
         );
         self.record(self.incident("panic", thread.name().unwrap_or("unnamed"), details));
@@ -567,6 +575,24 @@ fn lock_briefly_for<T>(mutex: &Mutex<T>, wait: Duration) -> Option<MutexGuard<'_
             Err(TryLockError::WouldBlock) => return None,
         }
     }
+}
+
+/// The stack's code addresses, and the address this function itself was
+/// loaded at. A store build ships stripped, so its backtrace text names
+/// nothing; the anchor's offset from its address in the build's dSYM gives
+/// the load slide, and `atos` then turns each address back into a name.
+fn capture_frames() -> Value {
+    let anchor = (capture_frames as fn() -> Value as *const ()).addr();
+    let mut addresses = Vec::new();
+    backtrace::trace(|frame| {
+        // Some unwinders end the stack with a null frame, which names nothing.
+        let address = frame.ip().addr();
+        if address != 0 {
+            addresses.push(format!("{address:#x}"));
+        }
+        addresses.len() < MAX_FRAMES
+    });
+    json!({ "anchor": format!("{anchor:#x}"), "addresses": addresses })
 }
 
 fn truncate(mut text: String, limit: usize) -> String {
@@ -728,6 +754,7 @@ impl Monitor {
                         message,
                         location.as_deref(),
                         std::backtrace::Backtrace::force_capture().to_string(),
+                        &capture_frames(),
                     );
                 }
                 previous(info);

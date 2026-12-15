@@ -38,7 +38,18 @@ case "$PLATFORM_NAME" in
         ;;
 esac
 
-if [ "$CONFIGURATION" = "Release" ]; then
+# An archive (Xcode's install action) is what ships to a store, so it builds
+# the `dist` profile and hands Xcode the binary's dSYM, which the archive
+# keeps and App Store Connect symbolicates with. Runs on a device stay on the
+# faster release profile.
+if [ "$CONFIGURATION" = "Release" ] && [ "${ACTION:-}" = "install" ]; then
+    cargo build -p aftermine-shell --target "$TARGET" --locked --profile dist
+    BUILT="target/$TARGET/dist/Aftermine"
+    DSYM="$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"
+    rm -rf "$DSYM"
+    mkdir -p "$DWARF_DSYM_FOLDER_PATH"
+    cp -RL "$BUILT.dSYM" "$DSYM"
+elif [ "$CONFIGURATION" = "Release" ]; then
     cargo build -p aftermine-shell --target "$TARGET" --locked --release
     BUILT="target/$TARGET/release/Aftermine"
 else

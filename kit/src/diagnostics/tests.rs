@@ -93,7 +93,7 @@ fn a_panic_while_writing_an_incident_does_not_wait_on_its_own_lock() {
     let started = Instant::now();
     monitor
         .inner
-        .record_panic("inside a write", None, "backtrace".into());
+        .record_panic("inside a write", None, "backtrace".into(), &Value::Null);
     assert!(started.elapsed() < WRITE_WAIT / 2);
     assert_eq!(incidents(&root)[0]["panic"]["message"], "inside a write");
     drop(outer);
@@ -212,9 +212,12 @@ fn panics_record_their_message_location_and_bounded_backtrace() {
         Monitor::start_with(Some(root.clone()), build(), Duration::from_secs(60)).unwrap();
     monitor.frame(context(5));
     let simulation = monitor.stage(Stage::Simulation, 5).unwrap();
-    monitor
-        .inner
-        .record_panic("boom", Some("sim/src/tick.rs:1:2"), "é".repeat(20_000));
+    monitor.inner.record_panic(
+        "boom",
+        Some("sim/src/tick.rs:1:2"),
+        "é".repeat(20_000),
+        &capture_frames(),
+    );
     let log = incidents(&root);
     let panic = &log[0];
     assert_eq!(panic["kind"], "panic");
@@ -226,6 +229,13 @@ fn panics_record_their_message_location_and_bounded_backtrace() {
     assert_eq!(panic["panic"]["location"], "sim/src/tick.rs:1:2");
     let backtrace = panic["panic"]["backtrace"].as_str().unwrap();
     assert!(!backtrace.is_empty() && backtrace.len() <= MAX_BACKTRACE_BYTES);
+    let frames = &panic["panic"]["frames"];
+    let addresses = frames["addresses"].as_array().unwrap();
+    assert!(!addresses.is_empty() && addresses.len() <= MAX_FRAMES);
+    for address in addresses.iter().chain([&frames["anchor"]]) {
+        let hex = address.as_str().unwrap().strip_prefix("0x").unwrap();
+        assert!(u64::from_str_radix(hex, 16).unwrap() > 0, "{address}");
+    }
     assert_eq!(panic["main"]["stage"], "simulation");
     assert_eq!(panic["main"]["tick"], 5);
     drop(simulation);
@@ -289,6 +299,12 @@ fn an_installed_monitor_records_a_panic_before_its_process_dies() {
             .contains("diagnostics")
     );
     assert!(!panic["panic"]["backtrace"].as_str().unwrap().is_empty());
+    assert!(
+        !panic["panic"]["frames"]["addresses"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(panic["main"]["stage"], "simulation");
     assert_eq!(panic["main"]["tick"], 77);
     std::fs::remove_dir_all(root).unwrap();
