@@ -6,7 +6,7 @@
 use aftermine_kit::controller::{SeatController, record_events, seat_controllers};
 use aftermine_kit::{GameReplay, bot_execution, runner};
 use aftermine_net::{
-    ClientEnd, ClientSession, Connection, Desk, DeskEvent, Guest, GuestEvent, HostEvent,
+    Build, ClientEnd, ClientSession, Connection, Desk, DeskEvent, Guest, GuestEvent, HostEvent,
     HostSession, InstallId, JoinMessage, Listener, LobbyMessage, PROGRESS_TIMEOUT, PlayerName,
     RoomSeat, SILENCE_TIMEOUT, SeatHolder, SeatNotice, SeatState, StartBarrier, StartContent,
     Token, Visit, VisitEvent, reports_hash, same_build,
@@ -573,9 +573,9 @@ fn a_lost_client_rejoins_from_a_snapshot_and_stays_in_sync() {
 
     // The handshake, in memory: the snapshot is the host's world as JSON.
     let now = net.now;
-    let mut desk = Desk::new("test");
+    let mut desk = Desk::new(&dev("test"));
     let visitor = desk.connected(now);
-    let mut visit = Visit::rejoin("test", Token::new(u128::from(gone.0)), now);
+    let mut visit = Visit::rejoin(&dev("test"), Token::new(u128::from(gone.0)), now);
     let mut restored = None;
     let mut admitted = false;
     while !admitted {
@@ -644,7 +644,7 @@ fn a_lost_client_rejoins_from_a_snapshot_and_stays_in_sync() {
 fn seated_guest(scenario: &Scenario, seat: PlayerId, now: Duration) -> Guest {
     let name = |seat: u8| PlayerName::new(&format!("Player {seat}")).unwrap();
     let mut guest = Guest::new(
-        "test",
+        &dev("test"),
         name(seat.0),
         InstallId::new(u128::from(seat.0)),
         now,
@@ -668,7 +668,7 @@ fn seated_guest(scenario: &Scenario, seat: PlayerId, now: Duration) -> Guest {
         })
         .collect();
     for message in [
-        LobbyMessage::hello("test"),
+        LobbyMessage::hello(&dev("test")),
         LobbyMessage::Map {
             scenario: Box::new(scenario.clone()),
         },
@@ -813,9 +813,17 @@ fn send_to_seats(seated: &[Connection], lines: Vec<(PlayerId, String)>) {
     }
 }
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 #[test]
 fn a_match_starts_and_stays_in_sync_over_tcp() {
-    const COMMIT: &str = "lockstep-test";
+    let build = dev("lockstep-test");
     let scenario = scenario();
     let clock = Instant::now();
     let listener = Listener::bind("127.0.0.1:0").unwrap();
@@ -824,7 +832,7 @@ fn a_match_starts_and_stays_in_sync_over_tcp() {
         .iter()
         .map(|_| {
             let connection = Connection::connect_any(address, Duration::from_secs(5)).unwrap();
-            connection.send(&JoinMessage::hello(COMMIT).encode());
+            connection.send(&JoinMessage::hello(&build).encode());
             connection
         })
         .collect();
@@ -838,12 +846,18 @@ fn a_match_starts_and_stays_in_sync_over_tcp() {
                 protocol,
                 sim,
                 commit,
+                release,
             } = JoinMessage::decode(&recv(&connection)).unwrap()
             else {
                 panic!("a client opens with Hello");
             };
-            assert!(same_build(protocol, sim, &commit, COMMIT));
-            connection.send(&LobbyMessage::hello(COMMIT).encode());
+            assert!(same_build(
+                protocol,
+                sim,
+                &Build { commit, release },
+                &build
+            ));
+            connection.send(&LobbyMessage::hello(&build).encode());
             connection
         })
         .collect();
@@ -852,11 +866,17 @@ fn a_match_starts_and_stays_in_sync_over_tcp() {
             protocol,
             sim,
             commit,
+            release,
         } = LobbyMessage::decode(&recv(connection)).unwrap()
         else {
             panic!("the host answers with Hello");
         };
-        assert!(same_build(protocol, sim, &commit, COMMIT));
+        assert!(same_build(
+            protocol,
+            sim,
+            &Build { commit, release },
+            &build
+        ));
     }
 
     let mut host = Machine::new(&scenario, HOST);

@@ -91,7 +91,7 @@ fn join(wizard: &Wizard, player: &str, install: InstallId) -> Lobby {
     let address = wizard.lan.as_ref().expect("hosting").lobby.address();
     Lobby::Client(ClientLobby::new(
         address,
-        &crate::build_identity().revision,
+        &crate::netplay_build(),
         name(player),
         install,
     ))

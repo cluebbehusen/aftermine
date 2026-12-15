@@ -117,7 +117,7 @@ impl LobbyScreen {
     pub fn discovering(mut self) -> Self {
         self.discover = true;
         if let Face::Join { scan, .. } = &mut self.face {
-            *scan = match Scanner::bind(&crate::build_identity().revision) {
+            *scan = match Scanner::bind(&crate::netplay_build()) {
                 Ok(scanner) => Scan::Listening(Box::new(scanner)),
                 Err(_) => Scan::Failed,
             };

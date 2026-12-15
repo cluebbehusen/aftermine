@@ -322,3 +322,11 @@ pub(crate) fn assert_press_contract<O: PartialEq + Debug>(
         }
     }
 }
+
+/// A dev build of `commit`, as LAN peers see it.
+pub(crate) fn dev_build(commit: &str) -> aftermine_net::Build {
+    aftermine_net::Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}

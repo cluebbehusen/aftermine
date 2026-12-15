@@ -6,7 +6,7 @@
 //! and sends what it queues.
 
 use crate::host::HostSession;
-use crate::message::{GoneReason, JoinMessage, LobbyMessage, same_build};
+use crate::message::{Build, GoneReason, JoinMessage, LobbyMessage, same_build};
 use crate::snapshot;
 use crate::{GREETING_TIMEOUT, HEARTBEAT_INTERVAL, MAX_JOIN_LINE_BYTES, START_TIMEOUT};
 use aftermine_sim::{PlayerId, Tick};
@@ -72,7 +72,7 @@ struct Visitor {
 /// The host's half of probes and rejoins.
 #[derive(Debug)]
 pub struct Desk {
-    commit: String,
+    build: Build,
     visitors: Vec<Visitor>,
     next_id: u64,
     attempt: u32,
@@ -81,10 +81,10 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// A desk for the match of build `commit`.
-    pub fn new(commit: &str) -> Self {
+    /// A desk for the match of build `build`.
+    pub fn new(build: &Build) -> Self {
         Self {
-            commit: commit.to_owned(),
+            build: build.clone(),
             visitors: Vec::new(),
             next_id: 0,
             attempt: 0,
@@ -104,7 +104,7 @@ impl Desk {
             sent: now,
             spoke: false,
         });
-        self.send(id, LobbyMessage::hello(&self.commit).encode());
+        self.send(id, LobbyMessage::hello(&self.build).encode());
         id
     }
 
@@ -132,8 +132,18 @@ impl Desk {
                     protocol,
                     sim,
                     commit,
+                    release,
                 }),
-            ) if same_build(protocol, sim, &commit, &self.commit) => {
+            ) if same_build(
+                protocol,
+                sim,
+                &Build {
+                    commit: commit.clone(),
+                    release,
+                },
+                &self.build,
+            ) =>
+            {
                 self.visitors[index].stage = Stage::Asking;
             }
             (Stage::Asking, Ok(JoinMessage::Probe { token })) => {

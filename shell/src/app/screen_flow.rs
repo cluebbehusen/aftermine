@@ -459,9 +459,9 @@ fn lobby_frame(
             app.config.set_name(&name);
             let install = app.config.install_id();
             app.save_settings();
-            let commit = crate::build_identity().revision;
+            let build = crate::netplay_build();
             *lobby = crate::screens::lobby::LobbyScreen::waiting(crate::netplay::Lobby::Client(
-                crate::netplay::ClientLobby::new(&address, &commit, name, install),
+                crate::netplay::ClientLobby::new(&address, &build, name, install),
             ))
             .discovering();
         }
@@ -511,7 +511,7 @@ fn offer_rejoin(app: &mut App, home: &mut HomeScreen) {
         && now >= app.next_probe
         && let Some(path) = crate::paths::rejoin_ticket()
     {
-        let probe = crate::rejoin_ticket::probe(path, crate::build_identity().revision);
+        let probe = crate::rejoin_ticket::probe(path, crate::netplay_build());
         app.probe = Some((probe, now));
     }
 }
@@ -619,7 +619,8 @@ fn home_frame(app: &mut App, mut home: HomeScreen, events: &[RawEvent], dt: f32)
     } else if out == screens::home::Out::Rejoin
         && let Some(ticket) = &app.offer
     {
-        let returning = crate::netplay::Returning::new(ticket, app.clock.elapsed());
+        let returning =
+            crate::netplay::Returning::new(ticket, &crate::netplay_build(), app.clock.elapsed());
         Screen::Lobby {
             screen: Box::new(crate::screens::lobby::LobbyScreen::waiting(
                 crate::netplay::Lobby::Rejoin(Box::new(returning)),

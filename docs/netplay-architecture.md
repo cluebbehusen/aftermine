@@ -7,12 +7,12 @@ page is the contract between host and clients. Module entry points are in the
 
 ## Joining and starting
 
-- Each side opens with `Hello`, carrying `PROTOCOL_VERSION`, `SIM_VERSION` and
-  the build commit, and hangs up if the other side's do not match. Hello's shape
-  never changes, so mismatched builds can still explain the refusal. Before
-  launch the versions stay fixed and the commit decides
-  ([versioning](versioning.md)). Local changes on top of a matching commit are
-  the players' responsibility.
+- Each side opens with `Hello`, carrying `PROTOCOL_VERSION`, `SIM_VERSION`, the
+  build commit and whether the release process built it, and hangs up if the
+  other side's do not match: the same versions, and either two release builds or
+  the same commit ([versioning](versioning.md)). Hello's shape stays fixed from
+  the first release on, so mismatched builds can still explain the refusal.
+  Local changes on top of a matching commit are the players' responsibility.
 - After a matching Hello the client sends `Introduce` with its name and its
   `InstallId`, a random identifier the installation keeps; the host never relays
   the identifier, and uses it only to give a player back their seat when a saved
@@ -137,9 +137,9 @@ page is the contract between host and clients. Module entry points are in the
   /24, since macOS can refuse the limited address when several interfaces are up
   and std cannot read a netmask. A joining player's `Scanner` lists what it
   hears, dropping a lobby unheard for `BEACON_EXPIRY`.
-- A beacon opens with fields whose shape never changes (a tag, the protocol and
-  sim versions, the commit, and the host's name), so a lobby of another build
-  still lists, marked unjoinable.
+- A beacon opens with fields whose shape stays fixed from the first release on
+  (a tag, the protocol and sim versions, the commit, the release flag and the
+  host's name), so a lobby of another build still lists, marked unjoinable.
 - Broadcasts stay on the local network, so a routed network such as Tailscale
   needs a typed address. iOS sends and receives broadcasts only for apps with
   Apple's multicast entitlement; elsewhere a refused socket leaves discovery

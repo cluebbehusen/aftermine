@@ -424,8 +424,8 @@ fn a_save_from_another_sim_that_no_longer_reads_is_refused_as_such() {
 
 #[test]
 fn a_save_this_sim_wrote_under_other_stats_loads_fitted_too() {
-    // Every pre-launch build stamps one sim version, so a save carried
-    // across a stats change keeps its stamp.
+    // Every build between two releases stamps one sim version, so a save
+    // carried across a stats change keeps its stamp.
     let path = Fixture::new();
     let mut original = Game::new(Scenario::skirmish()).unwrap();
     original.advance_ticks(121);

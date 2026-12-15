@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum JoinMessage {
-    /// The client's wire protocol, sim and build commit. Its shape never
-    /// changes, so mismatched builds can still read each other's Hello.
+    /// The client's wire protocol, sim and [`Build`]. Its shape stays fixed
+    /// from the first release on, so mismatched builds can still read each
+    /// other's Hello.
     Hello {
         /// The client's [`PROTOCOL_VERSION`].
         protocol: u32,
@@ -22,6 +23,8 @@ pub enum JoinMessage {
         sim: u32,
         /// The commit the client was built from.
         commit: String,
+        /// Whether the release process built the client.
+        release: bool,
     },
     /// The player's name, sent once, after a host Hello that matched.
     Introduce {
@@ -61,8 +64,8 @@ pub enum JoinMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LobbyMessage {
-    /// The host's wire protocol, sim and build commit, in the same fixed
-    /// shape as the client's Hello.
+    /// The host's wire protocol, sim and [`Build`], in the same fixed shape
+    /// as the client's Hello.
     Hello {
         /// The host's [`PROTOCOL_VERSION`].
         protocol: u32,
@@ -70,6 +73,8 @@ pub enum LobbyMessage {
         sim: u32,
         /// The commit the host was built from.
         commit: String,
+        /// Whether the release process built the host.
+        release: bool,
     },
     /// The map the lobby plays, sent once after the host accepts the
     /// client's Introduce. The map stays fixed while the lobby is open.
@@ -192,32 +197,56 @@ pub enum SeatHolder {
     },
 }
 
+/// What a build says about itself in Hello and in its beacon, beside the
+/// protocol and sim versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Build {
+    /// The commit it was built from.
+    pub commit: String,
+    /// Whether the release process built it. A release build pairs with any
+    /// other release build of the same protocol and sim versions, so a patch
+    /// that leaves both alone still plays with the release before it.
+    pub release: bool,
+}
+
+impl Build {
+    /// Whether builds `self` and `other` may play together, given the same
+    /// protocol and sim versions: both are releases, or both come from the
+    /// same commit.
+    pub fn pairs_with(&self, other: &Self) -> bool {
+        (self.release && other.release) || self.commit == other.commit
+    }
+}
+
 impl JoinMessage {
     /// This build's Hello.
-    pub fn hello(commit: &str) -> Self {
+    pub fn hello(build: &Build) -> Self {
         Self::Hello {
             protocol: PROTOCOL_VERSION,
             sim: SIM_VERSION,
-            commit: commit.to_owned(),
+            commit: build.commit.clone(),
+            release: build.release,
         }
     }
 }
 
 impl LobbyMessage {
     /// This build's Hello.
-    pub fn hello(commit: &str) -> Self {
+    pub fn hello(build: &Build) -> Self {
         Self::Hello {
             protocol: PROTOCOL_VERSION,
             sim: SIM_VERSION,
-            commit: commit.to_owned(),
+            commit: build.commit.clone(),
+            release: build.release,
         }
     }
 }
 
-/// Whether a peer's Hello matches this build: the same protocol and sim
-/// versions and, before launch, the same commit.
-pub fn same_build(protocol: u32, sim: u32, peer_commit: &str, commit: &str) -> bool {
-    protocol == PROTOCOL_VERSION && sim == SIM_VERSION && peer_commit == commit
+/// Whether a peer's Hello matches this build `own`: the same protocol and
+/// sim versions, and a [`Build`] that pairs with it.
+pub fn same_build(protocol: u32, sim: u32, peer: &Build, own: &Build) -> bool {
+    protocol == PROTOCOL_VERSION && sim == SIM_VERSION && peer.pairs_with(own)
 }
 
 /// A line a client sends to the host.

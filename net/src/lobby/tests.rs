@@ -3,6 +3,14 @@ use crate::START_TIMEOUT;
 use aftermine_sim::scenario::{BotDifficulty, BotStance};
 
 const COMMIT: &str = "abc";
+
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
 const HOST: PlayerId = PlayerId(0);
 const HASH: u64 = 0xfeed;
 
@@ -79,8 +87,13 @@ struct Lan {
 
 impl Lan {
     fn new() -> Self {
+        Self::hosting(&dev(COMMIT))
+    }
+
+    /// A lobby hosted by build `build`.
+    fn hosting(build: &Build) -> Self {
         Self {
-            host: Gathering::new(COMMIT, &map()),
+            host: Gathering::new(build, &map()),
             guests: Vec::new(),
             ended: Vec::new(),
             events: Vec::new(),
@@ -88,18 +101,18 @@ impl Lan {
         }
     }
 
-    /// Connects a guest of build `commit` named `player`.
-    fn connect(&mut self, player: &str, commit: &str) -> usize {
+    /// Connects a guest of build `build` named `player`.
+    fn connect(&mut self, player: &str, build: &Build) -> usize {
         let member = self.host.connected(self.now);
         let install = install(self.guests.len());
         self.guests
-            .push((member, Guest::new(commit, name(player), install, self.now)));
+            .push((member, Guest::new(build, name(player), install, self.now)));
         self.ended.push(None);
         self.guests.len() - 1
     }
 
     fn join(&mut self, player: &str) -> usize {
-        self.connect(player, COMMIT)
+        self.connect(player, &dev(COMMIT))
     }
 
     fn member(&self, guest: usize) -> MemberId {
@@ -223,9 +236,9 @@ fn a_probe_or_rejoin_at_a_lobby_hears_there_is_no_match() {
             token: Token::new(1),
         },
     ] {
-        let mut host = Gathering::new(COMMIT, &map());
+        let mut host = Gathering::new(&dev(COMMIT), &map());
         let member = host.connected(secs(0));
-        host.receive(member, &JoinMessage::hello(COMMIT).encode(), secs(0));
+        host.receive(member, &JoinMessage::hello(&dev(COMMIT)).encode(), secs(0));
         host.take_outgoing();
         host.receive(member, &ask.encode(), secs(0));
         assert_eq!(
@@ -245,9 +258,9 @@ fn a_probe_or_rejoin_at_a_lobby_hears_there_is_no_match() {
 
 #[test]
 fn a_guest_hears_the_match_already_started() {
-    let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+    let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
     guest
-        .receive(&LobbyMessage::hello(COMMIT).encode(), secs(0))
+        .receive(&LobbyMessage::hello(&dev(COMMIT)).encode(), secs(0))
         .unwrap();
     assert_eq!(
         guest.receive(&LobbyMessage::Underway.encode(), secs(0)),
@@ -258,7 +271,7 @@ fn a_guest_hears_the_match_already_started() {
 #[test]
 fn a_member_of_another_build_is_dropped_and_its_guest_says_why() {
     let mut lan = Lan::new();
-    let other = lan.connect("Alex", "xyz");
+    let other = lan.connect("Alex", &dev("xyz"));
     lan.settle();
     assert_eq!(
         lan.ended[other],
@@ -272,6 +285,22 @@ fn a_member_of_another_build_is_dropped_and_its_guest_says_why() {
             member: lan.member(other),
         }]
     );
+}
+
+#[test]
+fn release_builds_of_different_commits_join_each_other() {
+    let release = |commit: &str| Build {
+        commit: commit.to_owned(),
+        release: true,
+    };
+    let mut lan = Lan::hosting(&release(COMMIT));
+    let alex = lan.connect("Alex", &release("xyz"));
+    lan.settle();
+    assert_eq!(lan.ended[alex], None);
+    assert!(matches!(
+        lan.take_events().as_slice(),
+        [LobbyEvent::Joined { .. }]
+    ));
 }
 
 #[test]
@@ -330,7 +359,7 @@ fn members_that_never_introduce_or_fall_silent_are_dropped() {
 
 #[test]
 fn the_host_heartbeats_only_joined_members_it_has_been_quiet_with() {
-    let mut host = Gathering::new(COMMIT, &map());
+    let mut host = Gathering::new(&dev(COMMIT), &map());
     let member = host.connected(secs(0));
     host.take_outgoing();
     assert!(host.poll(secs(1)).is_empty());
@@ -338,7 +367,7 @@ fn the_host_heartbeats_only_joined_members_it_has_been_quiet_with() {
         host.take_outgoing().is_empty(),
         "no heartbeat before joining"
     );
-    host.receive(member, &JoinMessage::hello(COMMIT).encode(), secs(1));
+    host.receive(member, &JoinMessage::hello(&dev(COMMIT)).encode(), secs(1));
     let introduce = JoinMessage::Introduce {
         name: name("Alex"),
         install: install(0),
@@ -355,7 +384,7 @@ fn the_host_heartbeats_only_joined_members_it_has_been_quiet_with() {
 
 #[test]
 fn a_member_that_breaks_the_protocol_is_dropped() {
-    let hello = JoinMessage::hello(COMMIT).encode();
+    let hello = JoinMessage::hello(&dev(COMMIT)).encode();
     let introduce = JoinMessage::Introduce {
         name: name("Alex"),
         install: install(0),
@@ -373,7 +402,7 @@ fn a_member_that_breaks_the_protocol_is_dropped() {
         (vec![hello.clone()], long),
         (vec![hello.clone(), introduce.clone()], introduce.clone()),
     ] {
-        let mut host = Gathering::new(COMMIT, &map());
+        let mut host = Gathering::new(&dev(COMMIT), &map());
         let member = host.connected(secs(0));
         for earlier in &before {
             host.receive(member, earlier, secs(0));
@@ -389,7 +418,7 @@ fn a_member_that_breaks_the_protocol_is_dropped() {
         assert!(host.poll(secs(0)).is_empty(), "a dropped member is ignored");
     }
 
-    let mut host = Gathering::new(COMMIT, &map());
+    let mut host = Gathering::new(&dev(COMMIT), &map());
     let member = host.connected(secs(0));
     host.receive(member, &hello, secs(0));
     host.receive(member, &introduce, secs(0));
@@ -689,9 +718,9 @@ fn an_introduction_during_a_start_waits_for_its_outcome() {
 #[test]
 fn a_guest_refuses_a_room_that_does_not_fit_the_map_or_seat_it() {
     let start = |line: &str| {
-        let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+        let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
         guest
-            .receive(&LobbyMessage::hello(COMMIT).encode(), secs(0))
+            .receive(&LobbyMessage::hello(&dev(COMMIT)).encode(), secs(0))
             .unwrap();
         guest.receive(line, secs(0))
     };
@@ -722,7 +751,7 @@ fn a_guest_refuses_a_room_that_does_not_fit_the_map_or_seat_it() {
     );
     assert_eq!(start("garbage"), Err(GuestEnd::Protocol));
     assert_eq!(
-        start(&LobbyMessage::hello(COMMIT).encode()),
+        start(&LobbyMessage::hello(&dev(COMMIT)).encode()),
         Err(GuestEnd::Protocol)
     );
 
@@ -732,9 +761,9 @@ fn a_guest_refuses_a_room_that_does_not_fit_the_map_or_seat_it() {
         (room(&["Alex"]), 9),
         (room(&["Alex"])[..3].to_vec(), 1),
     ] {
-        let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+        let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
         guest
-            .receive(&LobbyMessage::hello(COMMIT).encode(), secs(0))
+            .receive(&LobbyMessage::hello(&dev(COMMIT)).encode(), secs(0))
             .unwrap();
         guest.receive(&map_line, secs(0)).unwrap();
         assert_eq!(
@@ -742,9 +771,9 @@ fn a_guest_refuses_a_room_that_does_not_fit_the_map_or_seat_it() {
             Err(GuestEnd::Protocol),
             "a second map"
         );
-        let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+        let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
         guest
-            .receive(&LobbyMessage::hello(COMMIT).encode(), secs(0))
+            .receive(&LobbyMessage::hello(&dev(COMMIT)).encode(), secs(0))
             .unwrap();
         guest.receive(&map_line, secs(0)).unwrap();
         assert_eq!(
@@ -756,10 +785,10 @@ fn a_guest_refuses_a_room_that_does_not_fit_the_map_or_seat_it() {
 
 #[test]
 fn a_guest_heartbeats_once_named_and_gives_up_on_a_silent_host() {
-    let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+    let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
     assert_eq!(
         guest.take_outgoing(),
-        vec![JoinMessage::hello(COMMIT).encode()]
+        vec![JoinMessage::hello(&dev(COMMIT)).encode()]
     );
     guest.poll(secs(0)).unwrap();
     guest.poll(secs(1)).unwrap();
@@ -768,7 +797,7 @@ fn a_guest_heartbeats_once_named_and_gives_up_on_a_silent_host() {
         "no heartbeat before the host's Hello"
     );
     guest
-        .receive(&LobbyMessage::hello(COMMIT).encode(), secs(1))
+        .receive(&LobbyMessage::hello(&dev(COMMIT)).encode(), secs(1))
         .unwrap();
     assert_eq!(
         guest.take_outgoing(),
@@ -789,14 +818,14 @@ fn a_guest_heartbeats_once_named_and_gives_up_on_a_silent_host() {
 #[test]
 #[should_panic(expected = "no start to be ready for")]
 fn readying_without_a_start_is_a_caller_bug() {
-    Guest::new(COMMIT, name("Alex"), install(0), secs(0)).ready(HASH);
+    Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0)).ready(HASH);
 }
 
 /// A guest seated as Alex on seat 1, in the room.
 fn seated_guest() -> Guest {
-    let mut guest = Guest::new(COMMIT, name("Alex"), install(0), secs(0));
+    let mut guest = Guest::new(&dev(COMMIT), name("Alex"), install(0), secs(0));
     for message in [
-        LobbyMessage::hello(COMMIT),
+        LobbyMessage::hello(&dev(COMMIT)),
         LobbyMessage::Map {
             scenario: Box::new(map()),
         },

@@ -1,13 +1,21 @@
 use super::*;
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 fn secs(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
 }
 
-fn greeted(errand: fn(&str, Token, Duration) -> Visit) -> Visit {
-    let mut visit = errand("abc", Token::new(5), secs(0));
+fn greeted(errand: fn(&Build, Token, Duration) -> Visit) -> Visit {
+    let mut visit = errand(&dev("abc"), Token::new(5), secs(0));
     visit
-        .receive(&LobbyMessage::hello("abc").encode(), secs(0))
+        .receive(&LobbyMessage::hello(&dev("abc")).encode(), secs(0))
         .unwrap();
     visit
 }
@@ -18,7 +26,7 @@ fn a_visit_says_hello_then_asks_what_it_came_for() {
     assert_eq!(
         probe.take_outgoing(),
         [
-            JoinMessage::hello("abc").encode(),
+            JoinMessage::hello(&dev("abc")).encode(),
             JoinMessage::Probe {
                 token: Token::new(5)
             }
@@ -39,9 +47,9 @@ fn a_visit_says_hello_then_asks_what_it_came_for() {
 
 #[test]
 fn another_build_or_a_stray_line_ends_the_visit() {
-    let mut visit = Visit::rejoin("abc", Token::new(5), secs(0));
+    let mut visit = Visit::rejoin(&dev("abc"), Token::new(5), secs(0));
     assert_eq!(
-        visit.receive(&LobbyMessage::hello("zzz").encode(), secs(0)),
+        visit.receive(&LobbyMessage::hello(&dev("zzz")).encode(), secs(0)),
         Err(VisitEnd::OtherBuild {
             commit: "zzz".to_owned()
         })
@@ -141,7 +149,7 @@ fn go_needs_the_restored_world_and_the_visits_own_token() {
 
 #[test]
 fn a_silent_host_ends_the_visit_but_its_own_pause_does_not() {
-    let mut visit = Visit::rejoin("abc", Token::new(5), secs(0));
+    let mut visit = Visit::rejoin(&dev("abc"), Token::new(5), secs(0));
     visit.poll(secs(0)).unwrap();
     visit.poll(secs(30)).unwrap();
     let mut now = secs(30);
@@ -153,10 +161,10 @@ fn a_silent_host_ends_the_visit_but_its_own_pause_does_not() {
 
     // A line received in the pump that sees the gap is not moved into the
     // future: silence from it ends the visit on time.
-    let mut visit = Visit::rejoin("abc", Token::new(5), secs(0));
+    let mut visit = Visit::rejoin(&dev("abc"), Token::new(5), secs(0));
     visit.poll(secs(0)).unwrap();
     visit
-        .receive(&LobbyMessage::hello("abc").encode(), secs(30))
+        .receive(&LobbyMessage::hello(&dev("abc")).encode(), secs(30))
         .unwrap();
     visit.poll(secs(30)).unwrap();
     let silent =

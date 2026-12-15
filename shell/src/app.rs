@@ -280,7 +280,7 @@ pub(crate) async fn run(args: Args) -> Result<()> {
     // alike — starts cold at the Home front door.
     let purposeful =
         (args.debug_server && !args.automation) || args.scenario.is_some() || args.replay.is_some();
-    let commit = crate::build_identity().revision;
+    let build = crate::netplay_build();
     let mut draft = NewMatchDraft::default();
     let mut screen = if let Some(address) = &args.host {
         draft.player_name = Some(config.name());
@@ -296,7 +296,7 @@ pub(crate) async fn run(args: Args) -> Result<()> {
             // The launch already made and saved the install ID: a join
             // never runs under automation.
             Ok(address) => LobbyScreen::waiting(crate::netplay::Lobby::Client(
-                crate::netplay::ClientLobby::new(&address, &commit, name, config.install_id()),
+                crate::netplay::ClientLobby::new(&address, &build, name, config.install_id()),
             )),
             Err(reason) => LobbyScreen::failed(name.as_str(), typed, reason.to_owned()),
         }

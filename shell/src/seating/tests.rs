@@ -20,7 +20,7 @@ fn map() -> Scenario {
 
 /// Fresh member ids, which only a lobby hands out.
 fn members(count: usize) -> Vec<MemberId> {
-    let mut lobby = Gathering::new("abc", &map());
+    let mut lobby = Gathering::new(&crate::tests::support::dev_build("abc"), &map());
     (0..count)
         .map(|_| lobby.connected(Duration::ZERO))
         .collect()

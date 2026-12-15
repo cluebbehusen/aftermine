@@ -115,3 +115,11 @@ fn an_archive_does_not_borrow_the_enclosing_repository_identity() {
         ("unknown".into(), "unknown".into())
     );
 }
+
+#[test]
+fn only_the_release_process_flag_marks_a_release_build() {
+    assert!(release(Some("1")));
+    for flag in [None, Some(""), Some("0"), Some("true")] {
+        assert!(!release(flag), "{flag:?}");
+    }
+}

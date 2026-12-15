@@ -7,7 +7,7 @@ pub(crate) fn ticket(address: &str, token: Token) -> Ticket {
         map: "Broad Front".to_owned(),
         seat: 1,
         token,
-        build: crate::build_identity().revision,
+        build: crate::netplay_build(),
         contact: now(),
     }
 }
@@ -82,9 +82,7 @@ fn a_settled_keeper_has_every_write_on_disk() {
 fn a_probe_without_a_live_ticket_offers_nothing() {
     let missing = scratch("missing");
     assert_eq!(
-        probe(missing, crate::build_identity().revision)
-            .join()
-            .unwrap(),
+        probe(missing, crate::netplay_build()).join().unwrap(),
         Probed::Missing
     );
 
@@ -93,9 +91,7 @@ fn a_probe_without_a_live_ticket_offers_nothing() {
     old.contact = 0;
     std::fs::write(&stale, serde_json::to_vec(&old).unwrap()).unwrap();
     assert_eq!(
-        probe(stale.clone(), crate::build_identity().revision)
-            .join()
-            .unwrap(),
+        probe(stale.clone(), crate::netplay_build()).join().unwrap(),
         Probed::Gone(old),
         "an expired ticket is gone"
     );
@@ -103,12 +99,10 @@ fn a_probe_without_a_live_ticket_offers_nothing() {
 
     let elsewhere = scratch("elsewhere");
     let mut other = ticket("127.0.0.1:9", Token::new(1));
-    other.build = "another build".to_owned();
+    other.build = crate::tests::support::dev_build("another build");
     std::fs::write(&elsewhere, serde_json::to_vec(&other).unwrap()).unwrap();
     assert_eq!(
-        probe(elsewhere, crate::build_identity().revision)
-            .join()
-            .unwrap(),
+        probe(elsewhere, crate::netplay_build()).join().unwrap(),
         Probed::Gone(other)
     );
 }

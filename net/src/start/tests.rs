@@ -1,4 +1,13 @@
 use super::*;
+use crate::Build;
+
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
 
 const HOST: PlayerId = PlayerId(0);
 const CLIENTS: [PlayerId; 2] = [PlayerId(1), PlayerId(2)];
@@ -104,7 +113,7 @@ fn a_mismatched_hash_or_a_stray_line_fails_the_start() {
         Err(StartFailed::Protocol { seat }),
         "a second Ready"
     );
-    for line in [JoinMessage::hello("abc").encode(), "{".to_owned()] {
+    for line in [JoinMessage::hello(&dev("abc")).encode(), "{".to_owned()] {
         assert_eq!(
             fresh().receive(seat, &line),
             Err(StartFailed::Protocol { seat }),

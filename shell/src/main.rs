@@ -290,5 +290,22 @@ fn build_identity() -> aftermine_kit::build::BuildIdentity {
     )
 }
 
+/// What this build tells LAN peers about itself.
+fn netplay_build() -> aftermine_net::Build {
+    netplay_build_from(
+        env!("AFTERMINE_BUILD_REVISION"),
+        env!("AFTERMINE_BUILD_RELEASE"),
+    )
+}
+
+/// A LAN [`aftermine_net::Build`] from the build script's revision and
+/// release flag.
+fn netplay_build_from(revision: &str, release: &str) -> aftermine_net::Build {
+    aftermine_net::Build {
+        commit: revision.to_owned(),
+        release: release == "true",
+    }
+}
+
 #[cfg(test)]
 mod tests;

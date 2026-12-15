@@ -3,9 +3,17 @@ use std::net::Ipv4Addr;
 
 const COMMIT: &str = "abc";
 
+/// A dev build of `commit`.
+fn dev(commit: &str) -> Build {
+    Build {
+        commit: commit.to_owned(),
+        release: false,
+    }
+}
+
 fn beacon(host: &str, port: u16) -> Beacon {
     Beacon::new(
-        COMMIT,
+        &dev(COMMIT),
         PlayerName::new(host).unwrap(),
         port,
         "Broad Front",
@@ -27,10 +35,10 @@ fn a_beacon_of_this_build_is_joinable_and_fits_a_datagram() {
     let sent = beacon("Connor", 4200);
     let datagram = sent.encode();
     assert!(datagram.len() <= MAX_BEACON_BYTES);
-    assert_eq!(hear(&datagram, COMMIT), Some(Heard::Joinable(sent)));
+    assert_eq!(hear(&datagram, &dev(COMMIT)), Some(Heard::Joinable(sent)));
 
     let long = Beacon::new(
-        COMMIT,
+        &dev(COMMIT),
         PlayerName::new("x".repeat(PlayerName::MAX_CHARS).as_str()).unwrap(),
         4200,
         &"m".repeat(400),
@@ -49,7 +57,7 @@ fn another_builds_beacon_lists_by_its_header_and_noise_is_ignored() {
         .replace("\"commit\":\"abc\"", "\"commit\":\"def\"")
         .replace("\"map\":", "\"extra\":1,\"map\":");
     assert_eq!(
-        hear(theirs.as_bytes(), COMMIT),
+        hear(theirs.as_bytes(), &dev(COMMIT)),
         Some(Heard::OtherBuild {
             host: "Sam".to_owned()
         }),
@@ -64,13 +72,13 @@ fn another_builds_beacon_lists_by_its_header_and_noise_is_ignored() {
         b"{}".as_slice(),
         &[b' '; MAX_BEACON_BYTES + 1],
     ] {
-        assert_eq!(hear(datagram, COMMIT), None);
+        assert_eq!(hear(datagram, &dev(COMMIT)), None);
     }
     let bad_name = String::from_utf8(beacon("Sam", 4200).encode())
         .unwrap()
         .replace("\"Sam\"", "\"\"");
     assert_eq!(
-        hear(bad_name.as_bytes(), COMMIT),
+        hear(bad_name.as_bytes(), &dev(COMMIT)),
         None,
         "a bad name in our own build"
     );

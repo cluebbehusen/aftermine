@@ -168,8 +168,9 @@ impl std::fmt::Display for OtherSim {
 /// another sim wrote fails with [`OtherSim`] when it cannot load.
 pub(crate) fn prepare(path: &Path) -> Result<Loaded> {
     let (header, payload) = read_payload(path)?;
-    // Every pre-launch build stamps the same sim version, as would a build
-    // that missed a bump, so a save this sim refuses is fitted as well.
+    // Every build between two releases stamps the same sim version, as would
+    // a build that missed a bump, so a save this sim refuses is fitted as
+    // well.
     let refused = if header.meta.sim_version == SIM_VERSION {
         match decode(&payload) {
             Ok(checkpoint) => return ready(path, &header, checkpoint),
