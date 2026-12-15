@@ -12,6 +12,6 @@ TARGETED_DEVICE_FAMILY = 2
 
 // build_rust.sh passes this to Cargo: rustc and the C dependencies must
 // link for the same minimum OS.
-IPHONEOS_DEPLOYMENT_TARGET = 17.0
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
 
 #include? "Local.xcconfig"
