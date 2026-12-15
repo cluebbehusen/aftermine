@@ -155,7 +155,9 @@ names the frames:
 
 ```sh
 dwarf=$(echo Aftermine.app.dSYM/Contents/Resources/DWARF/*)
-static=0x$(nm "$dwarf" | grep 'diagnostics14capture_frames$' | cut -d' ' -f1)
+static=0x$(nm -C "$dwarf" |
+  grep -E ' aftermine_kit::diagnostics::capture_frames(::h[0-9a-f]+)?$' |
+  cut -d' ' -f1)
 load=$(printf '%#x' $((ANCHOR - static + 0x100000000)))
 atos -o "$dwarf" -arch arm64 -l "$load" ADDRESSES...
 ```
