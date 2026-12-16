@@ -330,3 +330,20 @@ pub(crate) fn dev_build(commit: &str) -> aftermine_net::Build {
         release: false,
     }
 }
+
+/// Whether every corner of `rect` shows on a `viewport` whose display
+/// corners round like an iPad's.
+pub(crate) fn clears_rounded_corners(rect: macroquad::prelude::Rect, viewport: Vec2) -> bool {
+    [
+        (rect.x, rect.y),
+        (rect.right(), rect.y),
+        (rect.x, rect.bottom()),
+        (rect.right(), rect.bottom()),
+    ]
+    .into_iter()
+    .all(|(x, y)| {
+        let side = x.min(viewport.x - x);
+        let depth = y.min(viewport.y - y);
+        side + 0.01 >= crate::layout::corner_clearance(depth)
+    })
+}

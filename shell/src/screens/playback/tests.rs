@@ -435,15 +435,13 @@ fn the_transport_row_sits_bottom_left_clear_of_the_timeline() {
                         );
                     }
                 }
-                let inset = if touch_only {
-                    crate::layout::TOUCH_CORNER_INSET
-                } else {
-                    16.0
-                };
-                assert!(
-                    row.play.x >= inset * s,
-                    "{viewport} at {s}: clear of the rounded corner"
-                );
+                assert!(row.play.x >= 16.0 * s, "{viewport} at {s}: off the edge");
+                if touch_only {
+                    assert!(
+                        crate::tests::support::clears_rounded_corners(row.play, viewport),
+                        "{viewport} at {s}: clear of the rounded corner"
+                    );
+                }
             }
         }
     }

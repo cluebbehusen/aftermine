@@ -225,21 +225,46 @@ pub fn touch_pad(rect: Rect, ui: f32) -> Rect {
     )
 }
 
-/// How far a touch-only build holds a button in a screen corner off the
-/// side edge: the menu button at the top right and the build palette's
-/// Back card at the bottom left. iPad screens round their corners, and
-/// iPadOS safe areas leave them out, so a button in the corner is clipped.
-pub(crate) const TOUCH_CORNER_INSET: f32 = 20.0;
+/// The radius, in points, of a circle the roundest iPad display corner
+/// fits inside: the iPad mini's, measured from its simulator's display
+/// mask. Other iPads round less. iPadOS safe areas leave the corners out,
+/// so touch-only builds hold corner chrome clear of this circle.
+const DISPLAY_CORNER_RADIUS: f32 = 52.0;
+
+/// How far from the side edge content `depth` points in from the top or
+/// bottom edge must sit to clear a rounded display corner; zero once
+/// `depth` is past the corner.
+pub(crate) fn corner_clearance(depth: f32) -> f32 {
+    let r = DISPLAY_CORNER_RADIUS;
+    if depth >= r {
+        return 0.0;
+    }
+    let rise = r - depth.max(0.0);
+    r - (r * r - rise * rise).sqrt()
+}
+
+/// The margin from both edges at which a rect tucked into a display
+/// corner clears its rounding: where the curve crosses the diagonal.
+pub(crate) fn corner_margin() -> f32 {
+    DISPLAY_CORNER_RADIUS * (1.0 - std::f32::consts::FRAC_1_SQRT_2)
+}
+
 /// How much further a touch-only build holds the top bar's left group
 /// in from the rounded corner.
 const TOUCH_LEFT_INSET: f32 = 6.0;
 
 /// The top bar's menu button: a badge-height square held off the right
 /// edge, inside the bar so its padded touch target stays mostly chrome.
+/// A touch-only build holds it clear of the rounded display corner.
 pub fn menu_button_rect(viewport_w: f32, ui: f32, touch_only: bool) -> Rect {
     let size = 34.0 * ui;
-    let margin = if touch_only { TOUCH_CORNER_INSET } else { 8.0 };
-    Rect::new(viewport_w - size - margin * ui, 3.0 * ui, size, size)
+    let top = 3.0 * ui;
+    let margin = if touch_only {
+        (8.0 * ui).max(corner_clearance(top))
+    } else {
+        8.0 * ui
+    };
+    Rect::new(viewport_w - size - margin, top, size, size)
 }
 
 /// The top bar's measured text widths, in window pixels.

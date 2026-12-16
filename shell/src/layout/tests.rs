@@ -185,8 +185,8 @@ fn the_menu_button_sits_in_the_top_bar_with_a_full_touch_target() {
                 );
                 if touch_only {
                     assert!(
-                        button.x + button.w <= width - TOUCH_CORNER_INSET * ui,
-                        "clear of a rounded screen corner"
+                        crate::tests::support::clears_rounded_corners(button, vec2(width, 800.0)),
+                        "clear of a rounded screen corner at {width}px, ui {ui}"
                     );
                 }
             }
@@ -626,5 +626,32 @@ fn army_buttons_hit_exactly_for_a_cursor_and_padded_for_a_finger() {
     assert_eq!(
         ArmyReach::InView.action(),
         crate::action::Action::SelectArmyInView
+    );
+}
+
+#[test]
+fn the_corner_model_covers_the_roundest_ipad() {
+    // The iPad mini's display mask, measured in its simulator: how far in
+    // from the side edge the display starts, at each depth from the top or
+    // bottom edge, in points.
+    for (depth, mask) in [
+        (3.0, 31.5),
+        (6.0, 24.5),
+        (10.0, 18.5),
+        (14.0, 14.0),
+        (20.0, 9.0),
+        (30.0, 3.5),
+    ] {
+        assert!(
+            corner_clearance(depth) >= mask,
+            "{depth}pt from the edge, the model clears {} of the mask's {mask}",
+            corner_clearance(depth)
+        );
+    }
+    assert_eq!(corner_clearance(60.0), 0.0);
+    let m = corner_margin();
+    assert!(
+        (corner_clearance(m) - m).abs() < 0.01,
+        "the margin sits on the curve"
     );
 }

@@ -390,10 +390,11 @@ impl HomeScreen {
             crate::theme::Type::Body.at(s),
             crate::theme::TEXT_SECONDARY,
         );
+        let origin = version_origin(view, ui, crate::platform::PLATFORM.touch_only());
         draw_text(
             version_label(),
-            12.0 * ui,
-            view.y - 8.0 * ui,
+            origin.x,
+            origin.y,
             crate::theme::Type::Small.at(ui),
             crate::theme::TEXT_SECONDARY,
         );
@@ -418,6 +419,19 @@ fn growth(view: Vec2) -> f32 {
 }
 
 /// The running build as Home shows it.
+/// Where the version label's baseline starts, in the bottom-left corner.
+/// A touch-only build lifts it and holds its descenders clear of the
+/// rounded display corner.
+fn version_origin(view: Vec2, ui: f32, touch_only: bool) -> Vec2 {
+    if !touch_only {
+        return vec2(12.0 * ui, view.y - 8.0 * ui);
+    }
+    let rise = 16.0 * ui;
+    let descent = crate::theme::Type::Small.at(ui) * 0.25;
+    let x = (12.0 * ui).max(crate::layout::corner_clearance(rise - descent));
+    vec2(x, view.y - rise)
+}
+
 fn version_label() -> &'static str {
     static LABEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     LABEL.get_or_init(|| describe_build(&crate::build_identity()))
