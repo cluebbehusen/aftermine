@@ -420,7 +420,7 @@ fn the_construction_palette_groups_categories_beside_back_at_supported_sizes() {
         assert!(slots.iter().all(|slot| slot.x >= back.x), "Back leads");
         if touch_only {
             assert!(
-                back.x >= crate::layout::TOUCH_CORNER_INSET,
+                crate::tests::support::clears_rounded_corners(back, viewport),
                 "Back clears a rounded screen corner at {w}x{h}"
             );
             let (_, desktop, _) = catalog_geometry(viewport, 1.0, minimap, count, false);

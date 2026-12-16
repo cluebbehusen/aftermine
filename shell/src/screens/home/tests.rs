@@ -229,3 +229,20 @@ fn the_missing_files_question_names_what_is_missing() {
         "2 saves and replays are missing from the Aftermine folder"
     );
 }
+
+#[test]
+fn a_touch_only_version_label_clears_the_rounded_corner() {
+    for ui in [0.75, 1.0, 1.5] {
+        let view = vec2(1158.0, 756.0);
+        let desktop = version_origin(view, ui, false);
+        assert_eq!(desktop, vec2(12.0 * ui, view.y - 8.0 * ui));
+        let origin = version_origin(view, ui, true);
+        let size = crate::theme::Type::Small.at(ui);
+        let glyphs =
+            macroquad::prelude::Rect::new(origin.x, origin.y - size, 120.0 * ui, size * 1.25);
+        assert!(
+            crate::tests::support::clears_rounded_corners(glyphs, view),
+            "at ui {ui}"
+        );
+    }
+}

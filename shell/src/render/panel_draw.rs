@@ -525,7 +525,7 @@ fn catalog_geometry(
 ) -> (Rect, Vec<Rect>, bool) {
     let left = 10.0 * scale;
     let corner = if touch_only {
-        crate::layout::TOUCH_CORNER_INSET * scale
+        left.max(crate::layout::corner_clearance(8.0 * scale))
     } else {
         left
     };

@@ -306,13 +306,14 @@ impl TransportRow {
 /// stay out of the top-left corner: iPadOS draws its window controls
 /// there, and repeated taps on them open the windowing view.
 fn transport_row(viewport: Vec2, s: f32, touch_only: bool) -> TransportRow {
-    let left = if touch_only {
-        crate::layout::TOUCH_CORNER_INSET
-    } else {
-        16.0
-    } * s;
     let h = crate::theme::MIN_TOUCH_TARGET * s;
-    let y = viewport.y - 12.0 * s - h;
+    let gap = 12.0 * s;
+    let left = if touch_only {
+        (16.0 * s).max(crate::layout::corner_clearance(gap))
+    } else {
+        16.0 * s
+    };
+    let y = viewport.y - gap - h;
     let play = macroquad::prelude::Rect::new(left, y, 80.0 * s, h);
     let slower = macroquad::prelude::Rect::new(play.right() + 8.0 * s, y, h, h);
     let readout = macroquad::prelude::Rect::new(slower.right() + 4.0 * s, y, 48.0 * s, h);

@@ -61,11 +61,35 @@ pub fn minimap_rect_for(map_w: i32, map_h: i32, viewport: Vec2) -> Rect {
 
 /// [`minimap_rect_for`] with an explicit UI scale.
 pub fn minimap_rect_scaled(map_w: i32, map_h: i32, viewport: Vec2, s: f32) -> Rect {
+    minimap_rect_in(
+        map_w,
+        map_h,
+        viewport,
+        s,
+        crate::platform::PLATFORM.touch_only(),
+    )
+}
+
+/// [`minimap_rect_scaled`] for a build that is or is not touch-only. A
+/// touch-only build holds the minimap clear of the rounded display corner,
+/// with room for its frame's stroke.
+pub(crate) fn minimap_rect_in(
+    map_w: i32,
+    map_h: i32,
+    viewport: Vec2,
+    s: f32,
+    touch_only: bool,
+) -> Rect {
     let mw = map_w as f32;
     let mh = map_h as f32;
     let scale = (MINIMAP_MAX.x * s / mw).min(MINIMAP_MAX.y * s / mh);
     let (w, h) = (mw * scale, mh * scale);
-    Rect::new(viewport.x - w - 12.0 * s, viewport.y - h - 12.0 * s, w, h)
+    let margin = if touch_only {
+        (12.0 * s).max(crate::layout::corner_margin() + 2.0)
+    } else {
+        12.0 * s
+    };
+    Rect::new(viewport.x - w - margin, viewport.y - h - margin, w, h)
 }
 
 /// Where the minimap sits this frame.

@@ -185,3 +185,21 @@ fn unverified_sites_fill_the_minimap_as_the_world_draws_them() {
         );
     }
 }
+
+#[test]
+fn a_touch_only_minimap_clears_the_rounded_corner() {
+    for viewport in [VIEWPORT, vec2(1158.0, 756.0), vec2(1376.0, 1032.0)] {
+        for s in [0.75, 1.0, 1.5] {
+            for (w, h) in [(40, 24), (26, 16), (48, 30)] {
+                let desktop = minimap_rect_in(w, h, viewport, s, false);
+                assert_eq!(desktop.right(), viewport.x - 12.0 * s);
+                let touch = minimap_rect_in(w, h, viewport, s, true);
+                assert_eq!((touch.w, touch.h), (desktop.w, desktop.h));
+                assert!(
+                    crate::tests::support::clears_rounded_corners(touch, viewport),
+                    "{viewport} at {s} for {w}x{h}"
+                );
+            }
+        }
+    }
+}
