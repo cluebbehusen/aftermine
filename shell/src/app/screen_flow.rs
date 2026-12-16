@@ -731,13 +731,14 @@ fn about_frame(
     page_backdrop();
     about.draw();
     crate::button::draw_back(app.input.mouse);
-    if out == screens::about::Out::Leave {
-        *back
-    } else {
-        Screen::About {
-            screen: about,
-            back,
-        }
+    match out {
+        screens::about::Out::Leave => return *back,
+        screens::about::Out::Open(url) => aftermine_apple_bridge::links::open(url),
+        screens::about::Out::Stay => {}
+    }
+    Screen::About {
+        screen: about,
+        back,
     }
 }
 

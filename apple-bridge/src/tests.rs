@@ -23,6 +23,13 @@ fn only_apple_platforms_have_a_key_value_store() {
     assert!(KeyValueStore::open().is_none());
 }
 
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[test]
+fn only_ipad_and_mac_open_links() {
+    assert!(!links::OPENS);
+    links::open("https://aftermine.app/privacy");
+}
+
 #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "tvos")))]
 #[test]
 fn only_apple_platforms_have_user_defaults() {

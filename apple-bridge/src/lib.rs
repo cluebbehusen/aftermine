@@ -6,6 +6,7 @@ pub mod application;
 pub mod cloudkit;
 pub mod defaults;
 mod key_value;
+pub mod links;
 
 pub use key_value::KeyValueStore;
 
