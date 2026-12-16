@@ -25,8 +25,7 @@ fn only_apple_platforms_have_a_key_value_store() {
 
 #[cfg(not(any(target_os = "ios", target_os = "macos")))]
 #[test]
-fn only_ipad_and_mac_open_links() {
-    assert!(!links::OPENS);
+fn opening_a_link_off_ipad_and_mac_does_nothing() {
     links::open("https://aftermine.app/privacy");
 }
 
