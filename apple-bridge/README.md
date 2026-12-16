@@ -65,7 +65,9 @@ values on the device, and CloudKit answers that there is no account. The iPad,
 Mac and Apple TV builds must carry the same key-value store identifier,
 `<team ID>.<bundle ID>` (`dev.luebbehusen.aftermine` for the maintainer's
 builds), or their settings land in separate stores. Xcode writes it as
-`$(TeamIdentifierPrefix)$(CFBundleIdentifier)`.
+`$(TeamIdentifierPrefix)$(CFBundleIdentifier)`. The Apple TV build also carries
+`aps-environment`: App Store Connect refuses a tvOS upload with the CloudKit
+service but without it, though the mirror uses no push notifications.
 
 ## Development
 
