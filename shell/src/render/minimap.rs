@@ -148,9 +148,17 @@ pub fn minimap_world_in(rect: Rect, map_w: i32, screen: Vec2) -> Option<Vec2> {
 /// the GPU.
 pub(crate) struct MinimapLayer {
     paint: MinimapPaint,
-    texture: Texture2D,
+    /// Textures the minimap writes in turn, as the fog veil does, so a
+    /// repaint never rewrites one the GPU may still be drawing an earlier
+    /// frame from: on Metal that rewrite makes the CPU wait for the GPU.
+    textures: [Texture2D; TEXTURES],
+    /// The texture holding the latest repaint.
+    shown: usize,
     filter: FilterMode,
 }
+
+/// Minimap textures written in turn.
+const TEXTURES: usize = 3;
 
 impl MinimapLayer {
     fn ensure<'a>(slot: &'a mut Option<Self>, game: &crate::game::Scene<'_>) -> &'a mut Self {
@@ -164,10 +172,11 @@ impl MinimapLayer {
             .is_none_or(|layer| layer.paint.image.width != w || layer.paint.image.height != h)
         {
             let paint = MinimapPaint::new(game);
-            let texture = Texture2D::from_image(&paint.image);
+            let textures = std::array::from_fn(|_| Texture2D::from_image(&paint.image));
             *slot = Some(Self {
                 paint,
-                texture,
+                textures,
+                shown: 0,
                 filter: FilterMode::Linear,
             });
         }
@@ -349,7 +358,8 @@ pub(crate) fn draw_minimap(game: &crate::game::Scene<'_>) {
     // Replacing a texture the GPU may still be drawing from can stall the
     // frame, so upload only after a pixel changed.
     if layer.paint.refresh(game) {
-        layer.texture.update(&layer.paint.image);
+        layer.shown = (layer.shown + 1) % TEXTURES;
+        layer.textures[layer.shown].update(&layer.paint.image);
     }
     // Downscaled tiles (sub-pixel on grand maps) blend; upscaled tiles
     // stay crisp blocks.
@@ -359,11 +369,13 @@ pub(crate) fn draw_minimap(game: &crate::game::Scene<'_>) {
         FilterMode::Nearest
     };
     if layer.filter != filter {
-        layer.texture.set_filter(filter);
+        for texture in &layer.textures {
+            texture.set_filter(filter);
+        }
         layer.filter = filter;
     }
     draw_texture_ex(
-        &layer.texture,
+        &layer.textures[layer.shown],
         rect.x,
         rect.y,
         WHITE,
