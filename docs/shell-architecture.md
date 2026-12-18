@@ -143,14 +143,14 @@ screen never reaches it.
 
 A frame's time is the display's where the platform reports it: on macOS, iOS and
 tvOS, the time between the refreshes consecutive frames are shown on, so motion
-steps evenly with what the display shows. Elsewhere it is the wall time between
-frames. Presentation (camera glides, held pans, effects and music) reads frame
-time clamped to `MAX_PRESENTATION_DT`. The live and replay clocks read unclamped
-time and cap their own catch-up, and a negative or non-finite reading counts as
-no time. Two consecutive live frames of `SUSPENSION_GAP_SECS` or more mean the
-app stopped presenting, as a suspended iPad app or sleeping Mac does, and the
-match opens the pause menu instead of catching up. Debug-server sessions are
-exempt.
+steps evenly with what the display shows. Elsewhere, and across a gap no steady
+display gives, it is the wall time between frames. Presentation (camera glides,
+held pans, effects and music) reads frame time clamped to `MAX_PRESENTATION_DT`.
+The live and replay clocks read unclamped time and cap their own catch-up, and a
+negative or non-finite reading counts as no time. Two consecutive live frames of
+`SUSPENSION_GAP_SECS` or more mean the app stopped presenting, as a suspended
+iPad app or sleeping Mac does, and the match opens the pause menu instead of
+catching up. Debug-server sessions are exempt.
 
 Frames present on every `n`th refresh of the display, so they stay evenly spaced
 and never tear. Before yielding, the loop asks `pacing` for `n` from the Frame
