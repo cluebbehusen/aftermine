@@ -547,9 +547,13 @@ Terrain art derives from map geometry alone. `GroundLayout` is computed once per
 match and kept, so revealed terrain never changes as fog lifts. Match setup
 builds it off the main thread when it picks the map, so the first frame does
 not. Peaks and pits that mirror each other under the map's half-turn step as
-mirror images. `GroundCache` bakes terrain into textures, and the direct path
-draws the same pixels; a zoom never redraws terrain, stretching the textures on
-hand over a low-resolution image of the whole map until fresh ones are ready.
+mirror images. A match's first frame records its terrain once, as geometry, and
+a worker builds that into meshes over a small atlas. Every frame draws the
+meshes under the camera's one transform, so a pan or zoom never redraws terrain
+and no piece of it moves against another. Until the meshes are ready, the
+terrain draws straight to the screen. Materials live as long as the sprites:
+macroquad deletes a dropped material's pipeline at once, even under draws still
+queued for the frame.
 
 Entity sprites read every page through one material and draw with macroquad's
 white texture, so neither a page change nor an untextured fill between sprites

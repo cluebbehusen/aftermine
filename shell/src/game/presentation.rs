@@ -121,8 +121,8 @@ pub struct Presentation {
     /// Slabs, blockers, pits and terraces, laid out from the map by match
     /// setup or else the first draw. A Presentation never outlives its map.
     ground: std::cell::OnceCell<std::sync::Arc<crate::render::GroundLayout>>,
-    /// The fixed ground baked into textures, filled by settled frames. A
-    /// `RefCell` because drawing borrows presentation.
+    /// The fixed ground as geometry, built from the first frame that draws
+    /// it. A `RefCell` because drawing borrows presentation.
     pub(crate) ground_cache: std::cell::RefCell<Box<crate::render::GroundCache>>,
     pub boundary_fog: crate::boundary_fog::BoundaryFog,
     /// The fog veil's scan and meshes. A `RefCell` because drawing borrows
@@ -468,7 +468,7 @@ impl Presentation {
         }
     }
 
-    /// Drops the ground, fog and minimap textures this match baked, for a
+    /// Drops the ground, fog and minimap GPU resources this match made, for a
     /// match off screen but still loaded. Each rebuilds on its next draw.
     pub(crate) fn release_textures(&self) {
         if self.ground_cache.borrow().holds_textures() {
