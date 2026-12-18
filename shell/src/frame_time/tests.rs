@@ -52,3 +52,18 @@ fn catch_up_and_the_seek_budget_follow_the_paced_rate() {
         "an unknown rate budgets as 60 Hz"
     );
 }
+
+#[test]
+fn the_display_time_stands_in_for_the_wall_clock_when_reported() {
+    assert_eq!(reported(Some(1.0 / 120.0), 0.0131), 1.0 / 120.0);
+    assert_eq!(reported(Some(2.0 / 120.0), 0.004), 2.0 / 120.0);
+    assert_eq!(reported(None, 0.0131), 0.0131);
+}
+
+#[test]
+fn a_gap_in_the_wall_time_wins_over_a_steady_display_time() {
+    // The frame after a suspension: the display is steady again, but the
+    // late wall reading is the first to hold the gap.
+    assert_eq!(reported(Some(1.0 / 120.0), 5.0), 5.0);
+    assert_eq!(reported(Some(1.0 / 120.0), DISPLAY_GAP), 1.0 / 120.0);
+}

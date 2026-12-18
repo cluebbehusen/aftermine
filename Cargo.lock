@@ -941,7 +941,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 [[package]]
 name = "macroquad"
 version = "0.4.16"
-source = "git+https://github.com/cluebbehusen/macroquad?rev=8c1a4ff6c106125747167199d315c8d699a71b53#8c1a4ff6c106125747167199d315c8d699a71b53"
+source = "git+https://github.com/cluebbehusen/macroquad?rev=e5ed9ac97588e768f918fcfce05c4fc2efd60ed5#e5ed9ac97588e768f918fcfce05c4fc2efd60ed5"
 dependencies = [
  "fontdue",
  "glam 0.27.0",
@@ -954,7 +954,7 @@ dependencies = [
 [[package]]
 name = "macroquad_macro"
 version = "0.1.8"
-source = "git+https://github.com/cluebbehusen/macroquad?rev=8c1a4ff6c106125747167199d315c8d699a71b53#8c1a4ff6c106125747167199d315c8d699a71b53"
+source = "git+https://github.com/cluebbehusen/macroquad?rev=e5ed9ac97588e768f918fcfce05c4fc2efd60ed5#e5ed9ac97588e768f918fcfce05c4fc2efd60ed5"
 
 [[package]]
 name = "malloc_buf"
@@ -974,7 +974,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "miniquad"
 version = "0.4.11"
-source = "git+https://github.com/cluebbehusen/miniquad?rev=69270e83aa59fa68367b48de72a22c4e75558ba1#69270e83aa59fa68367b48de72a22c4e75558ba1"
+source = "git+https://github.com/cluebbehusen/miniquad?rev=d8adedb0ce38c88104341692a9b2e2108a970650#d8adedb0ce38c88104341692a9b2e2108a970650"
 dependencies = [
  "libc",
  "ndk-sys 0.2.2",

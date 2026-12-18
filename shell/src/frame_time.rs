@@ -19,6 +19,23 @@ pub(crate) struct FrameTime {
     pub(crate) seek_budget: Duration,
 }
 
+/// The seconds a frame covers: the display's own time for it where the
+/// platform reports one, so motion steps evenly with what the display shows
+/// however the frame's work ran, else the wall time since the last frame.
+/// A wall time past [`DISPLAY_GAP`] wins even then: macroquad measures it a
+/// frame late, so a suspension shows in the wall time only once the display
+/// time is steady again, and the suspension check must still see it.
+pub(crate) fn reported(display: Option<f64>, wall: f32) -> f32 {
+    match display {
+        Some(display) if wall <= DISPLAY_GAP => crate::numeric::to_f32(display),
+        _ => wall,
+    }
+}
+
+/// The longest frame a steady display gives, in seconds; the platform
+/// reports no display time across a longer gap.
+const DISPLAY_GAP: f32 = 0.25;
+
 /// Presentation never advances more than this per frame.
 const MAX_PRESENTATION_DT: f32 = 0.25;
 
