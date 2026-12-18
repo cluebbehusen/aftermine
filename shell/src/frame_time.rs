@@ -19,6 +19,13 @@ pub(crate) struct FrameTime {
     pub(crate) seek_budget: Duration,
 }
 
+/// The seconds a frame covers: the display's own time for it where the
+/// platform reports one, so motion steps evenly with what the display shows
+/// however the frame's work ran, else the wall time since the last frame.
+pub(crate) fn reported(display: Option<f64>, wall: f32) -> f32 {
+    display.map_or(wall, crate::numeric::to_f32)
+}
+
 /// Presentation never advances more than this per frame.
 const MAX_PRESENTATION_DT: f32 = 0.25;
 

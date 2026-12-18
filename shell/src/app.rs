@@ -460,7 +460,10 @@ pub(crate) async fn run(args: Args) -> Result<()> {
             if app.frame_profiler.scripted() {
                 crate::frame_script::FRAME_SECONDS
             } else {
-                get_frame_time()
+                crate::frame_time::reported(
+                    macroquad::miniquad::window::display_frame_time(),
+                    get_frame_time(),
+                )
             },
             app.paced,
         );

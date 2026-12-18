@@ -63,17 +63,23 @@ similar_names = "allow"
 # the Siri Remote included, which no miniquad release does, and it links for
 # tvOS: releases use objc-rs 0.2, which falls back to the GNUstep runtime
 # there. It reports the display's refresh and presents on every nth refresh,
-# which the frame rate setting paces through. Its OpenGL stream buffers never
+# which the frame rate setting paces through. On macOS 14 and later it paces
+# frames from the view's own display link and, in fullscreen, presents each
+# at the link's target time, without which macOS can settle a 120 Hz game at
+# 80 for seconds. On Apple platforms it reports the display time each frame
+# covers, so motion steps evenly. Its OpenGL stream buffers never
 # rewrite storage the GPU may still be reading, which stalled frames for
 # milliseconds after offscreen passes.
 #
 # The macroquad fork's `aftermine` branch is the 0.4.16 release plus what
 # Metal needs: screen grabs through the miniquad fork's readback, render
 # targets stored the same way up as under OpenGL, and draw-call capture with
-# its uniforms applied. Drop each patch once releases carry its changes.
+# its uniforms applied. It also skips the per-frame yield on Apple platforms,
+# where every frame already waits for the display, and adds static meshes and
+# geometry recording. Drop each patch once releases carry its changes.
 [patch.crates-io]
-miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "69270e83aa59fa68367b48de72a22c4e75558ba1" }
-macroquad = { git = "https://github.com/cluebbehusen/macroquad", rev = "8c1a4ff6c106125747167199d315c8d699a71b53" }
+miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "d8adedb0ce38c88104341692a9b2e2108a970650" }
+macroquad = { git = "https://github.com/cluebbehusen/macroquad", rev = "e5ed9ac97588e768f918fcfce05c4fc2efd60ed5" }
 
 # `cargo run` is how the game is played day to day, and an unoptimized
 # `fixed`-point sim ticks ~25x slower than release — big battles would eat
