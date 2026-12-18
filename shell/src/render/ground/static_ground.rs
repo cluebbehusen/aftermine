@@ -549,7 +549,10 @@ impl GroundShade {
     /// screen pixel spans more than an art pixel; always inside the entry's
     /// own rectangle. The screen's pixels per texel arrive as a uniform from
     /// the zoom, so no fragment works out its own derivatives. `Texel` is
-    /// `(pixels per texel, mip level, atlas width, atlas height)`.
+    /// `(pixels per texel, mip level, atlas width, atlas height)`. Metal
+    /// samples that mip level; GLSL ES 1.00 can only bias the level the GPU
+    /// picks, so OpenGL leaves the choice to the GPU, which picks the same
+    /// level from the plain texel coordinates a zoom out samples.
     pub(crate) fn load() -> Result<Self> {
         use macroquad::miniquad::{
             BlendFactor, BlendState, BlendValue, Equation, PipelineParams, UniformDesc, UniformType,
@@ -584,7 +587,7 @@ void main(){
     vec2 centre=floor(texel+0.5);
     vec2 sharp=centre+clamp((texel-centre)*max(Texel.x,1.0),-0.5,0.5)/max(Texel.x,1.0);
     sharp=clamp(sharp,bounds.xy*size+0.5,bounds.zw*size-0.5);
-    vec4 pixel=texture2D(Texture,sharp/size,Texel.y);
+    vec4 pixel=texture2D(Texture,sharp/size);
     gl_FragColor=vec4(pixel.rgb*color.rgb*color.a,pixel.a*color.a);
 }
 ";
