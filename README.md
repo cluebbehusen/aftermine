@@ -5,6 +5,8 @@ exhausted mining world. Rival machine crews compete for the last useful scrap at
 the bottom of abandoned open-pit quarries. It runs on Mac, iPad, Apple TV,
 Windows and Linux. Its website is [aftermine.app](https://aftermine.app).
 
+![A battle in Aftermine](docs/screenshot.png)
+
 I designed and built Aftermine with help from AI coding agents, as an experiment
 in AI-assisted game development. The game is built around a pure deterministic
 simulation, a thin graphical shell, and a driver that can inspect or play
@@ -43,10 +45,11 @@ structure with its cost, weapons and prerequisites.
 
 ## Controls
 
-Aftermine plays with a mouse and keyboard, with touch on iPad, or with a
-controller on any platform. On Apple TV the Siri Remote works the menus, but
-playing a match needs a game controller. The tutorial teaches the controls, and
-keys can be rebound in Settings > Controls.
+Aftermine plays with a mouse and keyboard, with touch on iPad (where a keyboard
+and mouse or trackpad also work), or with a controller on any platform. On Apple
+TV the Siri Remote works the menus, but playing a match needs a game controller.
+The tutorial teaches the controls, and keys can be rebound in Settings >
+Controls.
 
 ## Saves and replays
 
