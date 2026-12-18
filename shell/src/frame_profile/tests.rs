@@ -470,7 +470,7 @@ fn a_bad_skip_is_refused_and_changes_nothing() {
     profiler.record(frame(1.0, 0.0));
     for (name, reason) in [
         ("sim", "can't be skipped"),
-        ("terrain_bake", "can't be skipped"),
+        ("ground_build", "can't be skipped"),
         ("nonsense", "no pass is named"),
     ] {
         let probes = FrameProbes {

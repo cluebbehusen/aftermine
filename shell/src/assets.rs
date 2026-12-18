@@ -17,7 +17,7 @@ pub struct Sprites {
     wordmark: Texture2D,
     textures: Vec<Texture2D>,
     entity_lod: crate::entity_lod::EntityLod,
-    ground_blend: crate::render::GroundBlend,
+    ground_shade: crate::render::GroundShade,
     fog_shade: crate::render::FogShade,
     reticle_ink: crate::render::reticle::Ink,
     page_height: f32,
@@ -1044,6 +1044,15 @@ pub(crate) fn load_resource_image(rel: &str) -> Result<Image> {
     Image::from_file_with_format(&bytes, None).with_context(|| format!("decoding {rel}"))
 }
 
+/// The bundled image of sprite page `page`.
+fn page_name(page: usize) -> String {
+    if page == 0 {
+        "assets/sprites/atlas.png".to_owned()
+    } else {
+        format!("assets/sprites/atlas_{page}.png")
+    }
+}
+
 fn atlas_page(mut source: Rect, page_height: f32) -> (usize, Rect) {
     let page = numeric::to_usize(source.y / page_height);
     source.y -= page as f32 * page_height;
@@ -1054,7 +1063,7 @@ impl Sprites {
     /// Loads the atlas up front; a missing or incomplete atlas is a
     /// startup error, not a mid-game pop.
     pub fn load() -> Result<Self> {
-        let first = load_resource_image("assets/sprites/atlas.png")
+        let first = load_resource_image(&page_name(0))
             .context("loading assets/sprites/atlas.png (run from the workspace root)")?;
         let manifest = String::from_utf8(read_resource(
             &resource_root().join("assets/sprites/atlas.json"),
@@ -1070,7 +1079,7 @@ impl Sprites {
             .unwrap_or(1);
         let mut pages = vec![first];
         for page in 1..page_count {
-            let name = format!("assets/sprites/atlas_{page}.png");
+            let name = page_name(page);
             pages.push(load_resource_image(&name).with_context(|| format!("loading {name}"))?);
         }
         let textures = pages
@@ -1083,7 +1092,7 @@ impl Sprites {
             .collect();
 
         let entity_lod = crate::entity_lod::EntityLod::load(&rects.rects, &pages, page_height)?;
-        let ground_blend = crate::render::GroundBlend::load()?;
+        let ground_shade = crate::render::GroundShade::load()?;
         let fog_shade = crate::render::FogShade::load()?;
         let reticle_ink = crate::render::reticle::Ink::load()?;
         let wordmark = Texture2D::from_image(
@@ -1094,7 +1103,7 @@ impl Sprites {
             wordmark,
             textures,
             entity_lod,
-            ground_blend,
+            ground_shade,
             fog_shade,
             reticle_ink,
             page_height,
@@ -1142,9 +1151,31 @@ impl Sprites {
         &self.reticle_ink
     }
 
-    /// The shaders the terrain cache bakes and composites with.
-    pub(crate) fn ground_blend(&self) -> &crate::render::GroundBlend {
-        &self.ground_blend
+    /// The shader the ground draws with.
+    pub(crate) fn ground_shade(&self) -> &crate::render::GroundShade {
+        &self.ground_shade
+    }
+
+    /// The sprite pages' GPU ids, by page.
+    pub(crate) fn page_ids(&self) -> Vec<macroquad::miniquad::TextureId> {
+        self.textures
+            .iter()
+            .map(Texture2D::raw_miniquad_id)
+            .collect()
+    }
+
+    /// The sprite pages' sizes in texels, by page.
+    pub(crate) fn page_sizes(&self) -> Vec<Vec2> {
+        self.textures.iter().map(Texture2D::size).collect()
+    }
+
+    /// Where the sprite pages' images are, by page, for decoding them again
+    /// on another thread.
+    pub(crate) fn page_paths(&self) -> Vec<std::path::PathBuf> {
+        let root = resource_root();
+        (0..self.textures.len())
+            .map(|page| root.join(page_name(page)))
+            .collect()
     }
 
     /// The shader the fog veil draws with.

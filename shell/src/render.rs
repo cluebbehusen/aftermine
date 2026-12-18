@@ -101,7 +101,7 @@ mod environment;
 pub(crate) mod grade;
 mod ground;
 pub(crate) mod ground_prefetch;
-pub(crate) use ground::{GroundBlend, GroundCache};
+pub(crate) use ground::{GroundCache, GroundShade};
 pub(crate) mod hud;
 mod impacts;
 mod levels;
@@ -553,8 +553,8 @@ pub(crate) fn draw_world(game: &crate::game::Scene<'_>, sprites: &Sprites, input
     let ground = ground::Ground::of(game);
     let view = ground::GroundView::live(&game.presentation.camera);
     let mut ground_cache = game.presentation.ground_cache.borrow_mut();
-    measure(FramePass::TerrainBake, || {
-        ground_cache.prepare(&ground, &view, &game.presentation.camera, sprites);
+    measure(FramePass::GroundBuild, || {
+        ground_cache.prepare(&ground, sprites);
     });
     // Boundary sight extends off-map, so the void must match opaque fog.
     clear_background(FOG_UNEXPLORED);

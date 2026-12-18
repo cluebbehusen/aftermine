@@ -149,14 +149,6 @@ impl Camera {
         self.zoom != self.target_zoom
     }
 
-    /// Where the zoom glide will come to rest, as things stand: its zoom, and
-    /// the whole pixel world `(0, 0)` will land on.
-    pub fn landing(&self) -> (f32, Vec2) {
-        let anchor_px = self.zoom_anchor.unwrap_or(self.viewport * 0.5);
-        let origin = self.landing_origin(anchor_px, self.to_world(anchor_px));
-        (self.target_zoom, origin.round())
-    }
-
     /// Where world `(0, 0)` lands at the target zoom, with `anchor_world` held
     /// under `anchor_px`, before any nudge onto a whole pixel.
     fn landing_origin(&self, anchor_px: Vec2, anchor_world: Vec2) -> Vec2 {

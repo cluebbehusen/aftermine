@@ -23,7 +23,7 @@ const BUDGET_120_HZ_MS: f64 = 1000.0 / 120.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FramePass {
     Sim,
-    TerrainBake,
+    GroundBuild,
     Terrain,
     Salvage,
     GroundEffects,
@@ -43,7 +43,7 @@ const PASSES: usize = 14;
 impl FramePass {
     const ALL: [Self; PASSES] = [
         Self::Sim,
-        Self::TerrainBake,
+        Self::GroundBuild,
         Self::Terrain,
         Self::Salvage,
         Self::GroundEffects,
@@ -63,15 +63,16 @@ impl FramePass {
     }
 
     /// The passes a frame can't do without: skipping the sim would stop time
-    /// and the viewer's camera, and skipping the bake would redraw terrain live.
+    /// and the viewer's camera, and skipping the ground's build would leave it
+    /// drawn straight to the screen.
     const fn skippable(self) -> bool {
-        !matches!(self, Self::Sim | Self::TerrainBake)
+        !matches!(self, Self::Sim | Self::GroundBuild)
     }
 
     const fn name(self) -> &'static str {
         match self {
             Self::Sim => "sim",
-            Self::TerrainBake => "terrain_bake",
+            Self::GroundBuild => "ground_build",
             Self::Terrain => "terrain",
             Self::Salvage => "salvage",
             Self::GroundEffects => "ground_effects",
