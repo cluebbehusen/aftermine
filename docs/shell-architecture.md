@@ -570,9 +570,11 @@ could tip off. The off-map quarry margin's exploration is presentation-only and
 is kept in player checkpoints.
 
 `entity_lod` derives reduced-resolution entity textures at startup without
-changing the atlas bytes. `strategic_markers` draws role and allegiance cues at
-distant zoom from the same player knowledge as world rendering, and never
-changes positions, selection or the simulation.
+changing the atlas bytes. Startup decodes and uploads one atlas page at a time,
+and `entity_lod` takes what it needs from each before the next is decoded, so
+loading never holds two decoded pages at once. `strategic_markers` draws role
+and allegiance cues at distant zoom from the same player knowledge as world
+rendering, and never changes positions, selection or the simulation.
 
 Own and allied missiles draw wherever they fly; a hostile missile draws only
 while the viewer sees the tile under it. What a seat knows of a hostile warhead

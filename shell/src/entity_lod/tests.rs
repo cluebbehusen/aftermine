@@ -391,14 +391,51 @@ fn the_bank_derives_from_the_pages_it_is_handed() {
         Image::gen_image_color(64, 64, BLANK),
         painted(16, 48, 8, 24),
     ];
-    let baked = EntityLod::bake(&manifest, &pages, 64.0).unwrap();
+    let baked = bake_all(&manifest, &pages, 64.0).unwrap();
     let bounds = baked.bounds[&[0, 64, 64, 64]];
     assert_eq!(
         [bounds.x, bounds.y, bounds.w, bounds.h],
         [0.25, 0.125, 0.5, 0.25]
     );
     assert!(baked.contacts.contains_key(&[0, 64, 64, 64]));
-    assert!(EntityLod::bake(&manifest, &pages[..1], 64.0).is_err());
+    assert!(bake_all(&manifest, &pages[..1], 64.0).is_err());
+}
+
+/// Bakes from every page in `pages`, handed over one at a time as the
+/// sprites load them.
+fn bake_all(
+    manifest: &HashMap<String, [f32; 4]>,
+    pages: &[Image],
+    page_height: f32,
+) -> Result<Baked> {
+    let mut bake = Bake::new(manifest, page_height)?;
+    for (page, image) in pages.iter().enumerate() {
+        bake.page(page, image)?;
+    }
+    bake.finish()
+}
+
+#[test]
+fn pages_handed_over_in_any_order_bake_the_same_levels() {
+    let manifest = HashMap::from([
+        ("foundry".to_owned(), [0.0, 64.0, 64.0, 64.0]),
+        ("foundry_built".to_owned(), [0.0, 0.0, 32.0, 32.0]),
+    ]);
+    let pages = [painted(4, 4, 16, 16), painted(16, 48, 8, 24)];
+    let forward = bake_all(&manifest, &pages, 64.0).unwrap();
+    let mut bake = Bake::new(&manifest, 64.0).unwrap();
+    bake.page(1, &pages[1]).unwrap();
+    bake.page(0, &pages[0]).unwrap();
+    let backward = bake.finish().unwrap();
+    let bytes = |baked: &Baked| {
+        baked
+            .pages
+            .iter()
+            .map(|page| page.bytes.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bytes(&forward), bytes(&backward));
+    assert_eq!(forward.sprites.len(), backward.sprites.len());
 }
 
 #[test]
