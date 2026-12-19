@@ -189,62 +189,25 @@ struct Baked {
     pages: Vec<Image>,
 }
 
-impl EntityLod {
-    /// Derives the reductions from the atlas pages the caller already
-    /// decoded for its own textures.
-    pub(crate) fn load(
-        manifest: &HashMap<String, [f32; 4]>,
-        originals: &[Image],
-        page_height: f32,
-    ) -> Result<Self> {
-        let Baked {
-            sprites,
-            bounds,
-            contacts,
-            pages,
-        } = Self::bake(manifest, originals, page_height)?;
-        let pages: Vec<_> = pages
-            .iter()
-            .map(|image| {
-                let t = Texture2D::from_image(image);
-                t.set_filter(FilterMode::Linear);
-                t
-            })
-            .collect();
-        let material = blend_material(&pages)?;
-        Ok(Self {
-            _pages: pages,
-            material,
-            sprites,
-            bounds,
-            contacts,
-            mesh: RefCell::new(Mesh {
-                vertices: vec![Vertex::new(0.0, 0.0, 0.0, 0.0, 0.0, WHITE); 4],
-                indices: vec![0, 1, 2, 0, 2, 3],
-                texture: None,
-            }),
-        })
-    }
+/// What the reductions need from the atlas, taken one decoded page at a
+/// time so the caller never holds more than one: each sprite's bounds,
+/// contact and packed area, and its reduced levels ready to pack.
+pub(crate) struct Bake {
+    page_height: u32,
+    contact_sources: BTreeSet<Source>,
+    /// Sprites whose page has not been taken yet.
+    pending: BTreeSet<Source>,
+    bounds: HashMap<Source, Rect>,
+    contacts: HashMap<Source, crate::sprite_contact::SpriteContact>,
+    areas: BTreeMap<Source, Source>,
+    reduced: HashMap<(Source, usize), Image>,
+}
 
-    fn bake(
-        manifest: &HashMap<String, [f32; 4]>,
-        originals: &[Image],
-        page_height: f32,
-    ) -> Result<Baked> {
-        let sources = entity_sources(manifest);
-        let mut sprites = HashMap::new();
-        let mut bounds = HashMap::new();
-        let mut areas = BTreeMap::new();
-        let contact_sources = contact_sources(manifest);
-        let mut contacts = HashMap::new();
-        for &key in &sources {
-            let page = key[1] as usize / numeric::to_usize(page_height);
-            let local = [
-                key[0],
-                key[1] % numeric::to_u32(page_height),
-                key[2],
-                key[3],
-            ];
+impl Bake {
+    /// A bake of the sprites `manifest` names, on pages `page_height` tall.
+    pub(crate) fn new(manifest: &HashMap<String, [f32; 4]>, page_height: f32) -> Result<Self> {
+        let pending = entity_sources(manifest);
+        for key in &pending {
             anyhow::ensure!(
                 key[2] >= 8 && key[3] >= 8 && key[2] % 8 == 0 && key[3] % 8 == 0,
                 "sprite dimensions must be multiples of eight"
@@ -253,33 +216,73 @@ impl EntityLod {
                 key[2] as usize + 4 <= PAGE && key[3] as usize + 4 <= PAGE,
                 "sprite exceeds texture page"
             );
-            let original = originals
-                .get(page)
-                .with_context(|| format!("sprite on missing atlas page {page}"))?;
+        }
+        Ok(Self {
+            page_height: numeric::to_u32(page_height),
+            contact_sources: contact_sources(manifest),
+            pending,
+            bounds: HashMap::new(),
+            contacts: HashMap::new(),
+            areas: BTreeMap::new(),
+            reduced: HashMap::new(),
+        })
+    }
+
+    /// Takes what the bake needs from atlas page `page`, `original`.
+    pub(crate) fn page(&mut self, page: usize, original: &Image) -> Result<()> {
+        let on_page: Vec<Source> = self
+            .pending
+            .iter()
+            .copied()
+            .filter(|&key| self.page_of(key) == page)
+            .collect();
+        for key in on_page {
+            self.pending.remove(&key);
+            let local = [key[0], key[1] % self.page_height, key[2], key[3]];
             anyhow::ensure!(
                 local[0] + local[2] <= u32::from(original.width)
                     && local[1] + local[3] <= u32::from(original.height),
                 "sprite exceeds source atlas page"
             );
-            bounds.insert(key, opaque_bounds(original, local));
-            areas.insert(key, packed_area(original, local));
-            if contact_sources.contains(&key) {
-                contacts.insert(
+            self.bounds.insert(key, opaque_bounds(original, local));
+            let area = packed_area(original, local);
+            self.areas.insert(key, area);
+            if self.contact_sources.contains(&key) {
+                self.contacts.insert(
                     key,
                     crate::sprite_contact::SpriteContact::capture(original, local),
                 );
             }
+            let at = [local[0] + area[0], local[1] + area[1], area[2], area[3]];
+            for (level, &factor) in LEVELS.iter().enumerate() {
+                self.reduced
+                    .insert((key, level), reduce(original, at, factor));
+            }
         }
-        let (packer, regions) = pack(&areas, |key, area, level| {
-            let page = key[1] as usize / numeric::to_usize(page_height);
-            let local = [
-                key[0] + area[0],
-                key[1] % numeric::to_u32(page_height) + area[1],
-                area[2],
-                area[3],
-            ];
-            reduce(&originals[page], local, LEVELS[level])
+        Ok(())
+    }
+
+    fn page_of(&self, key: Source) -> usize {
+        (key[1] / self.page_height).fit()
+    }
+
+    /// Packs the reduced levels, each dropped as it goes into its page.
+    fn finish(self) -> Result<Baked> {
+        if let Some(&key) = self.pending.first() {
+            anyhow::bail!("sprite on missing atlas page {}", self.page_of(key));
+        }
+        let Self {
+            bounds,
+            contacts,
+            areas,
+            mut reduced,
+            ..
+        } = self;
+        let (packer, regions) = pack(&areas, |key, _, level| {
+            // Every taken sprite reduced all its levels, so none is missing.
+            reduced.remove(&(key, level)).unwrap_or_else(Image::empty)
         });
+        let mut sprites = HashMap::new();
         for (key, level, region) in regions {
             let area = areas[&key];
             sprites
@@ -302,6 +305,41 @@ impl EntityLod {
             pages: packer.images,
         })
     }
+}
+
+impl EntityLod {
+    /// Packs and uploads the reductions `bake` took from the atlas pages,
+    /// dropping each packed page once it is on the GPU.
+    pub(crate) fn load(bake: Bake) -> Result<Self> {
+        let Baked {
+            sprites,
+            bounds,
+            contacts,
+            pages,
+        } = bake.finish()?;
+        let pages: Vec<_> = pages
+            .into_iter()
+            .map(|image| {
+                let t = Texture2D::from_image(&image);
+                t.set_filter(FilterMode::Linear);
+                t
+            })
+            .collect();
+        let material = blend_material(&pages)?;
+        Ok(Self {
+            _pages: pages,
+            material,
+            sprites,
+            bounds,
+            contacts,
+            mesh: RefCell::new(Mesh {
+                vertices: vec![Vertex::new(0.0, 0.0, 0.0, 0.0, 0.0, WHITE); 4],
+                indices: vec![0, 1, 2, 0, 2, 3],
+                texture: None,
+            }),
+        })
+    }
+
     pub(crate) fn contact(
         &self,
         source: Rect,
