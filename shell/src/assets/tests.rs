@@ -843,3 +843,25 @@ fn wreck_piles_share_a_canvas_wider_than_their_tile() {
         assert_eq!((width, height), (96.0, 96.0), "{key}");
     }
 }
+
+fn png_bytes(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(color);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(pixels))
+        .expect("encodes");
+    out
+}
+
+#[test]
+fn an_rgba_png_decodes_to_its_own_pixels_and_other_pngs_still_load() {
+    let rgba = [255, 0, 0, 255, 0, 128, 255, 64];
+    let image = decode_image(&png_bytes(2, 1, png::ColorType::Rgba, &rgba)).unwrap();
+    assert_eq!((image.width, image.height), (2, 1));
+    assert_eq!(image.bytes, rgba);
+    let rgb = decode_image(&png_bytes(1, 1, png::ColorType::Rgb, &[10, 20, 30])).unwrap();
+    assert_eq!(rgb.bytes, [10, 20, 30, 255]);
+}

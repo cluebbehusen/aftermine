@@ -1041,7 +1041,26 @@ fn read_resource(path: &std::path::Path) -> Result<Vec<u8>> {
 /// Reads and decodes a bundled image.
 pub(crate) fn load_resource_image(rel: &str) -> Result<Image> {
     let bytes = read_resource(&resource_root().join(rel))?;
-    Image::from_file_with_format(&bytes, None).with_context(|| format!("decoding {rel}"))
+    decode_image(&bytes).with_context(|| format!("decoding {rel}"))
+}
+
+/// Decodes an 8-bit RGBA PNG straight into its pixels, which is what every
+/// bundled image is. macroquad's decoder holds a second copy of the pixels
+/// while it converts them, so a full sprite page briefly costs twice its
+/// size; other images still go through it.
+fn decode_image(bytes: &[u8]) -> Result<Image> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info()?;
+    if reader.output_color_type() != (png::ColorType::Rgba, png::BitDepth::Eight) {
+        return Ok(Image::from_file_with_format(bytes, None)?);
+    }
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut pixels)?;
+    pixels.truncate(frame.buffer_size());
+    Ok(Image {
+        bytes: pixels,
+        width: u16::try_from(frame.width)?,
+        height: u16::try_from(frame.height)?,
+    })
 }
 
 /// The bundled image of sprite page `page`.
@@ -1077,21 +1096,25 @@ impl Sprites {
             .map(|row| atlas_page(Rect::new(row[0], row[1], row[2], row[3]), page_height).0 + 1)
             .max()
             .unwrap_or(1);
-        let mut pages = vec![first];
+        // One decoded page at a time: each goes to the GPU and gives the
+        // reductions what they need from it before the next is decoded.
+        let mut bake = crate::entity_lod::Bake::new(&rects.rects, page_height)?;
+        let mut textures = Vec::with_capacity(page_count);
+        let mut take = |page: usize, image: Image| -> Result<()> {
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest);
+            textures.push(texture);
+            bake.page(page, &image)
+        };
+        take(0, first)?;
         for page in 1..page_count {
             let name = page_name(page);
-            pages.push(load_resource_image(&name).with_context(|| format!("loading {name}"))?);
+            take(
+                page,
+                load_resource_image(&name).with_context(|| format!("loading {name}"))?,
+            )?;
         }
-        let textures = pages
-            .iter()
-            .map(|page| {
-                let texture = Texture2D::from_image(page);
-                texture.set_filter(FilterMode::Nearest);
-                texture
-            })
-            .collect();
-
-        let entity_lod = crate::entity_lod::EntityLod::load(&rects.rects, &pages, page_height)?;
+        let entity_lod = crate::entity_lod::EntityLod::load(bake)?;
         let ground_shade = crate::render::GroundShade::load()?;
         let fog_shade = crate::render::FogShade::load()?;
         let reticle_ink = crate::render::reticle::Ink::load()?;
