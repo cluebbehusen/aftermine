@@ -71,7 +71,7 @@ fn atlas_pages() -> (Vec<Image>, u32) {
 
 /// Packs every production entity sprite's levels as loading does, with
 /// the region each level takes.
-fn pack_production() -> (Packer, Vec<(Source, usize, Region)>) {
+fn pack_production() -> (Packer, Vec<(Source, usize, Region)>, usize) {
     let manifest: HashMap<String, [f32; 4]> =
         serde_json::from_str(include_str!("../../../assets/sprites/atlas.json")).unwrap();
     let (pages, height) = atlas_pages();
@@ -90,21 +90,21 @@ fn pack_production() -> (Packer, Vec<(Source, usize, Region)>) {
             WHITE,
         )
     });
-    assert_eq!(regions.len(), areas.len() * LEVELS.len());
-    (packer, regions)
+    assert_eq!(regions.len(), areas.len() * (LEVELS.len() - 1));
+    (packer, regions, pages.len())
 }
 
 #[test]
 fn production_mips_fit_one_shader_without_discarding_levels() {
-    let (packer, regions) = pack_production();
+    let (packer, regions, atlas_pages) = pack_production();
     for (_, _, region) in regions {
         assert!(region.rect.right() < PAGE as f32);
         assert!(region.rect.bottom() < PAGE as f32);
     }
+    let pages = packer.images.len() + atlas_pages;
     assert!(
-        packer.images.len() <= MAX_PAGES,
-        "{} mip pages exceed the {MAX_PAGES} one shader can read",
-        packer.images.len()
+        pages <= MAX_PAGES,
+        "{pages} mip and atlas pages exceed the {MAX_PAGES} one shader can read"
     );
 }
 
@@ -129,7 +129,7 @@ fn a_sprite_names_its_pages_in_a_field_ordinary_draws_leave_zero() {
 
 #[test]
 fn the_fragment_shader_reads_every_page_and_no_other() {
-    let shader = sprite_fragment_shader(3);
+    let shader = sprite_fragment_shader(&[None; 3]);
     for page in 0..3 {
         assert!(shader.contains(&format!("uniform sampler2D Page{page};")));
         assert!(shader.contains(&format!(
@@ -139,9 +139,18 @@ fn the_fragment_shader_reads_every_page_and_no_other() {
     assert!(!shader.contains("Page3"));
 }
 
+/// A region on page `page` at texels `rect` of a packed page.
+fn on_page(page: usize, rect: Rect) -> Region {
+    let side = PAGE as f32;
+    Region {
+        page,
+        rect: Rect::new(rect.x / side, rect.y / side, rect.w / side, rect.h / side),
+    }
+}
+
 /// A region on the first page.
 fn region(rect: Rect) -> Region {
-    Region { page: 0, rect }
+    on_page(0, rect)
 }
 
 #[test]
@@ -163,7 +172,7 @@ fn mip_vertex_data_preserves_flip_pivot_rotation_and_tint() {
         tint,
         &params,
         whole,
-        [region(a), Region { page: 3, rect: b }],
+        [region(a), on_page(3, b)],
         0.6,
     );
     for (vertex, expected) in vertices.iter().zip([
@@ -440,7 +449,7 @@ fn pages_handed_over_in_any_order_bake_the_same_levels() {
 
 #[test]
 fn the_metal_shader_binds_every_page_after_the_draw_texture_and_reads_each() {
-    let shader = sprite_metal_shader(3);
+    let shader = sprite_metal_shader(&[None; 3]);
     for page in 0..3 {
         let slot = page + 2;
         assert!(shader.contains(&format!(
@@ -457,4 +466,51 @@ fn the_metal_shader_binds_every_page_after_the_draw_texture_and_reads_each() {
     assert!(shader.contains(&format!(
         "packed - {MAX_PAGES}.0 * floor(packed / {MAX_PAGES}.0)"
     )));
+}
+
+#[test]
+fn the_full_size_level_reads_the_sprite_on_its_own_atlas_page() {
+    let manifest = HashMap::from([("foundry".to_owned(), [0.0, 64.0, 64.0, 64.0])]);
+    let pages = [
+        Image::gen_image_color(64, 64, BLANK),
+        painted(16, 48, 8, 24),
+    ];
+    let baked = bake_all(&manifest, &pages, 64.0).unwrap();
+    let packed = baked.sprites[&[0, 64, 64, 64]];
+    let full = packed.levels[0];
+    assert_eq!(full.page, baked.pages.len() + 1);
+    // The packed area on page 1, as a fraction of that 64-texel page.
+    let area = packed.area;
+    assert_eq!(
+        [full.rect.x, full.rect.y, full.rect.w, full.rect.h],
+        [area.x, area.y, area.w, area.h]
+    );
+    for level in &packed.levels[1..] {
+        assert!(level.page < baked.pages.len());
+    }
+}
+
+#[test]
+fn atlas_pages_are_filtered_by_the_shader_and_premultiplied_tap_by_tap() {
+    let pages = [None, Some(vec2(4096.0, 3212.0))];
+    let fragment = sprite_fragment_shader(&pages);
+    assert!(fragment.contains("if (index<0.5) return texture2D(Page0,at);"));
+    assert!(fragment.contains("if (index<1.5) return filtered(Page1,at,vec2(4096.0,3212.0));"));
+    assert_eq!(fragment.matches("premultiplied(texture2D(page,").count(), 4);
+    // At full size both levels are the atlas page, so it is read once.
+    assert!(fragment.contains(
+        "pixel=page(pages.x,uv);\n        if (sampling.z>0.0) pixel=mix(pixel,page(pages.y,sampling.xy),sampling.z);"
+    ));
+    let metal = sprite_metal_shader(&pages);
+    assert!(metal.contains("full = Page0.sample(Page0Sampler, in.uv);"));
+    assert!(metal.contains("full = filtered(Page1, Page1Sampler, in.uv, float2(4096.0, 3212.0));"));
+    assert_eq!(
+        metal
+            .matches("premultiplied(page.sample(pageSampler,")
+            .count(),
+        4
+    );
+    let guard = metal.find("if (in.sampling.z > 0.0) {").unwrap();
+    let reduced = metal.find("reduced = Page0.sample(").unwrap();
+    assert!(guard < reduced);
 }
