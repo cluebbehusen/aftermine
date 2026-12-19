@@ -14,6 +14,9 @@ const COARSEST: u32 = 8;
 const MAX_PAGES: usize = 10;
 type Source = [u32; 4];
 #[derive(Debug, Clone, Copy)]
+/// Where one level of a sprite is: its page among the shader's pages, and
+/// its rectangle there. The packer works in texels; a baked sprite holds the
+/// rectangle as a fraction of its page.
 struct Region {
     page: usize,
     rect: Rect,
@@ -189,6 +192,14 @@ struct Baked {
     pages: Vec<Image>,
 }
 
+/// The full-size level of a sprite, which stays on its atlas page: the page
+/// and the packed area's texels there.
+#[derive(Debug, Clone, Copy)]
+struct Original {
+    page: usize,
+    rect: Rect,
+}
+
 /// What the reductions need from the atlas, taken one decoded page at a
 /// time so the caller never holds more than one: each sprite's bounds,
 /// contact and packed area, and its reduced levels ready to pack.
@@ -201,6 +212,9 @@ pub(crate) struct Bake {
     contacts: HashMap<Source, crate::sprite_contact::SpriteContact>,
     areas: BTreeMap<Source, Source>,
     reduced: HashMap<(Source, usize), Image>,
+    originals: HashMap<Source, Original>,
+    /// Each atlas page's size in texels, as taken.
+    page_sizes: BTreeMap<usize, Vec2>,
 }
 
 impl Bake {
@@ -225,6 +239,8 @@ impl Bake {
             contacts: HashMap::new(),
             areas: BTreeMap::new(),
             reduced: HashMap::new(),
+            originals: HashMap::new(),
+            page_sizes: BTreeMap::new(),
         })
     }
 
@@ -236,6 +252,10 @@ impl Bake {
             .copied()
             .filter(|&key| self.page_of(key) == page)
             .collect();
+        self.page_sizes.insert(
+            page,
+            vec2(f32::from(original.width), f32::from(original.height)),
+        );
         for key in on_page {
             self.pending.remove(&key);
             let local = [key[0], key[1] % self.page_height, key[2], key[3]];
@@ -254,7 +274,15 @@ impl Bake {
                 );
             }
             let at = [local[0] + area[0], local[1] + area[1], area[2], area[3]];
-            for (level, &factor) in LEVELS.iter().enumerate() {
+            // The full size is the original's own texels, read in place.
+            self.originals.insert(
+                key,
+                Original {
+                    page,
+                    rect: Rect::new(at[0] as f32, at[1] as f32, at[2] as f32, at[3] as f32),
+                },
+            );
+            for (level, &factor) in LEVELS.iter().enumerate().skip(1) {
                 self.reduced
                     .insert((key, level), reduce(original, at, factor));
             }
@@ -276,27 +304,54 @@ impl Bake {
             contacts,
             areas,
             mut reduced,
+            originals,
+            page_sizes,
             ..
         } = self;
         let (packer, regions) = pack(&areas, |key, _, level| {
             // Every taken sprite reduced all its levels, so none is missing.
             reduced.remove(&(key, level)).unwrap_or_else(Image::empty)
         });
+        // The original pages follow the packed ones in the shader's pages.
+        let packed_pages = packer.images.len();
         let mut sprites = HashMap::new();
-        for (key, level, region) in regions {
-            let area = areas[&key];
-            sprites
-                .entry(key)
-                .or_insert(Packed {
-                    levels: [region; 4],
+        for (key, original) in &originals {
+            let size = page_sizes[&original.page];
+            let full = Region {
+                page: packed_pages + original.page,
+                rect: Rect::new(
+                    original.rect.x / size.x,
+                    original.rect.y / size.y,
+                    original.rect.w / size.x,
+                    original.rect.h / size.y,
+                ),
+            };
+            let area = areas[key];
+            sprites.insert(
+                *key,
+                Packed {
+                    levels: [full; 4],
                     area: Rect::new(
                         area[0] as f32 / key[2] as f32,
                         area[1] as f32 / key[3] as f32,
                         area[2] as f32 / key[2] as f32,
                         area[3] as f32 / key[3] as f32,
                     ),
-                })
-                .levels[level] = region;
+                },
+            );
+        }
+        for (key, level, region) in regions {
+            if let Some(packed) = sprites.get_mut(&key) {
+                packed.levels[level] = Region {
+                    page: region.page,
+                    rect: Rect::new(
+                        region.rect.x / PAGE as f32,
+                        region.rect.y / PAGE as f32,
+                        region.rect.w / PAGE as f32,
+                        region.rect.h / PAGE as f32,
+                    ),
+                };
+            }
         }
         Ok(Baked {
             sprites,
@@ -309,14 +364,16 @@ impl Bake {
 
 impl EntityLod {
     /// Packs and uploads the reductions `bake` took from the atlas pages,
-    /// dropping each packed page once it is on the GPU.
-    pub(crate) fn load(bake: Bake) -> Result<Self> {
+    /// dropping each packed page once it is on the GPU. The full-size level
+    /// reads `originals`, the atlas pages themselves.
+    pub(crate) fn load(bake: Bake, originals: &[Texture2D]) -> Result<Self> {
         let Baked {
             sprites,
             bounds,
             contacts,
             pages,
         } = bake.finish()?;
+        let packed = pages.len();
         let pages: Vec<_> = pages
             .into_iter()
             .map(|image| {
@@ -324,8 +381,9 @@ impl EntityLod {
                 t.set_filter(FilterMode::Linear);
                 t
             })
+            .chain(originals.iter().cloned())
             .collect();
-        let material = blend_material(&pages)?;
+        let material = blend_material(&pages, packed)?;
         Ok(Self {
             _pages: pages,
             material,
@@ -385,9 +443,9 @@ impl EntityLod {
         true
     }
 }
-/// Packs every sprite's levels in [`packing_order`], each reduced by
+/// Packs every sprite's reduced levels in [`packing_order`], each made by
 /// `image` from the sprite and its packed area, with the region each level
-/// takes.
+/// takes. The full size stays on the atlas page and is not packed.
 fn pack(
     areas: &BTreeMap<Source, Source>,
     mut image: impl FnMut(Source, Source, usize) -> Image,
@@ -407,7 +465,7 @@ fn pack(
 fn packing_order(areas: &BTreeMap<Source, Source>) -> Vec<(Source, usize)> {
     let mut entries: Vec<_> = areas
         .iter()
-        .flat_map(|(&key, &area)| (0..LEVELS.len()).map(move |level| (key, area, level)))
+        .flat_map(|(&key, &area)| (1..LEVELS.len()).map(move |level| (key, area, level)))
         .collect();
     entries.sort_by_key(|&(key, area, level)| {
         let factor = LEVELS[level].fit::<u32>();
@@ -456,8 +514,8 @@ fn sprite_vertices(
     .map(|corner| {
         let offset = origin + (area.point() + corner * area.size()) * size - pivot;
         let pos = pivot + turn.rotate(offset);
-        let uv = (a.rect.point() + corner * a.rect.size()) / PAGE as f32;
-        let reduced = (b.rect.point() + corner * b.rect.size()) / PAGE as f32;
+        let uv = a.rect.point() + corner * a.rect.size();
+        let reduced = b.rect.point() + corner * b.rect.size();
         let mut vertex = Vertex::new(pos.x, pos.y, 0.0, uv.x, uv.y, tint);
         // Macroquad reserves normal for user data; ordinary 2D draws leave it zero.
         vertex.normal = vec4(reduced.x, reduced.y, blend, pages);
@@ -499,17 +557,25 @@ void main(){{
     )
 }
 
-fn sprite_fragment_shader(pages: usize) -> String {
-    let samplers = (0..pages)
+fn sprite_fragment_shader(pages: &[Option<Vec2>]) -> String {
+    let samplers = (0..pages.len())
         .map(|page| format!("uniform sampler2D {};\n", page_name(page)))
         .collect::<Vec<_>>()
         .concat();
-    let choices = (0..pages)
-        .map(|page| {
-            format!(
+    let choices = pages
+        .iter()
+        .enumerate()
+        .map(|(page, size)| match size {
+            None => format!(
                 "    if (index<{page}.5) return texture2D({},at);\n",
                 page_name(page)
-            )
+            ),
+            Some(size) => format!(
+                "    if (index<{page}.5) return filtered({},at,vec2({:.1},{:.1}));\n",
+                page_name(page),
+                size.x,
+                size.y
+            ),
         })
         .collect::<Vec<_>>()
         .concat();
@@ -521,13 +587,27 @@ varying lowp vec4 color;
 varying highp vec4 sampling;
 varying highp vec2 pages;
 uniform sampler2D Texture;
-{samplers}vec4 page(float index,vec2 at){{
+{samplers}vec4 premultiplied(vec4 p){{
+    return vec4(p.rgb*p.a,p.a);
+}}
+vec4 filtered(sampler2D page,vec2 at,vec2 size){{
+    vec2 texel=at*size-0.5;
+    vec2 base=floor(texel);
+    vec2 f=texel-base;
+    vec2 a=(base+0.5)/size;
+    vec2 step=1.0/size;
+    vec4 top=mix(premultiplied(texture2D(page,a)),premultiplied(texture2D(page,a+vec2(step.x,0.0))),f.x);
+    vec4 bottom=mix(premultiplied(texture2D(page,a+vec2(0.0,step.y))),premultiplied(texture2D(page,a+step)),f.x);
+    return mix(top,bottom,f.y);
+}}
+vec4 page(float index,vec2 at){{
 {choices}    return vec4(0.0);
 }}
 void main(){{
     vec4 pixel;
     if (sampling.w > 0.5) {{
-        pixel=mix(page(pages.x,uv),page(pages.y,sampling.xy),sampling.z);
+        pixel=page(pages.x,uv);
+        if (sampling.z>0.0) pixel=mix(pixel,page(pages.y,sampling.xy),sampling.z);
     }} else {{
         pixel=texture2D(Texture,uv);
         pixel.rgb*=pixel.a;
@@ -540,8 +620,8 @@ void main(){{
 
 /// The sprite shader in Metal, over `pages` page textures. Material textures
 /// bind from 2, after the draw's own texture.
-fn sprite_metal_shader(pages: usize) -> String {
-    let textures = (0..pages)
+fn sprite_metal_shader(pages: &[Option<Vec2>]) -> String {
+    let textures = (0..pages.len())
         .map(|page| {
             format!(
                 ",\n    texture2d<float> {name} [[texture({slot})]], sampler {name}Sampler [[sampler({slot})]]",
@@ -552,12 +632,22 @@ fn sprite_metal_shader(pages: usize) -> String {
         .collect::<Vec<_>>()
         .concat();
     let choose = |into: &str, index: &str, at: &str| {
-        (0..pages)
-            .map(|page| {
+        pages
+            .iter()
+            .enumerate()
+            .map(|(page, size)| {
+                let read = match size {
+                    None => format!("{name}.sample({name}Sampler, {at})", name = page_name(page)),
+                    Some(size) => format!(
+                        "filtered({name}, {name}Sampler, {at}, float2({:.1}, {:.1}))",
+                        size.x,
+                        size.y,
+                        name = page_name(page)
+                    ),
+                };
                 format!(
-                    "    {}if ({index} < {page}.5) {{ {into} = {name}.sample({name}Sampler, {at}); }}\n",
+                    "    {}if ({index} < {page}.5) {{ {into} = {read}; }}\n",
                     if page == 0 { "" } else { "else " },
-                    name = page_name(page)
                 )
             })
             .collect::<Vec<_>>()
@@ -578,13 +668,26 @@ vertex Varyings vertexShader(Vertex v [[stage_in]], constant Uniforms& u [[buffe
     out.pages = float2(packed - {MAX_PAGES}.0 * floor(packed / {MAX_PAGES}.0), floor(packed / {MAX_PAGES}.0));
     return out;
 }}
+float4 premultiplied(float4 p) {{ return float4(p.rgb * p.a, p.a); }}
+float4 filtered(texture2d<float> page, sampler pageSampler, float2 at, float2 size) {{
+    float2 texel = at * size - 0.5;
+    float2 base = floor(texel);
+    float2 f = texel - base;
+    float2 a = (base + 0.5) / size;
+    float2 step = 1.0 / size;
+    float4 top = mix(premultiplied(page.sample(pageSampler, a)), premultiplied(page.sample(pageSampler, a + float2(step.x, 0.0))), f.x);
+    float4 bottom = mix(premultiplied(page.sample(pageSampler, a + float2(0.0, step.y))), premultiplied(page.sample(pageSampler, a + step)), f.x);
+    return mix(top, bottom, f.y);
+}}
 fragment float4 fragmentShader(Varyings in [[stage_in]],
     texture2d<float> Texture [[texture(0)]], sampler TextureSampler [[sampler(0)]]{textures}) {{
     float4 pixel;
     if (in.sampling.w > 0.5) {{
         float4 full = float4(0.0);
         float4 reduced = float4(0.0);
-{full}{reduced}        pixel = mix(full, reduced, in.sampling.z);
+{full}        if (in.sampling.z > 0.0) {{
+    {reduced}        }}
+        pixel = mix(full, reduced, in.sampling.z);
     }} else {{
         pixel = Texture.sample(TextureSampler, in.uv);
         pixel.rgb *= pixel.a;
@@ -596,17 +699,24 @@ fragment float4 fragmentShader(Varyings in [[stage_in]],
     )
 }
 
-/// One material over every page. Sprites pick their pages by vertex and draw
-/// with macroquad's white texture, so neither a page change nor an ordinary 2D
-/// draw between two sprites ends a batch.
-fn blend_material(pages: &[Texture2D]) -> Result<Material> {
+/// One material over every page: the `packed` reduction pages, which the GPU
+/// filters, then the atlas pages, which the shader filters itself because
+/// they stay sharp for every other draw. Sprites pick their pages by vertex
+/// and draw with macroquad's white texture, so neither a page change nor an
+/// ordinary 2D draw between two sprites ends a batch.
+fn blend_material(pages: &[Texture2D], packed: usize) -> Result<Material> {
     use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams};
     anyhow::ensure!(pages.len() <= MAX_PAGES, "too many sprite pages");
+    let filtering: Vec<Option<Vec2>> = pages
+        .iter()
+        .enumerate()
+        .map(|(page, texture)| (page >= packed).then(|| texture.size()))
+        .collect();
     let material = load_material(
         crate::shader::source(
             &sprite_vertex_shader(),
-            &sprite_fragment_shader(pages.len()),
-            &sprite_metal_shader(pages.len()),
+            &sprite_fragment_shader(&filtering),
+            &sprite_metal_shader(&filtering),
         ),
         MaterialParams {
             pipeline_params: PipelineParams {

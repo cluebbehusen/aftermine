@@ -1114,7 +1114,7 @@ impl Sprites {
                 load_resource_image(&name).with_context(|| format!("loading {name}"))?,
             )?;
         }
-        let entity_lod = crate::entity_lod::EntityLod::load(bake)?;
+        let entity_lod = crate::entity_lod::EntityLod::load(bake, &textures)?;
         let ground_shade = crate::render::GroundShade::load()?;
         let fog_shade = crate::render::FogShade::load()?;
         let reticle_ink = crate::render::reticle::Ink::load()?;
