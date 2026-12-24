@@ -534,6 +534,24 @@ fn watch(inner: &Inner) {
 
 thread_local! {
     static WRITING: Cell<bool> = const { Cell::new(false) };
+    /// How many [`catch`] calls this thread is inside.
+    static CATCHING: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Runs `work` and catches its panic. Main-thread code that recovers from a
+/// panic must catch it here, or a monitor told to
+/// [stop at fatal panics](Monitor::stop_at_fatal_panics) ends the process
+/// first.
+pub fn catch<R>(work: impl FnOnce() -> R) -> std::thread::Result<R> {
+    struct Catching;
+    impl Drop for Catching {
+        fn drop(&mut self) {
+            CATCHING.set(CATCHING.get() - 1);
+        }
+    }
+    CATCHING.set(CATCHING.get() + 1);
+    let _catching = Catching;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
 }
 
 /// Marks this thread as writing an incident until dropped. Holds whether the
@@ -691,6 +709,7 @@ fn crash_dumps(root: &Path) -> Vec<PathBuf> {
 pub struct Monitor {
     inner: Arc<Inner>,
     watchdog: Option<std::thread::JoinHandle<()>>,
+    stop_at_fatal_panics: bool,
 }
 
 impl Monitor {
@@ -725,7 +744,17 @@ impl Monitor {
         Ok(Self {
             inner,
             watchdog: Some(watchdog),
+            stop_at_fatal_panics: false,
         })
+    }
+
+    /// End the process at a main-thread panic outside [`catch`], once it is
+    /// recorded, instead of unwinding. The system's crash report then shows
+    /// the panicking stack rather than wherever the unwinding ended.
+    #[must_use]
+    pub fn stop_at_fatal_panics(mut self) -> Self {
+        self.stop_at_fatal_panics = true;
+        self
     }
 
     /// Make this the process's monitor and record panics through it. Only the
@@ -758,6 +787,11 @@ impl Monitor {
                     );
                 }
                 previous(info);
+                if PROCESS.get().is_some_and(|monitor| {
+                    monitor.stop_at_fatal_panics && monitor.inner.on_main() && CATCHING.get() == 0
+                }) {
+                    std::process::abort();
+                }
             }));
         }
         Ok(PROCESS.get().expect("installed monitor"))
