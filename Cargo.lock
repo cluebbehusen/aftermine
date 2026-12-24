@@ -974,8 +974,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "miniquad"
 version = "0.4.11"
-source = "git+https://github.com/cluebbehusen/miniquad?rev=0fa6326b0ff302ea1c5a16b7445ddeb52d34b6e9#0fa6326b0ff302ea1c5a16b7445ddeb52d34b6e9"
+source = "git+https://github.com/cluebbehusen/miniquad?rev=f679b28c89c870bcebb753610fc732ada31544b0#f679b28c89c870bcebb753610fc732ada31544b0"
 dependencies = [
+ "cc",
  "libc",
  "ndk-sys 0.2.2",
  "objc-rs",

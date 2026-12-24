@@ -68,9 +68,11 @@ similar_names = "allow"
 # at the link's target time, without which macOS can settle a 120 Hz game at
 # 80 for seconds. On Apple platforms it reports the display time each frame
 # covers, so motion steps evenly, and its iOS and tvOS view callbacks
-# recover a poisoned lock instead of aborting the app. Its OpenGL stream
-# buffers never rewrite storage the GPU may still be reading, which stalled
-# frames for milliseconds after offscreen passes.
+# recover a poisoned lock instead of aborting the app. Its Metal backend
+# draws on GPUs as old as the Apple TV HD's, and an exception from Metal
+# reaches the crash report with its stack. Its OpenGL stream buffers never
+# rewrite storage the GPU may still be reading, which stalled frames for
+# milliseconds after offscreen passes.
 #
 # The macroquad fork's `aftermine` branch is the 0.4.16 release plus what
 # Metal needs: screen grabs through the miniquad fork's readback, render
@@ -79,7 +81,7 @@ similar_names = "allow"
 # where every frame already waits for the display, and adds static meshes and
 # geometry recording. Drop each patch once releases carry its changes.
 [patch.crates-io]
-miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "0fa6326b0ff302ea1c5a16b7445ddeb52d34b6e9" }
+miniquad = { git = "https://github.com/cluebbehusen/miniquad", rev = "f679b28c89c870bcebb753610fc732ada31544b0" }
 macroquad = { git = "https://github.com/cluebbehusen/macroquad", rev = "e5ed9ac97588e768f918fcfce05c4fc2efd60ed5" }
 
 # `cargo run` is how the game is played day to day, and an unoptimized
