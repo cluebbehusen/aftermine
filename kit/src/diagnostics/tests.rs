@@ -311,6 +311,48 @@ fn an_installed_monitor_records_a_panic_before_its_process_dies() {
 }
 
 #[test]
+#[ignore = "subprocess fixture; invoked by only_an_uncaught_main_thread_panic_stops_the_process"]
+fn stopping_child() {
+    let root = PathBuf::from(std::env::var_os("AFTERMINE_DIAGNOSTICS_TEST_ROOT").unwrap());
+    let monitor = Monitor::start(Some(root), build()).unwrap();
+    assert!(monitor.stop_at_fatal_panics().install().is_ok());
+    match std::env::var("AFTERMINE_DIAGNOSTICS_TEST_PANIC")
+        .unwrap()
+        .as_str()
+    {
+        "caught" => assert!(catch(|| panic!("caught boom")).is_err()),
+        "worker" => assert!(std::thread::spawn(|| panic!("worker boom")).join().is_err()),
+        _ => {
+            assert!(catch(|| panic!("caught boom")).is_err());
+            // Unwinding would reach this and pass.
+            let _ = std::panic::catch_unwind(|| panic!("fatal boom"));
+        }
+    }
+}
+
+#[test]
+fn only_an_uncaught_main_thread_panic_stops_the_process() {
+    for (panic, survives, recorded) in [
+        ("caught", true, 1),
+        ("worker", true, 1),
+        ("fatal", false, 2),
+    ] {
+        let root = temp();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "diagnostics::tests::stopping_child", "--ignored"])
+            .env("AFTERMINE_DIAGNOSTICS_TEST_ROOT", &root)
+            .env("AFTERMINE_DIAGNOSTICS_TEST_PANIC", panic)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert_eq!(status.success(), survives, "{panic}");
+        assert_eq!(incidents(&root).len(), recorded, "{panic}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
 fn incident_logs_keep_the_newest_entries_within_their_bound() {
     let root = temp();
     std::fs::create_dir_all(&root).unwrap();
