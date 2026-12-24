@@ -217,7 +217,16 @@ pub(crate) async fn run(args: Args) -> Result<()> {
         crate::paths::diagnostics_dir(),
         crate::build_identity(),
     ) {
-        Ok(monitor) => drop(monitor.install()),
+        Ok(monitor) => {
+            // Frames run inside a callback from Apple's code, which no panic
+            // can unwind out of, so there a fatal one ends the app either way.
+            let monitor = if cfg!(target_vendor = "apple") {
+                monitor.stop_at_fatal_panics()
+            } else {
+                monitor
+            };
+            drop(monitor.install());
+        }
         Err(error) => eprintln!("Diagnostics unavailable: {error}"),
     }
     // Subscribe to hardware input before the prologue: the whole load

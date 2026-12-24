@@ -472,7 +472,7 @@ impl Game {
         let tick = self.state.current_tick();
         let recorded = self.recorder.commands.len();
         self.tick_phase = TickPhase::Collecting;
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(self))) {
+        match aftermine_kit::diagnostics::catch(|| work(self)) {
             Ok(result) => result,
             Err(payload) => {
                 self.dump_crash(tick, recorded, payload.as_ref());
@@ -512,7 +512,7 @@ impl Game {
         replay.meta.ticks = Some(ticks);
         let build = crate::build_identity();
         // Failing to write the dump must not replace the original panic.
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = aftermine_kit::diagnostics::catch(|| {
             aftermine_kit::diagnostics::write_crash_dump(
                 root,
                 &aftermine_kit::diagnostics::CrashDump {
@@ -523,7 +523,7 @@ impl Game {
                     build: &build,
                 },
             )
-        }));
+        });
     }
 
     /// The session content a save taken now would hold.
